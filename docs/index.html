@@ -153,35 +153,35 @@ summary:hover { color: var(--ink2); }
     </div>
   </header>
 
-  <!-- first-run onboarding -->
-  <div class="panel hidden" id="onboard">
-    <h2>One-time setup</h2>
-    <p>
-      This page talks to the GitHub API straight from your browser, so it needs a token of your
-      own. Nothing is stored on any server — the token stays in this browser's
-      <code>localStorage</code>, and it only ever shows you what you can already see on GitHub.
-    </p>
-    <p>If you have the <code>gh</code> CLI set up, that's the whole thing:</p>
-    <pre class="cmd"><code>gh auth token</code><button id="copyCmd">Copy</button></pre>
-    <p class="note">
-      Otherwise create a token at
-      <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Settings → Developer settings → Fine-grained tokens</a>
-      with <strong>Pull requests: read-only</strong> (plus <strong>Contents: read-only</strong>) on the
-      Sonos-Inc repos you care about — or a classic token with <code>repo</code>.
-      Fine-grained tokens against an org may need owner approval before they work.
-    </p>
-  </div>
-
-  <!-- token editor -->
+  <!-- Token setup. Auto-opens on first visit (no token yet) with the how-to
+       showing; afterwards it stays collapsed behind the "Token…" button. The
+       paste field is always in the same panel as the instructions. -->
   <div class="panel hidden" id="tokenPanel">
-    <h2>Your GitHub token</h2>
-    <p>Stored only in this browser. Clearing it signs you out of this page.</p>
+    <h2 id="tokenTitle">One-time setup</h2>
+    <div id="tokenHelp">
+      <p>
+        This page reads the GitHub API directly from your browser, so it needs a token of your
+        own. Nothing is stored on a server — the token stays in this browser's
+        <code>localStorage</code>, and the page can only ever show you what you can already
+        see on GitHub.
+      </p>
+      <p>If you have the <code>gh</code> CLI set up, this is the whole thing — run it, then paste the output below:</p>
+      <pre class="cmd"><code>gh auth token</code><button id="copyCmd">Copy</button></pre>
+    </div>
     <div class="row">
       <input type="password" id="tokenInput" placeholder="ghp_… / github_pat_…" autocomplete="off" spellcheck="false" style="width:min(340px,100%)">
       <button id="tokenSave" class="primary">Save</button>
       <button id="tokenClear">Clear</button>
       <span class="sub" id="tokenState"></span>
     </div>
+    <p class="note" id="tokenAlt" style="margin-top:10px">
+      No <code>gh</code>? Create one at
+      <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Settings → Developer settings → Fine-grained tokens</a>
+      with <strong>Pull requests: read-only</strong> and <strong>Contents: read-only</strong> on the
+      Sonos-Inc repos you care about — or a classic token with <code>repo</code>.
+      Fine-grained tokens against an org may need owner approval before they work.
+      You'll need to do this once per browser.
+    </p>
   </div>
 
   <div class="chips hidden" id="chips"></div>
@@ -392,8 +392,14 @@ const FILTERS = [
 
 function render() {
   const hasToken = !!localStorage.getItem(TOKEN_KEY);
-  $("onboard").classList.toggle("hidden", hasToken);
+  // With no token there is nothing to collapse behind a button: open the panel
+  // so the instructions and the paste field are both on screen immediately.
+  $("tokenTitle").textContent = hasToken ? "Your GitHub token" : "One-time setup";
+  $("tokenHelp").classList.toggle("hidden", hasToken);
+  $("tokenAlt").classList.toggle("hidden", hasToken);
+  $("tokenClear").classList.toggle("hidden", !hasToken);
   if (!hasToken) {
+    $("tokenPanel").classList.remove("hidden");
     $("chips").classList.add("hidden");
     $("list").innerHTML = "";
     $("stamp").textContent = "";
