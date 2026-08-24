@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>My Pull Requests</title>
+<title>Sonos PR Dashboard</title>
 <style>
 :root {
   --surface: #fcfcfb;
@@ -48,9 +48,9 @@ body {
 }
 a { color: var(--accent); }
 .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 20px 64px; }
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
-/* ---- header ---- */
-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; margin-bottom: 4px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; }
 h1 { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
 .sub { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .spacer { flex: 1 1 auto; }
@@ -60,20 +60,29 @@ button {
 }
 button:hover:not(:disabled) { border-color: var(--muted); }
 button:disabled { opacity: 0.55; cursor: default; }
-.hint { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
-.hint code { background: var(--surface); border: 1px solid var(--rule); border-radius: 4px; padding: 1px 5px; font-size: 11.5px; }
-
-/* ---- token panel ---- */
-#tokenPanel { display: none; margin-top: 12px; padding: 13px 15px; background: var(--surface); border: 1px solid var(--rule); border-radius: 9px; }
-#tokenPanel.open { display: block; }
-#tokenPanel p { margin: 0 0 9px; font-size: 12.5px; color: var(--ink2); max-width: 68ch; }
-#tokenPanel input {
-  font: inherit; font-size: 13px; padding: 5px 9px; width: min(340px, 100%);
-  border: 1px solid var(--rule); border-radius: 6px; background: var(--plane); color: var(--ink);
+button.primary { background: var(--ink); color: var(--plane); border-color: var(--ink); }
+input {
+  font: inherit; font-size: 13px; padding: 5px 9px;
+  border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--ink);
 }
+input#who { width: 150px; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
-/* ---- filter chips ---- */
+/* panels */
+.panel { margin-top: 14px; padding: 15px 17px; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
+.panel h2 { font-size: 14.5px; margin: 0 0 8px; font-weight: 600; }
+.panel p { margin: 0 0 10px; font-size: 13px; color: var(--ink2); max-width: 74ch; }
+.panel p:last-of-type { margin-bottom: 0; }
+.hidden { display: none !important; }
+pre.cmd {
+  margin: 0 0 10px; padding: 9px 12px; background: var(--plane); border: 1px solid var(--rule);
+  border-radius: 7px; font-size: 12.5px; overflow-x: auto; display: flex; align-items: center; gap: 10px;
+}
+pre.cmd code { flex: 1 1 auto; }
+pre.cmd button { flex: none; font-size: 11.5px; padding: 2px 8px; }
+.note { font-size: 12px; color: var(--muted); }
+
+/* chips */
 .chips { display: flex; flex-wrap: wrap; gap: 7px; margin: 18px 0 16px; }
 .chip {
   display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px;
@@ -83,13 +92,9 @@ button:disabled { opacity: 0.55; cursor: default; }
 .chip:hover { border-color: var(--muted); }
 .chip[aria-pressed="true"] { background: var(--ink); color: var(--plane); border-color: var(--ink); }
 .chip .n { font-variant-numeric: tabular-nums; font-weight: 600; }
-.chip[aria-pressed="true"] .n { color: var(--plane); }
 
-/* ---- cards ---- */
-.card {
-  background: var(--surface); border: 1px solid var(--rule); border-radius: 11px;
-  padding: 14px 16px; margin-bottom: 10px;
-}
+/* cards */
+.card { background: var(--surface); border: 1px solid var(--rule); border-radius: 11px; padding: 14px 16px; margin-bottom: 10px; }
 .card.attn { border-left: 3px solid var(--critical); }
 .card.ready { border-left: 3px solid var(--good); }
 .chead { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; }
@@ -102,7 +107,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 .meta .del { color: var(--critical-ink); }
 .branch { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
 
-/* ---- badges: icon + label, never color alone ---- */
+/* badges: icon + label, never colour alone */
 .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px; }
 .badge {
   display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500;
@@ -114,8 +119,6 @@ button:disabled { opacity: 0.55; cursor: default; }
 .b-serious { color: var(--serious-ink); border-color: color-mix(in srgb, var(--serious) 46%, transparent); background: color-mix(in srgb, var(--serious) 13%, transparent); }
 .b-critical { color: var(--critical-ink); border-color: color-mix(in srgb, var(--critical) 42%, transparent); background: color-mix(in srgb, var(--critical) 10%, transparent); }
 .b-neutral { color: var(--ink2); border-color: var(--rule); background: var(--plane); }
-
-/* spinner for in-progress builds */
 .spin {
   width: 9px; height: 9px; border-radius: 50%; flex: none;
   border: 1.5px solid color-mix(in srgb, var(--warning) 35%, transparent);
@@ -124,7 +127,6 @@ button:disabled { opacity: 0.55; cursor: default; }
 @keyframes sp { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 
-/* ---- details ---- */
 details { margin-top: 10px; }
 summary { cursor: pointer; font-size: 12px; color: var(--muted); width: fit-content; }
 summary:hover { color: var(--ink2); }
@@ -134,48 +136,112 @@ summary:hover { color: var(--ink2); }
 .item .sm { color: var(--muted); font-size: 11.5px; display: block; margin-top: 1px; }
 .quote { color: var(--ink2); font-size: 12px; margin-top: 2px; padding-left: 8px; border-left: 2px solid var(--rule); }
 .empty { color: var(--muted); padding: 36px 0; text-align: center; }
-.err { color: var(--critical-ink); font-size: 12.5px; margin-top: 10px; }
+.err { color: var(--critical-ink); font-size: 12.5px; margin-top: 12px; }
+.foot { color: var(--muted); font-size: 11.5px; margin-top: 22px; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <h1>My Pull Requests</h1>
-    <span class="sub" id="stamp">loading…</span>
+    <h1 id="h1">Pull Requests</h1>
+    <span class="sub" id="stamp"></span>
     <span class="spacer"></span>
-    <button id="refresh">Refresh now</button>
-    <button id="tokenBtn">Token…</button>
+    <div class="row">
+      <input id="who" type="text" placeholder="username (blank = me)" autocomplete="off" spellcheck="false" aria-label="GitHub username to show">
+      <button id="refresh">Refresh</button>
+      <button id="tokenBtn">Token…</button>
+    </div>
   </header>
 
-  <div id="tokenPanel">
+  <!-- first-run onboarding -->
+  <div class="panel hidden" id="onboard">
+    <h2>One-time setup</h2>
     <p>
-      <strong>Refresh now</strong> queries the GitHub API straight from this browser, so it needs a
-      token with <code>repo</code> scope (classic) or read access to pull requests (fine-grained).
-      It is stored in this browser's <code>localStorage</code> and is never sent anywhere except
-      <code>api.github.com</code>. Without a token the page still shows the scheduled snapshot below.
+      This page talks to the GitHub API straight from your browser, so it needs a token of your
+      own. Nothing is stored on any server — the token stays in this browser's
+      <code>localStorage</code>, and it only ever shows you what you can already see on GitHub.
     </p>
+    <p>If you have the <code>gh</code> CLI set up, that's the whole thing:</p>
+    <pre class="cmd"><code>gh auth token</code><button id="copyCmd">Copy</button></pre>
+    <p class="note">
+      Otherwise create a token at
+      <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Settings → Developer settings → Fine-grained tokens</a>
+      with <strong>Pull requests: read-only</strong> (plus <strong>Contents: read-only</strong>) on the
+      Sonos-Inc repos you care about — or a classic token with <code>repo</code>.
+      Fine-grained tokens against an org may need owner approval before they work.
+    </p>
+  </div>
+
+  <!-- token editor -->
+  <div class="panel hidden" id="tokenPanel">
+    <h2>Your GitHub token</h2>
+    <p>Stored only in this browser. Clearing it signs you out of this page.</p>
     <div class="row">
-      <input type="password" id="tokenInput" placeholder="ghp_… / github_pat_…" autocomplete="off" spellcheck="false">
-      <button id="tokenSave">Save</button>
+      <input type="password" id="tokenInput" placeholder="ghp_… / github_pat_…" autocomplete="off" spellcheck="false" style="width:min(340px,100%)">
+      <button id="tokenSave" class="primary">Save</button>
       <button id="tokenClear">Clear</button>
       <span class="sub" id="tokenState"></span>
     </div>
   </div>
 
-  <div class="chips" id="chips"></div>
+  <div class="chips hidden" id="chips"></div>
   <div id="list"></div>
-  <p class="hint" id="foot"></p>
   <p class="err" id="err"></p>
+  <p class="foot" id="foot"></p>
 </div>
 
 <script>
 const TOKEN_KEY = "prdash_token";
+const ORG = "Sonos-Inc";
 const $ = (id) => document.getElementById(id);
-let payload = null;      // { generatedAt, searchQuery, graphqlQuery, search }
-let live = false;        // true once refreshed from the API this session
+
+const GQL = `
+query($q: String!) {
+  viewer { login }
+  rateLimit { cost remaining }
+  search(query: $q, type: ISSUE, first: 50) {
+    issueCount
+    nodes {
+      ... on PullRequest {
+        number title url isDraft createdAt updatedAt
+        reviewDecision mergeable mergeStateStatus
+        additions deletions changedFiles baseRefName headRefName
+        repository { nameWithOwner }
+        author { login }
+        latestReviews(first: 30) { nodes { author { login } state url } }
+        reviewRequests(first: 20) {
+          nodes { requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Team { name } } }
+        }
+        reviewThreads(first: 100) {
+          nodes {
+            isResolved isOutdated path line
+            comments(first: 1) { nodes { author { login } bodyText url } }
+          }
+        }
+        commits(last: 1) {
+          nodes {
+            commit {
+              oid
+              statusCheckRollup { state }
+              checkSuites(first: 40) {
+                nodes {
+                  checkRuns(first: 40) {
+                    nodes { name status conclusion detailsUrl permalink title summary startedAt completedAt }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}`;
+
+let state = { nodes: [], issueCount: 0, viewer: null, fetchedAt: null, who: "@me" };
 let activeFilter = "all";
 
-/* ---------- derive ---------- */
+/* ---------- derive (unchanged, covered by tests) ---------- */
 const FAIL = new Set(["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"]);
 const SOFT = new Set(["CANCELLED", "STALE"]);
 const RUNNING = new Set(["QUEUED", "IN_PROGRESS", "WAITING", "PENDING", "REQUESTED"]);
@@ -184,8 +250,8 @@ const PREMERGE = (n) => /^build:/.test(n) || n === "BuildTest" || /pre-?merge/i.
 function checksOf(pr) {
   const suites = pr.commits?.nodes?.[0]?.commit?.checkSuites?.nodes || [];
   const out = [];
-  // Dedupe by name *within* each suite (keeps re-runs to one, preserves
-  // same-named checks reported by different suites).
+  // Dedupe by name *within* each suite: collapses re-runs, keeps same-named
+  // checks reported by different suites.
   for (const s of suites) {
     const best = new Map();
     for (const r of s.checkRuns?.nodes || []) {
@@ -243,8 +309,6 @@ const badge = (kind, ico, label) =>
 /* ---------- render ---------- */
 function cardHTML(pr, d) {
   const b = [];
-
-  // review
   if (d.changes.length || pr.reviewDecision === "CHANGES_REQUESTED")
     b.push(badge("critical", "✕", `Changes requested${d.changes.length > 1 ? ` (${d.changes.length})` : ""}`));
   else if (pr.reviewDecision === "APPROVED")
@@ -253,23 +317,19 @@ function cardHTML(pr, d) {
     b.push(badge("good", "✓", `${d.approvals.length} approval${d.approvals.length > 1 ? "s" : ""}`));
   else b.push(badge("neutral", "○", "Not approved"));
 
-  // checks
   if (d.failed.length) b.push(badge("critical", "✕", `${d.failed.length} check${d.failed.length > 1 ? "s" : ""} failed`));
   if (d.running.length) b.push(badge("warning", "spin", `Building — ${d.running.length} running`));
   if (!d.failed.length && !d.running.length && d.runs.length) b.push(badge("good", "✓", "All checks passed"));
   if (!d.runs.length) b.push(badge("neutral", "○", "No checks"));
   if (d.soft.length) b.push(badge("serious", "⊘", `${d.soft.length} cancelled`));
 
-  // comments
   if (d.unresolved.length) b.push(badge("serious", "◆", `${d.unresolved.length} unresolved comment${d.unresolved.length > 1 ? "s" : ""}`));
   else if (d.threads.length) b.push(badge("neutral", "✓", `${d.threads.length} comment${d.threads.length > 1 ? "s" : ""} resolved`));
 
-  // merge / draft
   if (d.conflict) b.push(badge("critical", "⚠", "Merge conflict"));
   if (pr.mergeStateStatus === "BEHIND") b.push(badge("neutral", "↓", "Behind base"));
   if (pr.isDraft) b.push(badge("neutral", "✎", "Draft"));
 
-  // details
   const secs = [];
   if (d.failed.length || d.soft.length) {
     secs.push(d.failed.concat(d.soft).map((r) => {
@@ -294,9 +354,8 @@ function cardHTML(pr, d) {
     }</div>`);
   }
 
-  const nOpen = d.failed.length + d.unresolved.length;
   const det = secs.length
-    ? `<details${nOpen ? " open" : ""}><summary>${
+    ? `<details${d.failed.length + d.unresolved.length ? " open" : ""}><summary>${
         [d.failed.length ? `${d.failed.length} failing` : "", d.unresolved.length ? `${d.unresolved.length} unresolved` : "", d.running.length ? `${d.running.length} running` : ""]
           .filter(Boolean).join(" · ") || "details"
       }</summary><div class="dbody">${secs.join("")}</div></details>`
@@ -304,8 +363,7 @@ function cardHTML(pr, d) {
 
   const cls = d.failed.length || d.changes.length || d.conflict ? " attn"
     : pr.reviewDecision === "APPROVED" && !d.running.length && !d.unresolved.length ? " ready" : "";
-  const repo = pr.repository?.nameWithOwner || "";
-  const short = repo.split("/")[1] || repo;
+  const short = (pr.repository?.nameWithOwner || "").split("/")[1] || "";
 
   return `<div class="card${cls}">
     <div class="chead">
@@ -333,10 +391,25 @@ const FILTERS = [
 ];
 
 function render() {
-  const prs = (payload?.search?.nodes || []).filter((p) => p && p.number);
-  const rows = prs.map((p) => ({ p, d: derive(p) }))
+  const hasToken = !!localStorage.getItem(TOKEN_KEY);
+  $("onboard").classList.toggle("hidden", hasToken);
+  if (!hasToken) {
+    $("chips").classList.add("hidden");
+    $("list").innerHTML = "";
+    $("stamp").textContent = "";
+    $("h1").textContent = "Pull Requests";
+    $("foot").textContent = "";
+    return;
+  }
+
+  const rows = state.nodes.filter((p) => p && p.number).map((p) => ({ p, d: derive(p) }))
     .sort((a, b) => b.d.score - a.d.score || (b.p.updatedAt || "").localeCompare(a.p.updatedAt || ""));
 
+  const mine = state.who === "@me";
+  const label = mine ? (state.viewer ? `@${state.viewer}` : "me") : `@${state.who}`;
+  $("h1").textContent = mine ? "My Pull Requests" : `${state.who}'s Pull Requests`;
+
+  $("chips").classList.remove("hidden");
   $("chips").innerHTML = FILTERS.map((f) => {
     const n = rows.filter(({ p, d }) => f.test(p, d)).length;
     return `<button class="chip" data-f="${f.id}" aria-pressed="${activeFilter === f.id}">${f.label} <span class="n">${n}</span></button>`;
@@ -348,73 +421,89 @@ function render() {
   const shown = rows.filter(({ p, d }) => f.test(p, d));
   $("list").innerHTML = shown.length
     ? shown.map(({ p, d }) => cardHTML(p, d)).join("")
-    : `<p class="empty">Nothing matches “${esc(f.label)}”.</p>`;
+    : `<p class="empty">${rows.length ? `Nothing matches “${esc(f.label)}”.` : `No open pull requests for ${esc(label)} in ${ORG}.`}</p>`;
 
-  const age = ago(payload.generatedAt);
-  $("stamp").textContent = `${rows.length} open · ${live ? "live, just fetched" : `snapshot ${age}`}`;
-  $("foot").innerHTML = `Query: <code>${esc(payload.searchQuery)}</code> · snapshot built ${esc(new Date(payload.generatedAt).toLocaleString())}`;
+  const truncated = state.issueCount > rows.length;
+  $("stamp").textContent = `${state.issueCount} open · ${label} · fetched ${ago(state.fetchedAt)}`;
+  $("foot").innerHTML = `<code>org:${ORG} is:pr is:open author:${esc(state.who)}</code>`
+    + (truncated ? ` · showing the 50 most recent of ${state.issueCount}` : "")
+    + (mine ? "" : ` · <a href="?">back to mine</a>`);
 }
 
-/* ---------- data paths ---------- */
-async function loadSnapshot() {
-  const r = await fetch("./data.json?t=" + Date.now(), { cache: "no-store" });
-  if (!r.ok) throw new Error(`data.json: HTTP ${r.status}`);
-  payload = await r.json();
-  live = false;
-  render();
-}
-
-async function refreshLive() {
+/* ---------- fetch ---------- */
+async function load() {
   const tok = localStorage.getItem(TOKEN_KEY);
-  if (!tok) { $("tokenPanel").classList.add("open"); $("tokenInput").focus(); return; }
+  if (!tok) { render(); return; }
   const btn = $("refresh");
-  btn.disabled = true; btn.textContent = "Refreshing…"; $("err").textContent = "";
+  btn.disabled = true; btn.textContent = "Loading…"; $("err").textContent = "";
   try {
     const r = await fetch("https://api.github.com/graphql", {
       method: "POST",
       headers: { Authorization: "bearer " + tok, "Content-Type": "application/json" },
-      body: JSON.stringify({ query: payload.graphqlQuery, variables: { q: payload.searchQuery } }),
+      body: JSON.stringify({ query: GQL, variables: { q: `org:${ORG} is:pr is:open author:${state.who}` } }),
     });
     const j = await r.json();
+    if (r.status === 401) throw new Error("token rejected (401) — it may be expired or revoked. Open “Token…” and paste a fresh one.");
     if (!r.ok) throw new Error(j.message || `HTTP ${r.status}`);
     if (j.errors) throw new Error(j.errors.map((e) => e.message).join("; "));
-    payload = { ...payload, generatedAt: new Date().toISOString(), search: j.data.search };
-    live = true;
+    state.nodes = j.data.search.nodes || [];
+    state.issueCount = j.data.search.issueCount || 0;
+    state.viewer = j.data.viewer?.login || null;
+    state.fetchedAt = new Date().toISOString();
     render();
   } catch (e) {
-    $("err").textContent = "Live refresh failed: " + e.message + " — showing the last snapshot.";
+    $("err").textContent = "Could not load pull requests: " + e.message;
   } finally {
-    btn.disabled = false; btn.textContent = "Refresh now";
+    btn.disabled = false; btn.textContent = "Refresh";
   }
 }
 
-function syncTokenState() {
-  const has = !!localStorage.getItem(TOKEN_KEY);
-  $("tokenState").textContent = has ? "token saved in this browser" : "no token saved";
+/* ---------- who ---------- */
+function setWho(who, push) {
+  state.who = who && who !== "@me" ? who.replace(/^@/, "") : "@me";
+  $("who").value = state.who === "@me" ? "" : state.who;
+  if (push) {
+    const u = new URL(location);
+    if (state.who === "@me") u.searchParams.delete("user");
+    else u.searchParams.set("user", state.who);
+    history.replaceState(null, "", u);
+  }
+  load();
 }
 
-$("refresh").onclick = refreshLive;
-$("tokenBtn").onclick = () => { $("tokenPanel").classList.toggle("open"); syncTokenState(); };
+/* ---------- wiring ---------- */
+function syncTokenState() {
+  $("tokenState").textContent = localStorage.getItem(TOKEN_KEY) ? "saved in this browser" : "not set";
+}
+$("refresh").onclick = load;
+$("tokenBtn").onclick = () => { $("tokenPanel").classList.toggle("hidden"); syncTokenState(); };
 $("tokenSave").onclick = () => {
   const v = $("tokenInput").value.trim();
-  if (v) localStorage.setItem(TOKEN_KEY, v);
   $("tokenInput").value = "";
+  if (!v) return;
+  localStorage.setItem(TOKEN_KEY, v);
   syncTokenState();
-  if (v) refreshLive();
+  $("tokenPanel").classList.add("hidden");
+  load();
 };
-$("tokenClear").onclick = () => { localStorage.removeItem(TOKEN_KEY); syncTokenState(); };
+$("tokenClear").onclick = () => {
+  localStorage.removeItem(TOKEN_KEY);
+  state = { nodes: [], issueCount: 0, viewer: null, fetchedAt: null, who: state.who };
+  syncTokenState(); render();
+};
 $("tokenInput").onkeydown = (e) => { if (e.key === "Enter") $("tokenSave").click(); };
+$("who").onchange = () => setWho($("who").value.trim(), true);
+$("who").onkeydown = (e) => { if (e.key === "Enter") setWho($("who").value.trim(), true); };
+$("copyCmd").onclick = async (e) => {
+  try { await navigator.clipboard.writeText("gh auth token"); e.target.textContent = "Copied"; }
+  catch { e.target.textContent = "Copy failed"; }
+  setTimeout(() => { e.target.textContent = "Copy"; }, 1500);
+};
 
-loadSnapshot().catch((e) => {
-  $("stamp").textContent = "";
-  $("err").textContent = e.message + " — run build.py to generate docs/data.json.";
-});
-// Keep an open tab current: go live if a token is saved, else re-read the snapshot.
-setInterval(() => {
-  if (localStorage.getItem(TOKEN_KEY)) refreshLive();
-  else loadSnapshot().catch(() => {});
-}, 5 * 60 * 1000);
+setWho(new URLSearchParams(location.search).get("user") || "@me", false);
 syncTokenState();
+// Keep an open tab current.
+setInterval(() => { if (localStorage.getItem(TOKEN_KEY)) load(); }, 5 * 60 * 1000);
 </script>
 </body>
 </html>
