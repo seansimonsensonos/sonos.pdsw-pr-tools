@@ -1,0 +1,73 @@
+query($q: String!) {
+  search(query: $q, type: ISSUE, first: 50) {
+    issueCount
+    nodes {
+      ... on PullRequest {
+        number
+        title
+        url
+        isDraft
+        createdAt
+        updatedAt
+        reviewDecision
+        mergeable
+        mergeStateStatus
+        additions
+        deletions
+        changedFiles
+        baseRefName
+        headRefName
+        repository { nameWithOwner }
+        latestReviews(first: 30) {
+          nodes { author { login } state url }
+        }
+        reviewRequests(first: 20) {
+          nodes {
+            requestedReviewer {
+              __typename
+              ... on User { login }
+              ... on Bot { login }
+              ... on Team { name }
+            }
+          }
+        }
+        reviewThreads(first: 100) {
+          nodes {
+            isResolved
+            isOutdated
+            path
+            line
+            comments(first: 1) {
+              nodes { author { login } bodyText url }
+            }
+          }
+        }
+        commits(last: 1) {
+          nodes {
+            commit {
+              oid
+              statusCheckRollup { state }
+              checkSuites(first: 40) {
+                nodes {
+                  checkRuns(first: 40) {
+                    nodes {
+                      name
+                      status
+                      conclusion
+                      detailsUrl
+                      permalink
+                      title
+                      summary
+                      startedAt
+                      completedAt
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

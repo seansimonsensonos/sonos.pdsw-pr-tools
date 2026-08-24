@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>My Pull Requests</title>
+<style>
+:root {
+  --surface: #fcfcfb;
+  --plane: #f9f9f7;
+  --ink: #0b0b0b;
+  --ink2: #52514e;
+  --muted: #898781;
+  --rule: #e4e3de;
+  --good: #0ca30c;
+  --warning: #fab219;
+  --serious: #ec835a;
+  --critical: #d03b3b;
+  --good-ink: #076b07;
+  --warning-ink: #7a5300;
+  --serious-ink: #a4451c;
+  --critical-ink: #a52a2a;
+  --accent: #2563a8;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --surface: #1a1a19;
+    --plane: #0d0d0d;
+    --ink: #ffffff;
+    --ink2: #c3c2b7;
+    --muted: #898781;
+    --rule: #302f2c;
+    --good-ink: #4fc74f;
+    --warning-ink: #fab219;
+    --serious-ink: #ec835a;
+    --critical-ink: #f07575;
+    --accent: #7fb0e8;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--plane);
+  color: var(--ink);
+  font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 24px 20px 64px; }
+
+/* ---- header ---- */
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; margin-bottom: 4px; }
+h1 { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+.sub { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.spacer { flex: 1 1 auto; }
+button {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 7px; padding: 5px 11px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: 0.55; cursor: default; }
+.hint { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+.hint code { background: var(--surface); border: 1px solid var(--rule); border-radius: 4px; padding: 1px 5px; font-size: 11.5px; }
+
+/* ---- token panel ---- */
+#tokenPanel { display: none; margin-top: 12px; padding: 13px 15px; background: var(--surface); border: 1px solid var(--rule); border-radius: 9px; }
+#tokenPanel.open { display: block; }
+#tokenPanel p { margin: 0 0 9px; font-size: 12.5px; color: var(--ink2); max-width: 68ch; }
+#tokenPanel input {
+  font: inherit; font-size: 13px; padding: 5px 9px; width: min(340px, 100%);
+  border: 1px solid var(--rule); border-radius: 6px; background: var(--plane); color: var(--ink);
+}
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* ---- filter chips ---- */
+.chips { display: flex; flex-wrap: wrap; gap: 7px; margin: 18px 0 16px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px;
+  padding: 4px 11px; border-radius: 999px; border: 1px solid var(--rule);
+  background: var(--surface); color: var(--ink2); cursor: pointer; user-select: none;
+}
+.chip:hover { border-color: var(--muted); }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--plane); border-color: var(--ink); }
+.chip .n { font-variant-numeric: tabular-nums; font-weight: 600; }
+.chip[aria-pressed="true"] .n { color: var(--plane); }
+
+/* ---- cards ---- */
+.card {
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 11px;
+  padding: 14px 16px; margin-bottom: 10px;
+}
+.card.attn { border-left: 3px solid var(--critical); }
+.card.ready { border-left: 3px solid var(--good); }
+.chead { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; }
+.num { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; flex: none; }
+.title { font-size: 14.5px; font-weight: 550; line-height: 1.35; text-decoration: none; color: var(--ink); }
+.title:hover { text-decoration: underline; }
+.repo { font-size: 11px; color: var(--muted); border: 1px solid var(--rule); border-radius: 5px; padding: 1px 6px; flex: none; }
+.meta { color: var(--muted); font-size: 12px; margin-top: 5px; display: flex; flex-wrap: wrap; gap: 4px 12px; font-variant-numeric: tabular-nums; }
+.meta .add { color: var(--good-ink); }
+.meta .del { color: var(--critical-ink); }
+.branch { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+
+/* ---- badges: icon + label, never color alone ---- */
+.badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px; }
+.badge {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500;
+  padding: 3px 9px; border-radius: 6px; border: 1px solid; white-space: nowrap;
+}
+.badge .ico { font-size: 11px; line-height: 1; flex: none; }
+.b-good { color: var(--good-ink); border-color: color-mix(in srgb, var(--good) 40%, transparent); background: color-mix(in srgb, var(--good) 10%, transparent); }
+.b-warning { color: var(--warning-ink); border-color: color-mix(in srgb, var(--warning) 46%, transparent); background: color-mix(in srgb, var(--warning) 13%, transparent); }
+.b-serious { color: var(--serious-ink); border-color: color-mix(in srgb, var(--serious) 46%, transparent); background: color-mix(in srgb, var(--serious) 13%, transparent); }
+.b-critical { color: var(--critical-ink); border-color: color-mix(in srgb, var(--critical) 42%, transparent); background: color-mix(in srgb, var(--critical) 10%, transparent); }
+.b-neutral { color: var(--ink2); border-color: var(--rule); background: var(--plane); }
+
+/* spinner for in-progress builds */
+.spin {
+  width: 9px; height: 9px; border-radius: 50%; flex: none;
+  border: 1.5px solid color-mix(in srgb, var(--warning) 35%, transparent);
+  border-top-color: var(--warning-ink); animation: sp 0.9s linear infinite;
+}
+@keyframes sp { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+
+/* ---- details ---- */
+details { margin-top: 10px; }
+summary { cursor: pointer; font-size: 12px; color: var(--muted); width: fit-content; }
+summary:hover { color: var(--ink2); }
+.dbody { margin-top: 9px; padding-left: 12px; border-left: 2px solid var(--rule); display: flex; flex-direction: column; gap: 8px; }
+.item { font-size: 12.5px; }
+.item .nm { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+.item .sm { color: var(--muted); font-size: 11.5px; display: block; margin-top: 1px; }
+.quote { color: var(--ink2); font-size: 12px; margin-top: 2px; padding-left: 8px; border-left: 2px solid var(--rule); }
+.empty { color: var(--muted); padding: 36px 0; text-align: center; }
+.err { color: var(--critical-ink); font-size: 12.5px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>My Pull Requests</h1>
+    <span class="sub" id="stamp">loading…</span>
+    <span class="spacer"></span>
+    <button id="refresh">Refresh now</button>
+    <button id="tokenBtn">Token…</button>
+  </header>
+
+  <div id="tokenPanel">
+    <p>
+      <strong>Refresh now</strong> queries the GitHub API straight from this browser, so it needs a
+      token with <code>repo</code> scope (classic) or read access to pull requests (fine-grained).
+      It is stored in this browser's <code>localStorage</code> and is never sent anywhere except
+      <code>api.github.com</code>. Without a token the page still shows the scheduled snapshot below.
+    </p>
+    <div class="row">
+      <input type="password" id="tokenInput" placeholder="ghp_… / github_pat_…" autocomplete="off" spellcheck="false">
+      <button id="tokenSave">Save</button>
+      <button id="tokenClear">Clear</button>
+      <span class="sub" id="tokenState"></span>
+    </div>
+  </div>
+
+  <div class="chips" id="chips"></div>
+  <div id="list"></div>
+  <p class="hint" id="foot"></p>
+  <p class="err" id="err"></p>
+</div>
+
+<script>
+const TOKEN_KEY = "prdash_token";
+const $ = (id) => document.getElementById(id);
+let payload = null;      // { generatedAt, searchQuery, graphqlQuery, search }
+let live = false;        // true once refreshed from the API this session
+let activeFilter = "all";
+
+/* ---------- derive ---------- */
+const FAIL = new Set(["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"]);
+const SOFT = new Set(["CANCELLED", "STALE"]);
+const RUNNING = new Set(["QUEUED", "IN_PROGRESS", "WAITING", "PENDING", "REQUESTED"]);
+const PREMERGE = (n) => /^build:/.test(n) || n === "BuildTest" || /pre-?merge/i.test(n);
+
+function checksOf(pr) {
+  const suites = pr.commits?.nodes?.[0]?.commit?.checkSuites?.nodes || [];
+  const out = [];
+  // Dedupe by name *within* each suite (keeps re-runs to one, preserves
+  // same-named checks reported by different suites).
+  for (const s of suites) {
+    const best = new Map();
+    for (const r of s.checkRuns?.nodes || []) {
+      const prev = best.get(r.name);
+      if (!prev || (r.startedAt || "") >= (prev.startedAt || "")) best.set(r.name, r);
+    }
+    out.push(...best.values());
+  }
+  return out;
+}
+
+function derive(pr) {
+  const runs = checksOf(pr);
+  const failed = runs.filter((r) => FAIL.has(r.conclusion));
+  const soft = runs.filter((r) => SOFT.has(r.conclusion));
+  const running = runs.filter((r) => r.status !== "COMPLETED" && (RUNNING.has(r.status) || !r.conclusion));
+  const threads = pr.reviewThreads?.nodes || [];
+  const unresolved = threads.filter((t) => !t.isResolved);
+  const reviews = pr.latestReviews?.nodes || [];
+  const approvals = reviews.filter((r) => r.state === "APPROVED");
+  const changes = reviews.filter((r) => r.state === "CHANGES_REQUESTED");
+  const conflict = pr.mergeStateStatus === "DIRTY";
+
+  let score = 10;
+  if (failed.length) score = 100;
+  else if (changes.length || pr.reviewDecision === "CHANGES_REQUESTED") score = 90;
+  else if (conflict) score = 80;
+  else if (unresolved.length) score = 70;
+  else if (pr.reviewDecision === "APPROVED") score = 60;
+  else if (running.length) score = 20;
+  if (pr.isDraft) score -= 15;
+
+  return { runs, failed, soft, running, threads, unresolved, reviews, approvals, changes, conflict, score };
+}
+
+/* ---------- format ---------- */
+function ago(iso) {
+  if (!iso) return "";
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if (s < 90) return "just now";
+  const m = s / 60;
+  if (m < 60) return `${Math.round(m)}m ago`;
+  const h = m / 60;
+  if (h < 36) return `${Math.round(h)}h ago`;
+  return `${Math.round(h / 24)}d ago`;
+}
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function clip(s, n) {
+  s = String(s ?? "").replace(/!?\[[^\]]*\]\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
+  return s.length > n ? s.slice(0, n - 1) + "…" : s;
+}
+const badge = (kind, ico, label) =>
+  `<span class="badge b-${kind}">${ico === "spin" ? '<span class="spin"></span>' : `<span class="ico">${ico}</span>`}${esc(label)}</span>`;
+
+/* ---------- render ---------- */
+function cardHTML(pr, d) {
+  const b = [];
+
+  // review
+  if (d.changes.length || pr.reviewDecision === "CHANGES_REQUESTED")
+    b.push(badge("critical", "✕", `Changes requested${d.changes.length > 1 ? ` (${d.changes.length})` : ""}`));
+  else if (pr.reviewDecision === "APPROVED")
+    b.push(badge("good", "✓", `Approved${d.approvals.length > 1 ? ` ×${d.approvals.length}` : ""}`));
+  else if (d.approvals.length)
+    b.push(badge("good", "✓", `${d.approvals.length} approval${d.approvals.length > 1 ? "s" : ""}`));
+  else b.push(badge("neutral", "○", "Not approved"));
+
+  // checks
+  if (d.failed.length) b.push(badge("critical", "✕", `${d.failed.length} check${d.failed.length > 1 ? "s" : ""} failed`));
+  if (d.running.length) b.push(badge("warning", "spin", `Building — ${d.running.length} running`));
+  if (!d.failed.length && !d.running.length && d.runs.length) b.push(badge("good", "✓", "All checks passed"));
+  if (!d.runs.length) b.push(badge("neutral", "○", "No checks"));
+  if (d.soft.length) b.push(badge("serious", "⊘", `${d.soft.length} cancelled`));
+
+  // comments
+  if (d.unresolved.length) b.push(badge("serious", "◆", `${d.unresolved.length} unresolved comment${d.unresolved.length > 1 ? "s" : ""}`));
+  else if (d.threads.length) b.push(badge("neutral", "✓", `${d.threads.length} comment${d.threads.length > 1 ? "s" : ""} resolved`));
+
+  // merge / draft
+  if (d.conflict) b.push(badge("critical", "⚠", "Merge conflict"));
+  if (pr.mergeStateStatus === "BEHIND") b.push(badge("neutral", "↓", "Behind base"));
+  if (pr.isDraft) b.push(badge("neutral", "✎", "Draft"));
+
+  // details
+  const secs = [];
+  if (d.failed.length || d.soft.length) {
+    secs.push(d.failed.concat(d.soft).map((r) => {
+      const alt = r.detailsUrl && !/^https:\/\/github\.com\//.test(r.detailsUrl)
+        ? ` · <a href="${esc(r.detailsUrl)}" target="_blank" rel="noopener">upstream</a>` : "";
+      return `<div class="item"><a class="nm" href="${esc(r.permalink || r.detailsUrl)}" target="_blank" rel="noopener">${esc(r.name)}</a>
+        ${PREMERGE(r.name) ? '<span class="sm" style="display:inline">· premerge</span>' : ""}${alt}
+        <span class="sm">${esc(clip(r.title && r.title !== r.name ? r.title : r.summary, 150)) || esc(r.conclusion)}</span></div>`;
+    }).join(""));
+  }
+  if (d.unresolved.length) {
+    secs.push(d.unresolved.map((t) => {
+      const c = t.comments?.nodes?.[0] || {};
+      return `<div class="item"><a class="nm" href="${esc(c.url || pr.url)}" target="_blank" rel="noopener">${esc(t.path || "(general)")}${t.line ? ":" + t.line : ""}</a>
+        <span class="sm">${esc(c.author?.login || "?")}${t.isOutdated ? " · outdated" : ""}</span>
+        <div class="quote">${esc(clip(c.bodyText, 220))}</div></div>`;
+    }).join(""));
+  }
+  if (d.running.length) {
+    secs.push(`<div class="item"><span class="sm" style="display:inline">Running: </span>${
+      d.running.map((r) => `<a class="nm" href="${esc(r.permalink || r.detailsUrl)}" target="_blank" rel="noopener">${esc(r.name)}</a>`).join(", ")
+    }</div>`);
+  }
+
+  const nOpen = d.failed.length + d.unresolved.length;
+  const det = secs.length
+    ? `<details${nOpen ? " open" : ""}><summary>${
+        [d.failed.length ? `${d.failed.length} failing` : "", d.unresolved.length ? `${d.unresolved.length} unresolved` : "", d.running.length ? `${d.running.length} running` : ""]
+          .filter(Boolean).join(" · ") || "details"
+      }</summary><div class="dbody">${secs.join("")}</div></details>`
+    : "";
+
+  const cls = d.failed.length || d.changes.length || d.conflict ? " attn"
+    : pr.reviewDecision === "APPROVED" && !d.running.length && !d.unresolved.length ? " ready" : "";
+  const repo = pr.repository?.nameWithOwner || "";
+  const short = repo.split("/")[1] || repo;
+
+  return `<div class="card${cls}">
+    <div class="chead">
+      <span class="num">#${pr.number}</span>
+      <a class="title" href="${esc(pr.url)}" target="_blank" rel="noopener">${esc(pr.title)}</a>
+      <span class="repo">${esc(short)}</span>
+    </div>
+    <div class="meta">
+      <span class="branch">${esc(pr.headRefName)} → ${esc(pr.baseRefName)}</span>
+      <span><span class="add">+${pr.additions}</span> <span class="del">−${pr.deletions}</span> · ${pr.changedFiles} file${pr.changedFiles === 1 ? "" : "s"}</span>
+      <span>updated ${esc(ago(pr.updatedAt))}</span>
+    </div>
+    <div class="badges">${b.join("")}</div>
+    ${det}
+  </div>`;
+}
+
+const FILTERS = [
+  { id: "all", label: "All", test: () => true },
+  { id: "attn", label: "Needs attention", test: (p, d) => d.failed.length || d.changes.length || d.conflict || d.unresolved.length },
+  { id: "failing", label: "Failing", test: (p, d) => d.failed.length > 0 },
+  { id: "building", label: "Building", test: (p, d) => d.running.length > 0 },
+  { id: "unresolved", label: "Unresolved comments", test: (p, d) => d.unresolved.length > 0 },
+  { id: "approved", label: "Approved", test: (p) => p.reviewDecision === "APPROVED" },
+];
+
+function render() {
+  const prs = (payload?.search?.nodes || []).filter((p) => p && p.number);
+  const rows = prs.map((p) => ({ p, d: derive(p) }))
+    .sort((a, b) => b.d.score - a.d.score || (b.p.updatedAt || "").localeCompare(a.p.updatedAt || ""));
+
+  $("chips").innerHTML = FILTERS.map((f) => {
+    const n = rows.filter(({ p, d }) => f.test(p, d)).length;
+    return `<button class="chip" data-f="${f.id}" aria-pressed="${activeFilter === f.id}">${f.label} <span class="n">${n}</span></button>`;
+  }).join("");
+  for (const el of document.querySelectorAll(".chip"))
+    el.onclick = () => { activeFilter = el.dataset.f; render(); };
+
+  const f = FILTERS.find((x) => x.id === activeFilter) || FILTERS[0];
+  const shown = rows.filter(({ p, d }) => f.test(p, d));
+  $("list").innerHTML = shown.length
+    ? shown.map(({ p, d }) => cardHTML(p, d)).join("")
+    : `<p class="empty">Nothing matches “${esc(f.label)}”.</p>`;
+
+  const age = ago(payload.generatedAt);
+  $("stamp").textContent = `${rows.length} open · ${live ? "live, just fetched" : `snapshot ${age}`}`;
+  $("foot").innerHTML = `Query: <code>${esc(payload.searchQuery)}</code> · snapshot built ${esc(new Date(payload.generatedAt).toLocaleString())}`;
+}
+
+/* ---------- data paths ---------- */
+async function loadSnapshot() {
+  const r = await fetch("./data.json?t=" + Date.now(), { cache: "no-store" });
+  if (!r.ok) throw new Error(`data.json: HTTP ${r.status}`);
+  payload = await r.json();
+  live = false;
+  render();
+}
+
+async function refreshLive() {
+  const tok = localStorage.getItem(TOKEN_KEY);
+  if (!tok) { $("tokenPanel").classList.add("open"); $("tokenInput").focus(); return; }
+  const btn = $("refresh");
+  btn.disabled = true; btn.textContent = "Refreshing…"; $("err").textContent = "";
+  try {
+    const r = await fetch("https://api.github.com/graphql", {
+      method: "POST",
+      headers: { Authorization: "bearer " + tok, "Content-Type": "application/json" },
+      body: JSON.stringify({ query: payload.graphqlQuery, variables: { q: payload.searchQuery } }),
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.message || `HTTP ${r.status}`);
+    if (j.errors) throw new Error(j.errors.map((e) => e.message).join("; "));
+    payload = { ...payload, generatedAt: new Date().toISOString(), search: j.data.search };
+    live = true;
+    render();
+  } catch (e) {
+    $("err").textContent = "Live refresh failed: " + e.message + " — showing the last snapshot.";
+  } finally {
+    btn.disabled = false; btn.textContent = "Refresh now";
+  }
+}
+
+function syncTokenState() {
+  const has = !!localStorage.getItem(TOKEN_KEY);
+  $("tokenState").textContent = has ? "token saved in this browser" : "no token saved";
+}
+
+$("refresh").onclick = refreshLive;
+$("tokenBtn").onclick = () => { $("tokenPanel").classList.toggle("open"); syncTokenState(); };
+$("tokenSave").onclick = () => {
+  const v = $("tokenInput").value.trim();
+  if (v) localStorage.setItem(TOKEN_KEY, v);
+  $("tokenInput").value = "";
+  syncTokenState();
+  if (v) refreshLive();
+};
+$("tokenClear").onclick = () => { localStorage.removeItem(TOKEN_KEY); syncTokenState(); };
+$("tokenInput").onkeydown = (e) => { if (e.key === "Enter") $("tokenSave").click(); };
+
+loadSnapshot().catch((e) => {
+  $("stamp").textContent = "";
+  $("err").textContent = e.message + " — run build.py to generate docs/data.json.";
+});
+// Keep an open tab current: go live if a token is saved, else re-read the snapshot.
+setInterval(() => {
+  if (localStorage.getItem(TOKEN_KEY)) refreshLive();
+  else loadSnapshot().catch(() => {});
+}, 5 * 60 * 1000);
+syncTokenState();
+</script>
+</body>
+</html>
