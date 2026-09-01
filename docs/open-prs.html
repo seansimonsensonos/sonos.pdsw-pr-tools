@@ -268,6 +268,8 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space:
   <div class="filters hidden" id="filters">
     <button class="chip" id="fDrafts" aria-pressed="true">Drafts <span class="n" id="nDrafts"></span></button>
     <button class="chip" id="fBots" aria-pressed="true">Bots <span class="n" id="nBots"></span></button>
+    <button class="chip" id="fApproved" aria-pressed="true">Approved <span class="n" id="nApproved"></span></button>
+    <button class="chip" id="fReviewing" aria-pressed="true">Reviewing <span class="n" id="nReviewing"></span></button>
     <span class="lbl">age scale</span>
     <select id="scale" aria-label="Age scale">
       <option value="log">log (each step doubles)</option>
@@ -296,6 +298,9 @@ const TOKEN_KEY = "prdash_token";          // shared with the PR status dashboar
 const DEFAULT_SCOPE = "repo:Sonos-Inc/pdsw-sonos-controller-player-s2"; // set at publish time
 const STALE_DAYS = 30;                     // the "should have moved by now" mark
 const PAGE_CAP = 10;                       // GitHub search tops out at 1000 hits
+// "Reviewing" is everything not approved yet: review-required, changes-requested,
+// and PRs no one has been asked to look at.
+const isApproved = (p) => p.reviewDecision === "APPROVED";
 const BOT = (login) =>
   /^(pr-build-test|github-actions|dependabot|copilot|renovate)/i.test(login) ||
   /(\[bot\]|-bot|swe-agent)$/i.test(login);
@@ -320,7 +325,10 @@ query($q: String!, $after: String) {
 }`;
 
 let state = { prs: [], issueCount: 0, fetchedAt: null, scope: DEFAULT_SCOPE, truncated: false };
-let ui = { drafts: true, bots: true, scale: "log", sort: "oldest", table: false };
+let ui = {
+  drafts: true, bots: true, approved: true, reviewing: true,
+  scale: "log", sort: "oldest", table: false,
+};
 
 /* ------------------------------------------------------------------ scales */
 // Age is heavily right-skewed (hours to years), so the default axis doubles at
@@ -398,7 +406,7 @@ function showTrail(dot, pr) {
     trailEl = document.createElement("span");
     trailEl.className = "trail";
   }
-  trailEl.classList.toggle("ok", pr.reviewDecision === "APPROVED");
+  trailEl.classList.toggle("ok", isApproved(pr));
   trailEl.style.left = (left * 100).toFixed(3) + "%";
   trailEl.style.width = (w * 100).toFixed(3) + "%";
   track.appendChild(trailEl);
@@ -408,7 +416,9 @@ const hideTrail = () => { if (trailEl && trailEl.parentNode) trailEl.remove(); }
 /* ------------------------------------------------------------------ render */
 function visible() {
   return state.prs.filter((p) =>
-    (ui.drafts || !p.isDraft) && (ui.bots || !BOT(p.author)));
+    (ui.drafts || !p.isDraft)
+    && (ui.bots || !BOT(p.author))
+    && (isApproved(p) ? ui.approved : ui.reviewing));
 }
 
 function gridStyle(edges, x) {
@@ -446,7 +456,7 @@ function authorRows(prs, x, edges) {
       .sort((a, b) => dayOf(b) - dayOf(a))
       .map((p) => {
         const d = dayOf(p);
-        const ok = p.reviewDecision === "APPROVED";
+        const ok = isApproved(p);
         return `<a class="dot${ok ? " ok" : ""}${p.isDraft ? " draft" : ""}" style="left:${(x(d) * 100).toFixed(3)}%"`
           + ` href="${esc(p.url)}" target="_blank" rel="noopener"`
           + ` data-i="${p.i}" aria-label="#${p.number} ${esc(p.title)} — open ${dur(d)}`
@@ -540,8 +550,12 @@ function render() {
 
   $("nDrafts").textContent = state.prs.filter((p) => p.isDraft).length;
   $("nBots").textContent = state.prs.filter((p) => BOT(p.author)).length;
+  $("nApproved").textContent = state.prs.filter(isApproved).length;
+  $("nReviewing").textContent = state.prs.filter((p) => !isApproved(p)).length;
   $("fDrafts").setAttribute("aria-pressed", String(ui.drafts));
   $("fBots").setAttribute("aria-pressed", String(ui.bots));
+  $("fApproved").setAttribute("aria-pressed", String(ui.approved));
+  $("fReviewing").setAttribute("aria-pressed", String(ui.reviewing));
   $("fTable").setAttribute("aria-pressed", String(ui.table));
   $("filters").classList.remove("hidden");
 
@@ -615,7 +629,7 @@ function wireHovers(prs) {
     if (!p) continue;
     const html = `<span class="tt">#${p.number} ${esc(p.title)}</span>`
       + `<span class="tm">${esc(p.author)} · open ${dur(dayOf(p))} · updated ${esc(ago(p.updatedAt))}`
-      + `${p.isDraft ? " · draft" : ""}${p.reviewDecision === "APPROVED" ? " · approved" : ""}`
+      + `${p.isDraft ? " · draft" : ""}${isApproved(p) ? " · approved" : ""}`
       + `<br>${esc((p.repo || "").split("/")[1] || "")}</span>`;
     el.onmouseenter = (e) => { showTip(e, html); showTrail(el, p); };
     el.onmousemove = (e) => showTip(e, html);
@@ -727,6 +741,8 @@ $("scope").onchange = () => setScope($("scope").value, true);
 $("scope").onkeydown = (e) => { if (e.key === "Enter") setScope($("scope").value, true); };
 $("fDrafts").onclick = () => { ui.drafts = !ui.drafts; render(); };
 $("fBots").onclick = () => { ui.bots = !ui.bots; render(); };
+$("fApproved").onclick = () => { ui.approved = !ui.approved; render(); };
+$("fReviewing").onclick = () => { ui.reviewing = !ui.reviewing; render(); };
 $("fTable").onclick = () => { ui.table = !ui.table; render(); };
 $("scale").onchange = () => { ui.scale = $("scale").value; render(); };
 $("sort").onchange = () => { ui.sort = $("sort").value; render(); };
