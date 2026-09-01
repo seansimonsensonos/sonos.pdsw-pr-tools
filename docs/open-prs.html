@@ -355,6 +355,15 @@ const BOT_NAME = (login) =>
   /(\[bot\]|-bot|swe-agent|-github-app)$/i.test(login);
 const isBot = (p) => p.authorType === "Bot" || BOT_NAME(p.author);
 
+// A Copilot PR is work a person asked for, so it belongs in that person's row.
+// GitHub records the requester as an assignee alongside Copilot itself. Note the
+// two names for the same bot: REST says "Copilot", GraphQL says
+// "copilot-swe-agent" — this page reads GraphQL, so match both.
+// Deliberately NOT applied to pr-build-test / github-actions / sve-github-app:
+// those are build and release automation that belongs to the bot even when a
+// human is assigned to babysit it.
+const IS_COPILOT = (login) => /^copilot(-swe-agent)?$/i.test(login || "");
+
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -368,6 +377,7 @@ query($q: String!, $after: String) {
       ... on PullRequest {
         number title url isDraft createdAt updatedAt reviewDecision
         author { __typename login }
+        assignees(first: 10) { nodes { login } }
         repository { nameWithOwner }
       }
     }
@@ -650,7 +660,7 @@ function drillHTML(key) {
   const rows = items.slice().sort((a, b) => c.m.days(b) - c.m.days(a)).map((p) =>
     `<tr><td class="n"><a href="${esc(p.url)}" target="_blank" rel="noopener">#${p.number}</a></td>`
     + `<td>${esc(p.title)}${p.isDraft ? ' <span class="sub">· draft</span>' : ""}</td>`
-    + `<td>${esc(p.author)}</td>`
+    + `<td>${esc(p.author)}${p.viaCopilot ? ' <span class="sub">via Copilot</span>' : ""}</td>`
     + `<td>${esc(REVIEW[p.reviewDecision] || "—")}</td>`
     + `<td class="n">${dur(daysAgo(p.createdAt))}</td>`
     + `<td class="n">${dur(daysAgo(p.updatedAt || p.createdAt))}</td></tr>`).join("");
@@ -674,7 +684,7 @@ function tableHTML(prs) {
   const rows = prs.slice().sort((a, b) => dayOf(b) - dayOf(a)).map((p) => {
     const d = dayOf(p);
     return `<tr><td class="n">${dur(d)}</td><td class="n">${Math.round(d)}</td>`
-      + `<td>${esc(p.author)}</td>`
+      + `<td>${esc(p.author)}${p.viaCopilot ? ' <span class="sub">via Copilot</span>' : ""}</td>`
       + `<td class="n"><a href="${esc(p.url)}" target="_blank" rel="noopener">#${p.number}</a></td>`
       + `<td>${esc(p.title)}${p.isDraft ? ' <span class="sub">· draft</span>' : ""}</td>`
       + `<td>${esc(REVIEW[p.reviewDecision] || "—")}</td>`
@@ -806,8 +816,10 @@ function render() {
   if ($("drillClose")) $("drillClose").onclick = () => { sel = null; render(); };
 
   $("stamp").textContent = `${prs.length} shown of ${state.issueCount} open · fetched ${ago(state.fetchedAt)}`;
+  const via = state.prs.filter((p) => p.viaCopilot).length;
   $("foot").innerHTML = `<code>${esc(state.scope)} is:pr is:open</code>`
     + (state.truncated ? ` · GitHub search returned the first ${state.prs.length} of ${state.issueCount}` : "")
+    + (via ? ` · ${via} Copilot PR${via === 1 ? "" : "s"} attributed to the assigned human` : "")
     + ` · <a href="index.html">my PR status dashboard</a>`;
 }
 
@@ -818,7 +830,7 @@ function wireHovers(prs) {
     if (!p) continue;
     const html = `<span class="tt">#${p.number} ${esc(p.title)}</span>`
       + `<span class="tm">${esc(p.author)} · open ${dur(dayOf(p))} · updated ${esc(ago(p.updatedAt))}`
-      + `${p.isDraft ? " · draft" : ""}${isApproved(p) ? " · approved" : ""}`
+      + `${p.isDraft ? " · draft" : ""}${isApproved(p) ? " · approved" : ""}${p.viaCopilot ? " · via Copilot" : ""}`
       + `<br>${esc((p.repo || "").split("/")[1] || "")}</span>`;
     el.onmouseenter = (e) => { showTip(e, html); showTrail(el, p); };
     el.onmousemove = (e) => showTip(e, html);
@@ -888,12 +900,25 @@ async function load() {
       count = s.issueCount;
       for (const n of s.nodes) {
         if (!n || !n.number) continue;
+        let author = n.author?.login || "(unknown)";
+        let authorType = n.author?.__typename || "";
+        let viaCopilot = false;
+        if (IS_COPILOT(author)) {
+          // Exactly one human assignee is an unambiguous requester; zero or
+          // several means we cannot say, so it stays Copilot's.
+          const humans = (n.assignees?.nodes || [])
+            .map((a) => a?.login).filter((l) => l && !BOT_NAME(l) && !IS_COPILOT(l));
+          if (humans.length === 1) {
+            author = humans[0];
+            authorType = "User";
+            viaCopilot = true;
+          }
+        }
         out.push({
           i: out.length, number: n.number, title: n.title, url: n.url,
           isDraft: n.isDraft, createdAt: n.createdAt, updatedAt: n.updatedAt,
           reviewDecision: n.reviewDecision,
-          author: n.author?.login || "(unknown)",
-          authorType: n.author?.__typename || "",
+          author, authorType, viaCopilot,
           repo: n.repository?.nameWithOwner || "",
         });
       }
