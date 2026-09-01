@@ -112,6 +112,7 @@ pre.cmd button { flex: none; font-size: 11.5px; padding: 2px 8px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .key { width: 9px; height: 9px; border-radius: 50%; background: var(--series); flex: none; }
 .key.draft { background: var(--surface); box-shadow: inset 0 0 0 2px var(--series); }
+.key.ok { background: var(--good); }
 .key.zone {
   width: 16px; height: 11px; border-radius: 2px;
   background: color-mix(in srgb, var(--serious) 9%, transparent);
@@ -145,6 +146,12 @@ pre.cmd button { flex: none; font-size: 11.5px; padding: 2px 8px; }
   cursor: pointer; text-decoration: none;
 }
 .dot.draft { background: var(--surface); box-shadow: 0 0 0 2px var(--surface), inset 0 0 0 2px var(--series); }
+/* Approved is a state, so it wears the reserved status colour, not a second
+   series hue. Blue↔green tritan separation is only ΔE 5–6, so the meaning is
+   carried in the legend, the tooltip and the table's Review column too — never
+   by the colour alone. */
+.dot.ok { background: var(--good); }
+.dot.ok.draft { background: var(--surface); box-shadow: 0 0 0 2px var(--surface), inset 0 0 0 2px var(--good); }
 .dot::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
 .dot:hover, .dot:focus-visible { z-index: 3; }
 .dot:hover { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--ink); }
@@ -396,9 +403,11 @@ function authorRows(prs, x, edges) {
       .sort((a, b) => dayOf(b) - dayOf(a))
       .map((p) => {
         const d = dayOf(p);
-        return `<a class="dot${p.isDraft ? " draft" : ""}" style="left:${(x(d) * 100).toFixed(3)}%"`
+        const ok = p.reviewDecision === "APPROVED";
+        return `<a class="dot${ok ? " ok" : ""}${p.isDraft ? " draft" : ""}" style="left:${(x(d) * 100).toFixed(3)}%"`
           + ` href="${esc(p.url)}" target="_blank" rel="noopener"`
-          + ` data-i="${p.i}" aria-label="#${p.number} ${esc(p.title)} — open ${dur(d)}"></a>`;
+          + ` data-i="${p.i}" aria-label="#${p.number} ${esc(p.title)} — open ${dur(d)}`
+          + `${ok ? ", approved" : ""}${p.isDraft ? ", draft" : ""}"></a>`;
       }).join("");
     return `<div class="arow"><div class="who" title="${esc(g.author)}">${esc(g.author)}`
       + ` <span class="c">${g.items.length}</span></div>`
@@ -446,6 +455,13 @@ function histHTML(prs, edges) {
     + `<div class="histaxis">${ticks}</div></div>`;
 }
 
+// The table is where the dot colour stops being the only carrier of review state.
+const REVIEW = {
+  APPROVED: "Approved",
+  CHANGES_REQUESTED: "Changes requested",
+  REVIEW_REQUIRED: "Review required",
+};
+
 function tableHTML(prs) {
   const rows = prs.slice().sort((a, b) => dayOf(b) - dayOf(a)).map((p) => {
     const d = dayOf(p);
@@ -453,13 +469,14 @@ function tableHTML(prs) {
       + `<td>${esc(p.author)}</td>`
       + `<td class="n"><a href="${esc(p.url)}" target="_blank" rel="noopener">#${p.number}</a></td>`
       + `<td>${esc(p.title)}${p.isDraft ? ' <span class="sub">· draft</span>' : ""}</td>`
+      + `<td>${esc(REVIEW[p.reviewDecision] || "—")}</td>`
       + `<td class="sub">${esc((p.repo || "").split("/")[1] || "")}</td>`
       + `<td class="sub">${esc(ago(p.updatedAt))}</td></tr>`;
   }).join("");
   return `<div class="card"><h2>Every open PR</h2>`
     + `<p class="cap">The same numbers as the charts above, sorted oldest first — nothing here is hover-only.</p>`
     + `<div class="tscroll"><table><thead><tr><th class="n">Age</th><th class="n">Days</th>`
-    + `<th>Author</th><th class="n">PR</th><th>Title</th><th>Repo</th><th>Last update</th>`
+    + `<th>Author</th><th class="n">PR</th><th>Title</th><th>Review</th><th>Repo</th><th>Last update</th>`
     + `</tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 
@@ -516,8 +533,9 @@ function render() {
     <p class="cap">One row per author, one dot per pull request, placed by how long it has been
       open. Hover or focus a dot for the PR; click to open it on GitHub.</p>
     <div class="legend">
-      <span><i class="key"></i>Ready for review</span>
-      <span><i class="key draft"></i>Draft</span>
+      <span><i class="key ok"></i>Approved</span>
+      <span><i class="key"></i>Not yet approved</span>
+      <span><i class="key draft"></i>Draft (hollow)</span>
       <span><i class="key zone"></i>Open longer than ${STALE_DAYS} days</span>
     </div>
     <div class="plot rows">
