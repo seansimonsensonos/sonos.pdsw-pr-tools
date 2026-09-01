@@ -143,7 +143,7 @@ pre.cmd button { flex: none; font-size: 11.5px; padding: 2px 8px; }
 .dot {
   position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px;
   border-radius: 50%; background: var(--series); box-shadow: 0 0 0 2px var(--surface);
-  cursor: pointer; text-decoration: none;
+  cursor: pointer; text-decoration: none; z-index: 2;
 }
 .dot.draft { background: var(--surface); box-shadow: 0 0 0 2px var(--surface), inset 0 0 0 2px var(--series); }
 /* Approved is a state, so it wears the reserved status colour, not a second
@@ -159,6 +159,24 @@ pre.cmd button { flex: none; font-size: 11.5px; padding: 2px 8px; }
    30-day line sits ~7px from the 32-day gridline and just reads as a brighter
    gridline. A wash reads as territory, and shows at a glance which authors have
    work sitting to the right of it. */
+/* Hover trail: from the hovered dot (when the PR was opened) back to where its
+   last update falls on the same axis. The segment is the worked-on span; the gap
+   left of it, to the origin, is how long the PR has sat idle. */
+.trail {
+  /* z-index 1: above the staleness wash, but under every dot — the trail is an
+     annotation and must not paint over the row's other data points. */
+  position: absolute; top: 50%; height: 2px; margin-top: -1px; z-index: 1;
+  background: color-mix(in srgb, var(--series) 55%, transparent);
+  border-radius: 1px; pointer-events: none;
+}
+.trail.ok { background: color-mix(in srgb, var(--good) 55%, transparent); }
+/* left cap = the moment of last update, so the end is a point, not a fade */
+.trail::before {
+  content: ""; position: absolute; left: 0; top: -3px; width: 2px; height: 8px;
+  border-radius: 1px; background: var(--series);
+}
+.trail.ok::before { background: var(--good); }
+
 .stale {
   position: absolute; top: 0; bottom: 0; right: 0;
   background: color-mix(in srgb, var(--serious) 9%, transparent);
@@ -309,7 +327,9 @@ let ui = { drafts: true, bots: true, scale: "log", sort: "oldest", table: false 
 // every step: bins stay equal-width on screen, which keeps the histogram's
 // bar-to-bar comparison honest. Linear is one toggle away.
 const LO = 0.5;                      // log-domain floor: half a day
-const dayOf = (pr) => (Date.now() - Date.parse(pr.createdAt)) / 86400000;
+const daysAgo = (iso) => (Date.now() - Date.parse(iso)) / 86400000;
+const dayOf = (pr) => daysAgo(pr.createdAt);
+let scaleNow = null;                 // the active age scale, for the hover trail
 
 function bins(maxDays) {
   if (ui.scale === "log") {
@@ -361,6 +381,29 @@ function showTip(e, html) {
 }
 const hideTip = () => tip.classList.remove("on");
 addEventListener("scroll", hideTip, { passive: true });
+
+/* ---------------------------------------------------------- hover trail */
+// One reused element: on hover it is moved into the hovered row's track and
+// spans from the last-update position (left) to the dot (right).
+let trailEl = null;
+function showTrail(dot, pr) {
+  if (!scaleNow || !pr.updatedAt) return;
+  const track = dot.closest(".track");
+  if (!track) return;
+  const right = scaleNow(dayOf(pr));
+  const left = scaleNow(daysAgo(pr.updatedAt));
+  const w = right - left;
+  if (w <= 0.003) return;            // never touched since opening: nothing to draw
+  if (!trailEl) {
+    trailEl = document.createElement("span");
+    trailEl.className = "trail";
+  }
+  trailEl.classList.toggle("ok", pr.reviewDecision === "APPROVED");
+  trailEl.style.left = (left * 100).toFixed(3) + "%";
+  trailEl.style.width = (w * 100).toFixed(3) + "%";
+  track.appendChild(trailEl);
+}
+const hideTrail = () => { if (trailEl && trailEl.parentNode) trailEl.remove(); };
 
 /* ------------------------------------------------------------------ render */
 function visible() {
@@ -514,6 +557,7 @@ function render() {
   const ages = prs.map(dayOf).sort((a, b) => a - b);
   const maxDays = ages[ages.length - 1];
   const x = makeScale(maxDays);
+  scaleNow = x;
   const edges = bins(maxDays);
   const authors = new Set(prs.map((p) => p.author)).size;
   const stale = prs.filter((p) => dayOf(p) >= STALE_DAYS).length;
@@ -531,7 +575,9 @@ function render() {
   const c1 = `<div class="card">
     <h2>Age of every open PR, by author</h2>
     <p class="cap">One row per author, one dot per pull request, placed by how long it has been
-      open. Hover or focus a dot for the PR; click to open it on GitHub.</p>
+      open. Hover or focus a dot for the PR — the trail runs back to where its last update
+      falls on the same axis, so the gap left of the trail is how long it has sat idle.
+      Click to open it on GitHub.</p>
     <div class="legend">
       <span><i class="key ok"></i>Approved</span>
       <span><i class="key"></i>Not yet approved</span>
@@ -571,11 +617,11 @@ function wireHovers(prs) {
       + `<span class="tm">${esc(p.author)} · open ${dur(dayOf(p))} · updated ${esc(ago(p.updatedAt))}`
       + `${p.isDraft ? " · draft" : ""}${p.reviewDecision === "APPROVED" ? " · approved" : ""}`
       + `<br>${esc((p.repo || "").split("/")[1] || "")}</span>`;
-    el.onmouseenter = (e) => showTip(e, html);
+    el.onmouseenter = (e) => { showTip(e, html); showTrail(el, p); };
     el.onmousemove = (e) => showTip(e, html);
-    el.onfocus = (e) => showTip(e, html);
-    el.onmouseleave = hideTip;
-    el.onblur = hideTip;
+    el.onfocus = (e) => { showTip(e, html); showTrail(el, p); };
+    el.onmouseleave = () => { hideTip(); hideTrail(); };
+    el.onblur = () => { hideTip(); hideTrail(); };
   }
   const h = window.__hist;
   for (const el of document.querySelectorAll(".bin")) {
