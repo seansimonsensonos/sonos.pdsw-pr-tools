@@ -1,0 +1,675 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Open PRs — age by author</title>
+<style>
+:root {
+  --surface: #fcfcfb;
+  --plane: #f9f9f7;
+  --ink: #0b0b0b;
+  --ink2: #52514e;
+  --muted: #898781;
+  --rule: #e4e3de;
+  --grid: #e1e0d9;
+  --baseline: #c3c2b7;
+  --series: #2a78d6;
+  --good: #0ca30c;
+  --warning: #fab219;
+  --serious: #ec835a;
+  --critical: #d03b3b;
+  --serious-ink: #a4451c;
+  --critical-ink: #a52a2a;
+  --accent: #2563a8;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --surface: #1a1a19;
+    --plane: #0d0d0d;
+    --ink: #ffffff;
+    --ink2: #c3c2b7;
+    --muted: #898781;
+    --rule: #302f2c;
+    --grid: #2c2c2a;
+    --baseline: #383835;
+    --series: #3987e5;
+    --serious-ink: #ec835a;
+    --critical-ink: #f07575;
+    --accent: #7fb0e8;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--plane);
+  color: var(--ink);
+  font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 24px 20px 64px; }
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; }
+h1 { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+.sub { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.spacer { flex: 1 1 auto; }
+button, select {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 7px; padding: 5px 11px; cursor: pointer;
+}
+button:hover:not(:disabled), select:hover { border-color: var(--muted); }
+button:disabled { opacity: 0.55; cursor: default; }
+button.primary { background: var(--ink); color: var(--plane); border-color: var(--ink); }
+input {
+  font: inherit; font-size: 13px; padding: 5px 9px;
+  border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--ink);
+}
+input#scope { width: 260px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* panels */
+.panel { margin-top: 14px; padding: 15px 17px; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
+.panel h2 { font-size: 14.5px; margin: 0 0 8px; font-weight: 600; }
+.panel p { margin: 0 0 10px; font-size: 13px; color: var(--ink2); max-width: 74ch; }
+.panel p:last-of-type { margin-bottom: 0; }
+.hidden { display: none !important; }
+pre.cmd {
+  margin: 0 0 10px; padding: 9px 12px; background: var(--plane); border: 1px solid var(--rule);
+  border-radius: 7px; font-size: 12.5px; overflow-x: auto; display: flex; align-items: center; gap: 10px;
+}
+pre.cmd code { flex: 1 1 auto; }
+pre.cmd button { flex: none; font-size: 11.5px; padding: 2px 8px; }
+.note { font-size: 12px; color: var(--muted); }
+
+/* one filter row, above everything it scopes */
+.filters { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin: 18px 0 14px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px;
+  padding: 4px 11px; border-radius: 999px; border: 1px solid var(--rule);
+  background: var(--surface); color: var(--ink2); cursor: pointer; user-select: none;
+}
+.chip:hover { border-color: var(--muted); }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--plane); border-color: var(--ink); }
+.chip .n { font-variant-numeric: tabular-nums; font-weight: 600; }
+.filters .lbl { font-size: 12px; color: var(--muted); margin-left: 4px; }
+
+/* stat tiles */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.tile { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 11px 14px; }
+.tile .k { font-size: 12px; color: var(--muted); }
+.tile .v { font-size: 24px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.25; }
+.tile .v small { font-size: 13px; font-weight: 500; color: var(--ink2); letter-spacing: 0; }
+
+/* chart cards */
+.card { background: var(--surface); border: 1px solid var(--rule); border-radius: 11px; padding: 15px 17px 17px; margin-bottom: 14px; }
+.card > h2 { font-size: 14.5px; font-weight: 600; margin: 0; }
+.card > .cap { font-size: 12.5px; color: var(--ink2); margin: 3px 0 0; max-width: 78ch; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 12px; color: var(--ink2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.key { width: 9px; height: 9px; border-radius: 50%; background: var(--series); flex: none; }
+.key.draft { background: var(--surface); box-shadow: inset 0 0 0 2px var(--series); }
+.key.zone {
+  width: 16px; height: 11px; border-radius: 2px;
+  background: color-mix(in srgb, var(--serious) 9%, transparent);
+  border-left: 1px solid color-mix(in srgb, var(--serious) 45%, transparent);
+}
+
+/* chart 1: one row per author, each PR a dot on a shared age axis */
+.plot { margin-top: 12px; }
+.axis {
+  position: relative; height: 17px; margin-left: var(--gutter); font-size: 11px;
+  color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.axis.top { border-bottom: 1px solid var(--baseline); margin-bottom: 4px; }
+.axis .t { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.rows { --gutter: 168px; }
+.arow {
+  display: flex; align-items: center; height: 21px; gap: 0;
+  border-radius: 4px;
+}
+.arow:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.arow .who {
+  width: var(--gutter); flex: none; padding-right: 10px; font-size: 12px; color: var(--ink2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right;
+}
+.arow .who .c { color: var(--muted); font-variant-numeric: tabular-nums; }
+.arow .track { position: relative; flex: 1 1 auto; height: 21px; background-repeat: no-repeat; }
+/* the dot: >=8px, filled series colour, 2px surface ring so overlaps stay legible */
+.dot {
+  position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px;
+  border-radius: 50%; background: var(--series); box-shadow: 0 0 0 2px var(--surface);
+  cursor: pointer; text-decoration: none;
+}
+.dot.draft { background: var(--surface); box-shadow: 0 0 0 2px var(--surface), inset 0 0 0 2px var(--series); }
+.dot::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
+.dot:hover, .dot:focus-visible { z-index: 3; }
+.dot:hover { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--ink); }
+/* The staleness threshold is a shaded region, not a rule: on a doubling axis a
+   30-day line sits ~7px from the 32-day gridline and just reads as a brighter
+   gridline. A wash reads as territory, and shows at a glance which authors have
+   work sitting to the right of it. */
+.stale {
+  position: absolute; top: 0; bottom: 0; right: 0;
+  background: color-mix(in srgb, var(--serious) 9%, transparent);
+  border-left: 1px solid color-mix(in srgb, var(--serious) 45%, transparent);
+}
+
+/* chart 2: histogram, single hue, equal-width bins on the active scale */
+.hist { display: flex; align-items: flex-end; gap: 2px; height: 190px; margin-top: 12px; position: relative; }
+.hgrid { position: absolute; left: 0; right: 0; border-top: 1px solid var(--grid); }
+.hgrid b { position: absolute; left: -34px; top: -8px; width: 30px; text-align: right; font: 11px/1 ui-sans-serif, system-ui, sans-serif; color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 400; }
+.bin { flex: 1 1 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; height: 100%; position: relative; cursor: default; }
+/* Histogram bins are contiguous by definition: each bar fills its band and the
+   2px flex gap is the only separator, so the distribution reads as one shape
+   rather than twelve unrelated categories. */
+.bin .bar { background: var(--series); border-radius: 4px 4px 0 0; width: 100%; }
+.bin:hover .bar { background: color-mix(in srgb, var(--series) 78%, var(--ink)); }
+.bin .cap { position: absolute; left: 0; right: 0; text-align: center; font-size: 11px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.histaxis { display: flex; gap: 2px; margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--baseline); }
+.histaxis div { flex: 1 1 0; text-align: center; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; }
+.plotpad { padding-left: 38px; }
+
+/* table twin */
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { color: var(--muted); font-weight: 500; font-size: 11.5px; position: sticky; top: 0; background: var(--surface); }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tscroll { max-height: 560px; overflow: auto; margin-top: 10px; }
+
+/* tooltip: enhances, never gates - every value is in the table twin too */
+#tip {
+  position: fixed; z-index: 20; pointer-events: none; opacity: 0; transition: opacity 0.08s;
+  max-width: 340px; padding: 8px 11px; border-radius: 8px; font-size: 12px; line-height: 1.45;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--rule);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+#tip.on { opacity: 1; }
+#tip .tt { font-weight: 550; display: block; margin-bottom: 2px; }
+#tip .tm { color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { #tip { transition: none; } }
+
+.empty { color: var(--muted); padding: 36px 0; text-align: center; }
+.err { color: var(--critical-ink); font-size: 12.5px; margin-top: 12px; }
+.foot { color: var(--muted); font-size: 11.5px; margin-top: 22px; }
+.loading { opacity: 0.45; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Open Pull Requests</h1>
+    <span class="sub" id="stamp"></span>
+    <span class="spacer"></span>
+    <div class="row">
+      <input id="scope" type="text" spellcheck="false" autocomplete="off" aria-label="GitHub search scope, e.g. repo:owner/name or org:Sonos-Inc">
+      <button id="refresh">Refresh</button>
+      <button id="tokenBtn">Token…</button>
+    </div>
+  </header>
+
+  <!-- Token setup. Auto-opens on first visit; afterwards collapsed behind "Token…".
+       Shares the key with the PR status dashboard, so a token pasted there works here. -->
+  <div class="panel hidden" id="tokenPanel">
+    <h2 id="tokenTitle">One-time setup</h2>
+    <div id="tokenHelp">
+      <p>
+        This page reads the GitHub API directly from your browser, so it needs a token of your
+        own. Nothing is stored on a server — the token stays in this browser's
+        <code>localStorage</code>, and the page can only ever show you what you can already
+        see on GitHub.
+      </p>
+      <p>If you have the <code>gh</code> CLI set up, this is the whole thing — run it, then paste the output below:</p>
+      <pre class="cmd"><code>gh auth token</code><button id="copyCmd">Copy</button></pre>
+    </div>
+    <div class="row">
+      <input type="password" id="tokenInput" placeholder="ghp_… / github_pat_…" autocomplete="off" spellcheck="false" style="width:min(340px,100%)">
+      <button id="tokenSave" class="primary">Save</button>
+      <button id="tokenClear">Clear</button>
+      <span class="sub" id="tokenState"></span>
+    </div>
+    <p class="note" id="tokenAlt" style="margin-top:10px">
+      No <code>gh</code>? Create one at
+      <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Settings → Developer settings → Fine-grained tokens</a>
+      with <strong>Pull requests: read-only</strong> on the repos you care about — or a classic
+      token with <code>repo</code>. Fine-grained tokens against an org may need owner approval
+      before they work. You'll need to do this once per browser.
+    </p>
+  </div>
+
+  <div class="filters hidden" id="filters">
+    <button class="chip" id="fDrafts" aria-pressed="true">Drafts <span class="n" id="nDrafts"></span></button>
+    <button class="chip" id="fBots" aria-pressed="true">Bots <span class="n" id="nBots"></span></button>
+    <span class="lbl">age scale</span>
+    <select id="scale" aria-label="Age scale">
+      <option value="log">log (each step doubles)</option>
+      <option value="linear">linear</option>
+    </select>
+    <span class="lbl">sort authors by</span>
+    <select id="sort" aria-label="Sort authors by">
+      <option value="oldest">oldest PR</option>
+      <option value="count">PR count</option>
+      <option value="median">median age</option>
+      <option value="name">name</option>
+    </select>
+    <span class="spacer"></span>
+    <button class="chip" id="fTable" aria-pressed="false">Table view</button>
+  </div>
+
+  <div id="body"></div>
+  <p class="err" id="err"></p>
+  <p class="foot" id="foot"></p>
+</div>
+<div id="tip" role="tooltip"></div>
+
+<script>
+/* ------------------------------------------------------------------ config */
+const TOKEN_KEY = "prdash_token";          // shared with the PR status dashboard
+const DEFAULT_SCOPE = "repo:Sonos-Inc/pdsw-sonos-controller-player-s2"; // set at publish time
+const STALE_DAYS = 30;                     // the "should have moved by now" mark
+const PAGE_CAP = 10;                       // GitHub search tops out at 1000 hits
+const BOT = (login) =>
+  /^(pr-build-test|github-actions|dependabot|copilot|renovate)/i.test(login) ||
+  /(\[bot\]|-bot|swe-agent)$/i.test(login);
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const GQL = `
+query($q: String!, $after: String) {
+  rateLimit { remaining }
+  search(query: $q, type: ISSUE, first: 100, after: $after) {
+    issueCount
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      ... on PullRequest {
+        number title url isDraft createdAt updatedAt reviewDecision
+        author { login }
+        repository { nameWithOwner }
+      }
+    }
+  }
+}`;
+
+let state = { prs: [], issueCount: 0, fetchedAt: null, scope: DEFAULT_SCOPE, truncated: false };
+let ui = { drafts: true, bots: true, scale: "log", sort: "oldest", table: false };
+
+/* ------------------------------------------------------------------ scales */
+// Age is heavily right-skewed (hours to years), so the default axis doubles at
+// every step: bins stay equal-width on screen, which keeps the histogram's
+// bar-to-bar comparison honest. Linear is one toggle away.
+const LO = 0.5;                      // log-domain floor: half a day
+const dayOf = (pr) => (Date.now() - Date.parse(pr.createdAt)) / 86400000;
+
+function bins(maxDays) {
+  if (ui.scale === "log") {
+    const top = Math.max(1, Math.ceil(Math.log2(Math.max(maxDays, 1))));
+    // Edges 0,1,2,4,...  The first bin holds [0,1) and still draws one full
+    // step wide, because LO..1 is exactly one doubling.
+    const e = [0, 1];
+    for (let k = 1; k <= top; k++) e.push(2 ** k);
+    return e;
+  }
+  const STEPS = [1, 2, 5, 7, 14, 30, 60, 90, 180, 365, 730];
+  const w = STEPS.find((s) => maxDays / s <= 16) || Math.ceil(maxDays / 16);
+  const e = [];
+  for (let x = 0; x <= maxDays + w; x += w) e.push(x);
+  return e;
+}
+
+function makeScale(maxDays) {
+  if (ui.scale === "log") {
+    const hi = Math.log2(Math.max(2 ** Math.ceil(Math.log2(Math.max(maxDays, 1))), 1));
+    const lo = Math.log2(LO);
+    return (d) => (Math.log2(Math.min(Math.max(d, LO), 2 ** hi)) - lo) / (hi - lo);
+  }
+  const e = bins(maxDays), hi = e[e.length - 1] || 1;
+  return (d) => Math.min(Math.max(d, 0), hi) / hi;
+}
+
+function dur(d) {
+  if (d < 1) return Math.max(1, Math.round(d * 24)) + "h";
+  if (d < 14) return Math.round(d) + "d";
+  if (d < 60) return Math.round(d / 7) + "w";
+  if (d < 365) return Math.round(d / 30.44) + "mo";
+  const y = d / 365.25;
+  return (y < 10 ? y.toFixed(1) : Math.round(y)) + "y";
+}
+const ago = (iso) => (iso ? dur((Date.now() - Date.parse(iso)) / 86400000) + " ago" : "");
+
+/* ------------------------------------------------------------------ tooltip */
+const tip = $("tip");
+function showTip(e, html) {
+  tip.innerHTML = html;
+  tip.classList.add("on");
+  const r = tip.getBoundingClientRect();
+  const t = e.currentTarget.getBoundingClientRect();
+  const x = (e.clientX || t.left + t.width / 2) + 14;
+  const y = (e.clientY || t.top) + 14;
+  tip.style.left = Math.min(x, innerWidth - r.width - 8) + "px";
+  tip.style.top = Math.min(y, innerHeight - r.height - 8) + "px";
+}
+const hideTip = () => tip.classList.remove("on");
+addEventListener("scroll", hideTip, { passive: true });
+
+/* ------------------------------------------------------------------ render */
+function visible() {
+  return state.prs.filter((p) =>
+    (ui.drafts || !p.isDraft) && (ui.bots || !BOT(p.author)));
+}
+
+function gridStyle(edges, x) {
+  // One background-image per gridline: cheap enough to put on 130+ rows, and it
+  // keeps the hairlines behind the dots without a div per line per row.
+  const stops = edges.slice(1, -1).map((d) => `linear-gradient(var(--grid),var(--grid))`);
+  const pos = edges.slice(1, -1).map((d) => `${(x(d) * 100).toFixed(3)}% 0`);
+  return `background-image:${stops.join(",")};background-position:${pos.join(",")};`
+    + `background-size:1px 100%;`;
+}
+
+function authorRows(prs, x, edges) {
+  const by = new Map();
+  for (const p of prs) {
+    if (!by.has(p.author)) by.set(p.author, []);
+    by.get(p.author).push(p);
+  }
+  const groups = [...by.entries()].map(([author, items]) => {
+    const ages = items.map(dayOf).sort((a, b) => a - b);
+    return { author, items, oldest: ages[ages.length - 1], median: ages[(ages.length - 1) >> 1] };
+  });
+  const cmp = {
+    oldest: (a, b) => b.oldest - a.oldest,
+    median: (a, b) => b.median - a.median,
+    count: (a, b) => b.items.length - a.items.length || b.oldest - a.oldest,
+    name: (a, b) => a.author.localeCompare(b.author),
+  }[ui.sort];
+  groups.sort(cmp);
+
+  const gs = gridStyle(edges, x);
+  const stale = `<span class="stale" style="left:${(x(STALE_DAYS) * 100).toFixed(3)}%"></span>`;
+  return groups.map((g) => {
+    const dots = g.items
+      .slice()
+      .sort((a, b) => dayOf(b) - dayOf(a))
+      .map((p) => {
+        const d = dayOf(p);
+        return `<a class="dot${p.isDraft ? " draft" : ""}" style="left:${(x(d) * 100).toFixed(3)}%"`
+          + ` href="${esc(p.url)}" target="_blank" rel="noopener"`
+          + ` data-i="${p.i}" aria-label="#${p.number} ${esc(p.title)} — open ${dur(d)}"></a>`;
+      }).join("");
+    return `<div class="arow"><div class="who" title="${esc(g.author)}">${esc(g.author)}`
+      + ` <span class="c">${g.items.length}</span></div>`
+      + `<div class="track" style="${gs}">${stale}${dots}</div></div>`;
+  }).join("");
+}
+
+function axisHTML(edges, x, everyOther) {
+  return edges.map((d, i) => {
+    if (everyOther && i % 2 && i !== edges.length - 1) return "";
+    return `<span class="t" style="left:${(x(d) * 100).toFixed(3)}%">${d === 0 ? "0" : dur(d)}</span>`;
+  }).join("");
+}
+
+function histHTML(prs, edges) {
+  const counts = edges.slice(0, -1).map(() => 0);
+  for (const p of prs) {
+    const d = dayOf(p);
+    let k = edges.findIndex((e, i) => i < edges.length - 1 && d >= e && d < edges[i + 1]);
+    if (k < 0) k = counts.length - 1;
+    counts[k]++;
+  }
+  const max = Math.max(1, ...counts);
+  const step = max <= 5 ? 1 : max <= 20 ? 5 : max <= 60 ? 10 : max <= 150 ? 25 : 50;
+  const top = Math.ceil(max / step) * step;
+  const peak = counts.indexOf(max);
+
+  let grid = "";
+  for (let v = 0; v <= top; v += step)
+    grid += `<span class="hgrid" style="bottom:${(v / top * 100).toFixed(2)}%"><b>${v}</b></span>`;
+
+  const bars = counts.map((n, k) => {
+    const h = (n / top * 100).toFixed(2);
+    const label = k === peak && n ? `<span class="cap" style="bottom:calc(${h}% + 4px)">${n}</span>` : "";
+    return `<div class="bin" data-bin="${k}" tabindex="0"`
+      + ` aria-label="${n} open ${n === 1 ? "PR" : "PRs"} aged ${dur(edges[k] || edges[1] / 2)} to ${dur(edges[k + 1])}">`
+      + `${label}<div class="bar" style="height:${h}%"></div></div>`;
+  }).join("");
+
+  const ticks = counts.map((n, k) =>
+    `<div>${edges[k] === 0 ? "&lt;" + dur(edges[1]) : dur(edges[k]) + "–" + dur(edges[k + 1])}</div>`).join("");
+
+  window.__hist = { counts, edges };
+  return `<div class="plotpad"><div class="hist">${grid}${bars}</div>`
+    + `<div class="histaxis">${ticks}</div></div>`;
+}
+
+function tableHTML(prs) {
+  const rows = prs.slice().sort((a, b) => dayOf(b) - dayOf(a)).map((p) => {
+    const d = dayOf(p);
+    return `<tr><td class="n">${dur(d)}</td><td class="n">${Math.round(d)}</td>`
+      + `<td>${esc(p.author)}</td>`
+      + `<td class="n"><a href="${esc(p.url)}" target="_blank" rel="noopener">#${p.number}</a></td>`
+      + `<td>${esc(p.title)}${p.isDraft ? ' <span class="sub">· draft</span>' : ""}</td>`
+      + `<td class="sub">${esc((p.repo || "").split("/")[1] || "")}</td>`
+      + `<td class="sub">${esc(ago(p.updatedAt))}</td></tr>`;
+  }).join("");
+  return `<div class="card"><h2>Every open PR</h2>`
+    + `<p class="cap">The same numbers as the charts above, sorted oldest first — nothing here is hover-only.</p>`
+    + `<div class="tscroll"><table><thead><tr><th class="n">Age</th><th class="n">Days</th>`
+    + `<th>Author</th><th class="n">PR</th><th>Title</th><th>Repo</th><th>Last update</th>`
+    + `</tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+
+function render() {
+  const hasToken = !!localStorage.getItem(TOKEN_KEY);
+  $("tokenTitle").textContent = hasToken ? "Your GitHub token" : "One-time setup";
+  $("tokenHelp").classList.toggle("hidden", hasToken);
+  $("tokenAlt").classList.toggle("hidden", hasToken);
+  $("tokenClear").classList.toggle("hidden", !hasToken);
+  if (!hasToken) {
+    $("tokenPanel").classList.remove("hidden");
+    $("filters").classList.add("hidden");
+    $("body").innerHTML = "";
+    $("stamp").textContent = "";
+    $("foot").textContent = "";
+    return;
+  }
+
+  $("nDrafts").textContent = state.prs.filter((p) => p.isDraft).length;
+  $("nBots").textContent = state.prs.filter((p) => BOT(p.author)).length;
+  $("fDrafts").setAttribute("aria-pressed", String(ui.drafts));
+  $("fBots").setAttribute("aria-pressed", String(ui.bots));
+  $("fTable").setAttribute("aria-pressed", String(ui.table));
+  $("filters").classList.remove("hidden");
+
+  const prs = visible();
+  if (!prs.length) {
+    $("body").innerHTML = `<p class="empty">${state.prs.length
+      ? "Every PR is filtered out — turn a chip back on."
+      : `No open pull requests for <code>${esc(state.scope)}</code>.`}</p>`;
+    $("stamp").textContent = "";
+    return;
+  }
+
+  const ages = prs.map(dayOf).sort((a, b) => a - b);
+  const maxDays = ages[ages.length - 1];
+  const x = makeScale(maxDays);
+  const edges = bins(maxDays);
+  const authors = new Set(prs.map((p) => p.author)).size;
+  const stale = prs.filter((p) => dayOf(p) >= STALE_DAYS).length;
+
+  const tiles = [
+    ["Open PRs", prs.length, ""],
+    ["Authors", authors, ""],
+    ["Median age", dur(ages[(ages.length - 1) >> 1]), ""],
+    ["Oldest", dur(maxDays), ""],
+    [`Older than ${STALE_DAYS}d`, stale, `${Math.round(stale / prs.length * 100)}%`],
+  ].map(([k, v, s]) =>
+    `<div class="tile"><div class="k">${esc(k)}</div><div class="v">${esc(String(v))}`
+    + (s ? ` <small>${esc(s)}</small>` : "") + `</div></div>`).join("");
+
+  const c1 = `<div class="card">
+    <h2>Age of every open PR, by author</h2>
+    <p class="cap">One row per author, one dot per pull request, placed by how long it has been
+      open. Hover or focus a dot for the PR; click to open it on GitHub.</p>
+    <div class="legend">
+      <span><i class="key"></i>Ready for review</span>
+      <span><i class="key draft"></i>Draft</span>
+      <span><i class="key zone"></i>Open longer than ${STALE_DAYS} days</span>
+    </div>
+    <div class="plot rows">
+      <div class="axis top">${axisHTML(edges, x, ui.scale === "log")}</div>
+      ${authorRows(prs, x, edges)}
+      <div class="axis" style="border-top:1px solid var(--baseline);margin-top:4px">${axisHTML(edges, x, ui.scale === "log")}</div>
+    </div>
+  </div>`;
+
+  const c2 = `<div class="card">
+    <h2>How many PRs are open at each age</h2>
+    <p class="cap">${prs.length} open pull requests grouped into equal-width age bins${
+      ui.scale === "log" ? " — each bin covers twice the span of the one before it, so the bars stay comparable across hours-to-years" : ""}.</p>
+    ${histHTML(prs, edges)}
+  </div>`;
+
+  $("body").innerHTML = tiles ? `<div class="tiles">${tiles}</div>${c1}${c2}${ui.table ? tableHTML(prs) : ""}` : "";
+
+  wireHovers(prs);
+
+  $("stamp").textContent = `${prs.length} shown of ${state.issueCount} open · fetched ${ago(state.fetchedAt)}`;
+  $("foot").innerHTML = `<code>${esc(state.scope)} is:pr is:open</code>`
+    + (state.truncated ? ` · GitHub search returned the first ${state.prs.length} of ${state.issueCount}` : "")
+    + ` · <a href="index.html">my PR status dashboard</a>`;
+}
+
+function wireHovers(prs) {
+  const byIndex = new Map(prs.map((p) => [String(p.i), p]));
+  for (const el of document.querySelectorAll(".dot")) {
+    const p = byIndex.get(el.dataset.i);
+    if (!p) continue;
+    const html = `<span class="tt">#${p.number} ${esc(p.title)}</span>`
+      + `<span class="tm">${esc(p.author)} · open ${dur(dayOf(p))} · updated ${esc(ago(p.updatedAt))}`
+      + `${p.isDraft ? " · draft" : ""}${p.reviewDecision === "APPROVED" ? " · approved" : ""}`
+      + `<br>${esc((p.repo || "").split("/")[1] || "")}</span>`;
+    el.onmouseenter = (e) => showTip(e, html);
+    el.onmousemove = (e) => showTip(e, html);
+    el.onfocus = (e) => showTip(e, html);
+    el.onmouseleave = hideTip;
+    el.onblur = hideTip;
+  }
+  const h = window.__hist;
+  for (const el of document.querySelectorAll(".bin")) {
+    const k = +el.dataset.bin;
+    const lo = h.edges[k], hi = h.edges[k + 1], n = h.counts[k];
+    const html = `<span class="tt">${n} open ${n === 1 ? "PR" : "PRs"}</span>`
+      + `<span class="tm">${lo === 0 ? "younger than " + dur(hi) : dur(lo) + " to " + dur(hi)} old</span>`;
+    el.onmouseenter = (e) => showTip(e, html);
+    el.onmousemove = (e) => showTip(e, html);
+    el.onfocus = (e) => showTip(e, html);
+    el.onmouseleave = hideTip;
+    el.onblur = hideTip;
+  }
+}
+
+/* ------------------------------------------------------------------ fetch */
+async function load() {
+  const tok = localStorage.getItem(TOKEN_KEY);
+  if (!tok) { render(); return; }
+  const btn = $("refresh");
+  btn.disabled = true; btn.textContent = "Loading…"; $("err").textContent = "";
+  $("body").classList.add("loading");   // hold the previous render, no skeleton flash
+  try {
+    const q = `${state.scope} is:pr is:open`;
+    let after = null, out = [], count = 0, truncated = false;
+    for (let page = 0; page < PAGE_CAP; page++) {
+      const r = await fetch("https://api.github.com/graphql", {
+        method: "POST",
+        headers: { Authorization: "bearer " + tok, "Content-Type": "application/json" },
+        body: JSON.stringify({ query: GQL, variables: { q, after } }),
+      });
+      const j = await r.json();
+      if (r.status === 401) throw new Error("token rejected (401) — it may be expired or revoked. Open “Token…” and paste a fresh one.");
+      if (!r.ok) throw new Error(j.message || `HTTP ${r.status}`);
+      if (j.errors) throw new Error(j.errors.map((e) => e.message).join("; "));
+      const s = j.data.search;
+      count = s.issueCount;
+      for (const n of s.nodes) {
+        if (!n || !n.number) continue;
+        out.push({
+          i: out.length, number: n.number, title: n.title, url: n.url,
+          isDraft: n.isDraft, createdAt: n.createdAt, updatedAt: n.updatedAt,
+          reviewDecision: n.reviewDecision,
+          author: n.author?.login || "(unknown)",
+          repo: n.repository?.nameWithOwner || "",
+        });
+      }
+      if (!s.pageInfo.hasNextPage) break;
+      after = s.pageInfo.endCursor;
+      if (page === PAGE_CAP - 1) truncated = true;
+    }
+    state.prs = out;
+    state.issueCount = count;
+    state.truncated = truncated || out.length < count;
+    state.fetchedAt = new Date().toISOString();
+    render();
+  } catch (e) {
+    $("err").textContent = "Could not load pull requests: " + e.message;
+  } finally {
+    btn.disabled = false; btn.textContent = "Refresh";
+    $("body").classList.remove("loading");
+  }
+}
+
+/* ------------------------------------------------------------------ wiring */
+function setScope(v, push) {
+  state.scope = (v || DEFAULT_SCOPE).trim();
+  $("scope").value = state.scope;
+  if (push) {
+    const u = new URL(location);
+    if (state.scope === DEFAULT_SCOPE) u.searchParams.delete("scope");
+    else u.searchParams.set("scope", state.scope);
+    history.replaceState(null, "", u);
+  }
+  load();
+}
+const syncTokenState = () =>
+  ($("tokenState").textContent = localStorage.getItem(TOKEN_KEY) ? "saved in this browser" : "not set");
+
+$("refresh").onclick = load;
+$("tokenBtn").onclick = () => { $("tokenPanel").classList.toggle("hidden"); syncTokenState(); };
+$("tokenSave").onclick = () => {
+  const v = $("tokenInput").value.trim();
+  $("tokenInput").value = "";
+  if (!v) return;
+  localStorage.setItem(TOKEN_KEY, v);
+  syncTokenState();
+  $("tokenPanel").classList.add("hidden");
+  load();
+};
+$("tokenClear").onclick = () => {
+  localStorage.removeItem(TOKEN_KEY);
+  state.prs = []; state.issueCount = 0; state.fetchedAt = null;
+  syncTokenState(); render();
+};
+$("tokenInput").onkeydown = (e) => { if (e.key === "Enter") $("tokenSave").click(); };
+$("copyCmd").onclick = async (e) => {
+  try { await navigator.clipboard.writeText("gh auth token"); e.target.textContent = "Copied"; }
+  catch { e.target.textContent = "Copy failed"; }
+  setTimeout(() => { e.target.textContent = "Copy"; }, 1500);
+};
+$("scope").onchange = () => setScope($("scope").value, true);
+$("scope").onkeydown = (e) => { if (e.key === "Enter") setScope($("scope").value, true); };
+$("fDrafts").onclick = () => { ui.drafts = !ui.drafts; render(); };
+$("fBots").onclick = () => { ui.bots = !ui.bots; render(); };
+$("fTable").onclick = () => { ui.table = !ui.table; render(); };
+$("scale").onchange = () => { ui.scale = $("scale").value; render(); };
+$("sort").onchange = () => { ui.sort = $("sort").value; render(); };
+
+setScope(new URLSearchParams(location.search).get("scope") || DEFAULT_SCOPE, false);
+syncTokenState();
+setInterval(() => { if (localStorage.getItem(TOKEN_KEY)) load(); }, 10 * 60 * 1000);
+</script>
+</body>
+</html>
