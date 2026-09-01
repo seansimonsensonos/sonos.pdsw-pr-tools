@@ -198,6 +198,26 @@ pre.cmd button { flex: none; font-size: 11.5px; padding: 2px 8px; }
 .histaxis div { flex: 1 1 0; text-align: center; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; }
 .plotpad { padding-left: 38px; }
 
+/* chart 3: cumulative "older than X". Horizontal bars; the light track is the
+   whole open set, so each bar's fill reads as a share of it without gridlines. */
+.cum { margin-top: 14px; display: flex; flex-direction: column; gap: 5px; }
+.crow { display: flex; align-items: center; gap: 11px; border-radius: 4px; }
+.crow:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.crow .clab {
+  width: 52px; flex: none; text-align: right; font-size: 12px; color: var(--ink2);
+  font-variant-numeric: tabular-nums;
+}
+.crow .ctrack {
+  flex: 1 1 auto; height: 14px; border-radius: 3px;
+  background: color-mix(in srgb, var(--series) 9%, transparent);
+}
+.crow .cbar { height: 100%; background: var(--series); border-radius: 0 4px 4px 0; }
+.crow .cval {
+  width: 92px; flex: none; text-align: right; font-size: 12.5px;
+  color: var(--ink); font-variant-numeric: tabular-nums;
+}
+.crow .cpct { color: var(--muted); font-size: 11.5px; margin-left: 7px; }
+
 /* table twin */
 table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--rule); vertical-align: top; }
@@ -270,9 +290,11 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space:
     <button class="chip" id="fBots" aria-pressed="true">Bots <span class="n" id="nBots"></span></button>
     <button class="chip" id="fApproved" aria-pressed="true">Approved <span class="n" id="nApproved"></span></button>
     <button class="chip" id="fReviewing" aria-pressed="true">Reviewing <span class="n" id="nReviewing"></span></button>
-    <span class="lbl">age scale</span>
-    <select id="scale" aria-label="Age scale">
-      <option value="log">log (each step doubles)</option>
+    <!-- Only affects where the dots sit in the by-author chart; the age bands and
+         the cumulative thresholds are fixed breakpoints either way. -->
+    <span class="lbl">dot axis</span>
+    <select id="scale" aria-label="Dot axis scale for the by-author chart">
+      <option value="log">log</option>
       <option value="linear">linear</option>
     </select>
     <span class="lbl">sort authors by</span>
@@ -301,9 +323,13 @@ const PAGE_CAP = 10;                       // GitHub search tops out at 1000 hit
 // "Reviewing" is everything not approved yet: review-required, changes-requested,
 // and PRs no one has been asked to look at.
 const isApproved = (p) => p.reviewDecision === "APPROVED";
-const BOT = (login) =>
+// GitHub's own author type is authoritative and catches app accounts a name
+// pattern misses (sve-github-app, for one). The name check stays as a fallback
+// for service accounts that are registered as ordinary Users.
+const BOT_NAME = (login) =>
   /^(pr-build-test|github-actions|dependabot|copilot|renovate)/i.test(login) ||
-  /(\[bot\]|-bot|swe-agent)$/i.test(login);
+  /(\[bot\]|-bot|swe-agent|-github-app)$/i.test(login);
+const isBot = (p) => p.authorType === "Bot" || BOT_NAME(p.author);
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -317,7 +343,7 @@ query($q: String!, $after: String) {
     nodes {
       ... on PullRequest {
         number title url isDraft createdAt updatedAt reviewDecision
-        author { login }
+        author { __typename login }
         repository { nameWithOwner }
       }
     }
@@ -339,30 +365,48 @@ const daysAgo = (iso) => (Date.now() - Date.parse(iso)) / 86400000;
 const dayOf = (pr) => daysAgo(pr.createdAt);
 let scaleNow = null;                 // the active age scale, for the hover trail
 
-function bins(maxDays) {
-  if (ui.scale === "log") {
-    const top = Math.max(1, Math.ceil(Math.log2(Math.max(maxDays, 1))));
-    // Edges 0,1,2,4,...  The first bin holds [0,1) and still draws one full
-    // step wide, because LO..1 is exactly one doubling.
-    const e = [0, 1];
-    for (let k = 1; k <= top; k++) e.push(2 ** k);
-    return e;
-  }
-  const STEPS = [1, 2, 5, 7, 14, 30, 60, 90, 180, 365, 730];
-  const w = STEPS.find((s) => maxDays / s <= 16) || Math.ceil(maxDays / 16);
-  const e = [];
-  for (let x = 0; x <= maxDays + w; x += w) e.push(x);
-  return e;
+// One fixed set of human breakpoints, shared by all three charts, so the axis
+// labels, the age bands and the cumulative thresholds all speak the same
+// vocabulary. Days are round numbers on purpose — a reader checking "older than
+// a month" wants 30, not 30.44.
+const BREAKS = [
+  { d: 1, label: "1d" }, { d: 7, label: "1w" }, { d: 30, label: "1mo" },
+  { d: 90, label: "3mo" }, { d: 180, label: "6mo" }, { d: 365, label: "1y" },
+  { d: 730, label: "2y" }, { d: 1095, label: "3y" }, { d: 1460, label: "4y" },
+  { d: 1825, label: "5y" },
+];
+// Drop breakpoints past the oldest PR: a repo whose oldest PR is 3 months old
+// should not carry four empty year bands.
+function breaks(maxDays) {
+  const b = BREAKS.filter((x) => x.d < maxDays);
+  return b.length ? b : BREAKS.slice(0, 1);
 }
 
 function makeScale(maxDays) {
   if (ui.scale === "log") {
-    const hi = Math.log2(Math.max(2 ** Math.ceil(Math.log2(Math.max(maxDays, 1))), 1));
+    const hi = Math.max(1, Math.ceil(Math.log2(Math.max(maxDays, 1))));
     const lo = Math.log2(LO);
     return (d) => (Math.log2(Math.min(Math.max(d, LO), 2 ** hi)) - lo) / (hi - lo);
   }
-  const e = bins(maxDays), hi = e[e.length - 1] || 1;
+  const hi = Math.max(maxDays, 1);
   return (d) => Math.min(Math.max(d, 0), hi) / hi;
+}
+
+// Breakpoints are unevenly spaced on either scale, so labels collide at the old
+// end (3y/4y/5y sit within a few px of each other on a log axis). Walk them and
+// keep only those far enough from the last one kept — and use the same kept set
+// for the gridlines, so no gridline is ever left unlabelled.
+const TICK_GAP = 0.045;
+function tickSet(bs, x) {
+  const out = [];
+  let last = -Infinity;
+  for (const b of bs) {
+    const f = x(b.d);
+    if (f - last < TICK_GAP) continue;
+    out.push({ label: b.label, f });
+    last = f;
+  }
+  return out;
 }
 
 function dur(d) {
@@ -417,20 +461,20 @@ const hideTrail = () => { if (trailEl && trailEl.parentNode) trailEl.remove(); }
 function visible() {
   return state.prs.filter((p) =>
     (ui.drafts || !p.isDraft)
-    && (ui.bots || !BOT(p.author))
+    && (ui.bots || !isBot(p))
     && (isApproved(p) ? ui.approved : ui.reviewing));
 }
 
-function gridStyle(edges, x) {
+function gridStyle(ticks) {
   // One background-image per gridline: cheap enough to put on 130+ rows, and it
   // keeps the hairlines behind the dots without a div per line per row.
-  const stops = edges.slice(1, -1).map((d) => `linear-gradient(var(--grid),var(--grid))`);
-  const pos = edges.slice(1, -1).map((d) => `${(x(d) * 100).toFixed(3)}% 0`);
+  const stops = ticks.map(() => `linear-gradient(var(--grid),var(--grid))`);
+  const pos = ticks.map((t) => `${(t.f * 100).toFixed(3)}% 0`);
   return `background-image:${stops.join(",")};background-position:${pos.join(",")};`
     + `background-size:1px 100%;`;
 }
 
-function authorRows(prs, x, edges) {
+function authorRows(prs, x, ticks) {
   const by = new Map();
   for (const p of prs) {
     if (!by.has(p.author)) by.set(p.author, []);
@@ -448,7 +492,7 @@ function authorRows(prs, x, edges) {
   }[ui.sort];
   groups.sort(cmp);
 
-  const gs = gridStyle(edges, x);
+  const gs = gridStyle(ticks);
   const stale = `<span class="stale" style="left:${(x(STALE_DAYS) * 100).toFixed(3)}%"></span>`;
   return groups.map((g) => {
     const dots = g.items
@@ -468,21 +512,27 @@ function authorRows(prs, x, edges) {
   }).join("");
 }
 
-function axisHTML(edges, x, everyOther) {
-  return edges.map((d, i) => {
-    if (everyOther && i % 2 && i !== edges.length - 1) return "";
-    return `<span class="t" style="left:${(x(d) * 100).toFixed(3)}%">${d === 0 ? "0" : dur(d)}</span>`;
-  }).join("");
+function axisHTML(ticks) {
+  return ticks.map((t) =>
+    `<span class="t" style="left:${(t.f * 100).toFixed(3)}%">${t.label}</span>`).join("");
 }
 
-function histHTML(prs, edges) {
-  const counts = edges.slice(0, -1).map(() => 0);
-  for (const p of prs) {
+// Bands between consecutive breakpoints, plus an open-ended one at each end:
+// [0,first) is "<1d" and [last,∞) is ">5y".
+function bandsOf(bs) {
+  return bs.map((b, i) => ({
+    lo: i === 0 ? 0 : bs[i - 1].d,
+    hi: b.d,
+    label: i === 0 ? "&lt;" + b.label : bs[i - 1].label + "–" + b.label,
+  })).concat([{ lo: bs[bs.length - 1].d, hi: Infinity, label: "&gt;" + bs[bs.length - 1].label }]);
+}
+
+function histHTML(prs, bs) {
+  const bands = bandsOf(bs);
+  const counts = bands.map((b) => prs.filter((p) => {
     const d = dayOf(p);
-    let k = edges.findIndex((e, i) => i < edges.length - 1 && d >= e && d < edges[i + 1]);
-    if (k < 0) k = counts.length - 1;
-    counts[k]++;
-  }
+    return d >= b.lo && d < b.hi;
+  }).length);
   const max = Math.max(1, ...counts);
   const step = max <= 5 ? 1 : max <= 20 ? 5 : max <= 60 ? 10 : max <= 150 ? 25 : 50;
   const top = Math.ceil(max / step) * step;
@@ -495,17 +545,40 @@ function histHTML(prs, edges) {
   const bars = counts.map((n, k) => {
     const h = (n / top * 100).toFixed(2);
     const label = k === peak && n ? `<span class="cap" style="bottom:calc(${h}% + 4px)">${n}</span>` : "";
+    const plain = bands[k].label.replace(/&lt;/g, "under ").replace(/&gt;/g, "over ");
     return `<div class="bin" data-bin="${k}" tabindex="0"`
-      + ` aria-label="${n} open ${n === 1 ? "PR" : "PRs"} aged ${dur(edges[k] || edges[1] / 2)} to ${dur(edges[k + 1])}">`
+      + ` aria-label="${n} open ${n === 1 ? "PR" : "PRs"} aged ${plain}">`
       + `${label}<div class="bar" style="height:${h}%"></div></div>`;
   }).join("");
 
-  const ticks = counts.map((n, k) =>
-    `<div>${edges[k] === 0 ? "&lt;" + dur(edges[1]) : dur(edges[k]) + "–" + dur(edges[k + 1])}</div>`).join("");
+  const ticks = bands.map((b) => `<div>${b.label}</div>`).join("");
 
-  window.__hist = { counts, edges };
+  window.__hist = { counts, bands };
   return `<div class="plotpad"><div class="hist">${grid}${bars}</div>`
     + `<div class="histaxis">${ticks}</div></div>`;
+}
+
+// Cumulative view: how many PRs are older than each threshold. Horizontal bars,
+// because the thresholds need readable labels and because it must not be
+// mistaken for the band chart above it — these bars overlap by design.
+function cumHTML(prs, bs) {
+  const total = prs.length || 1;
+  const rows = bs.map((b) => ({
+    label: b.label,
+    d: b.d,
+    n: prs.filter((p) => dayOf(p) > b.d).length,
+  }));
+  window.__cum = rows;
+  // A non-zero count must never print "0%" — that reads as "none".
+  const pctText = (pct) => (pct > 0 && pct < 0.5 ? "&lt;1%" : Math.round(pct) + "%");
+  return `<div class="cum">` + rows.map((r, i) => {
+    const pct = r.n / total * 100;
+    return `<div class="crow" data-cum="${i}" tabindex="0"`
+      + ` aria-label="${r.n} open PRs older than ${r.label}, ${Math.round(pct)}% of ${total}">`
+      + `<div class="clab">&gt;&thinsp;${r.label}</div>`
+      + `<div class="ctrack"><div class="cbar" style="width:${pct.toFixed(2)}%"></div></div>`
+      + `<div class="cval">${r.n}<span class="cpct">${pctText(pct)}</span></div></div>`;
+  }).join("") + `</div>`;
 }
 
 // The table is where the dot colour stops being the only carrier of review state.
@@ -549,7 +622,7 @@ function render() {
   }
 
   $("nDrafts").textContent = state.prs.filter((p) => p.isDraft).length;
-  $("nBots").textContent = state.prs.filter((p) => BOT(p.author)).length;
+  $("nBots").textContent = state.prs.filter(isBot).length;
   $("nApproved").textContent = state.prs.filter(isApproved).length;
   $("nReviewing").textContent = state.prs.filter((p) => !isApproved(p)).length;
   $("fDrafts").setAttribute("aria-pressed", String(ui.drafts));
@@ -572,7 +645,8 @@ function render() {
   const maxDays = ages[ages.length - 1];
   const x = makeScale(maxDays);
   scaleNow = x;
-  const edges = bins(maxDays);
+  const bs = breaks(maxDays);
+  const ticks = tickSet(bs, x);
   const authors = new Set(prs.map((p) => p.author)).size;
   const stale = prs.filter((p) => dayOf(p) >= STALE_DAYS).length;
 
@@ -599,20 +673,33 @@ function render() {
       <span><i class="key zone"></i>Open longer than ${STALE_DAYS} days</span>
     </div>
     <div class="plot rows">
-      <div class="axis top">${axisHTML(edges, x, ui.scale === "log")}</div>
-      ${authorRows(prs, x, edges)}
-      <div class="axis" style="border-top:1px solid var(--baseline);margin-top:4px">${axisHTML(edges, x, ui.scale === "log")}</div>
+      <div class="axis top">${axisHTML(ticks)}</div>
+      ${authorRows(prs, x, ticks)}
+      <div class="axis" style="border-top:1px solid var(--baseline);margin-top:4px">${axisHTML(ticks)}</div>
     </div>
   </div>`;
 
   const c2 = `<div class="card">
     <h2>How many PRs are open at each age</h2>
-    <p class="cap">${prs.length} open pull requests grouped into equal-width age bins${
-      ui.scale === "log" ? " — each bin covers twice the span of the one before it, so the bars stay comparable across hours-to-years" : ""}.</p>
-    ${histHTML(prs, edges)}
+    <p class="cap">${prs.length} open pull requests, one bar per age band. Each band gets the
+      same width on screen, but they cover very unequal spans of time — a single day, then a
+      week, then whole years — so read each bar as the count in its own band, not as the shape
+      of a distribution. For thresholds, use the cumulative view below.</p>
+    ${histHTML(prs, bs)}
   </div>`;
 
-  $("body").innerHTML = tiles ? `<div class="tiles">${tiles}</div>${c1}${c2}${ui.table ? tableHTML(prs) : ""}` : "";
+  const c3 = `<div class="card">
+    <h2>How many PRs are older than each threshold</h2>
+    <p class="cap">Cumulative, so every bar counts each PR at least that old and the bars
+      deliberately overlap — the ${bs[0].label} bar contains the ${bs[bs.length - 1].label} one.
+      The light track is all ${prs.length} shown PRs, so each fill is that threshold's share
+      of the whole.</p>
+    ${cumHTML(prs, bs)}
+  </div>`;
+
+  $("body").innerHTML = tiles
+    ? `<div class="tiles">${tiles}</div>${c1}${c2}${c3}${ui.table ? tableHTML(prs) : ""}`
+    : "";
 
   wireHovers(prs);
 
@@ -640,9 +727,24 @@ function wireHovers(prs) {
   const h = window.__hist;
   for (const el of document.querySelectorAll(".bin")) {
     const k = +el.dataset.bin;
-    const lo = h.edges[k], hi = h.edges[k + 1], n = h.counts[k];
+    const b = h.bands[k], n = h.counts[k];
+    const span = b.label.replace(/&lt;/g, "under ").replace(/&gt;/g, "over ");
     const html = `<span class="tt">${n} open ${n === 1 ? "PR" : "PRs"}</span>`
-      + `<span class="tm">${lo === 0 ? "younger than " + dur(hi) : dur(lo) + " to " + dur(hi)} old</span>`;
+      + `<span class="tm">aged ${span}</span>`;
+    el.onmouseenter = (e) => showTip(e, html);
+    el.onmousemove = (e) => showTip(e, html);
+    el.onfocus = (e) => showTip(e, html);
+    el.onmouseleave = hideTip;
+    el.onblur = hideTip;
+  }
+  const cum = window.__cum || [];
+  const total = prs.length || 1;
+  for (const el of document.querySelectorAll(".crow")) {
+    const r = cum[+el.dataset.cum];
+    if (!r) continue;
+    const html = `<span class="tt">${r.n} open ${r.n === 1 ? "PR" : "PRs"} older than ${r.label}</span>`
+      + `<span class="tm">${Math.round(r.n / total * 100)}% of ${total} shown`
+      + ` · ${total - r.n} newer than ${r.label}</span>`;
     el.onmouseenter = (e) => showTip(e, html);
     el.onmousemove = (e) => showTip(e, html);
     el.onfocus = (e) => showTip(e, html);
@@ -680,6 +782,7 @@ async function load() {
           isDraft: n.isDraft, createdAt: n.createdAt, updatedAt: n.updatedAt,
           reviewDecision: n.reviewDecision,
           author: n.author?.login || "(unknown)",
+          authorType: n.author?.__typename || "",
           repo: n.repository?.nameWithOwner || "",
         });
       }
