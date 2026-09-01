@@ -375,7 +375,7 @@ query($q: String!, $after: String) {
     pageInfo { hasNextPage endCursor }
     nodes {
       ... on PullRequest {
-        number title url isDraft createdAt updatedAt reviewDecision
+        id number title url isDraft createdAt updatedAt reviewDecision
         author { __typename login }
         assignees(first: 10) { nodes { login } }
         repository { nameWithOwner }
@@ -876,6 +876,61 @@ function wireHovers(prs) {
   }
 }
 
+// Fallback attribution for Copilot PRs with no human assignee. The developer can
+// be *unassigned* after the fact — in two observed cases by an Okta IdP sync when
+// they were deprovisioned — but the AssignedEvent stays in the timeline forever.
+// (GitHub also records `copilot_work_started`, whose actor is the same person, but
+// that event type is REST-only and invisible to GraphQL, which is all this page has.)
+// Fetched separately, and only for the few PRs that need it, because putting
+// timelineItems on all ~500 search results makes the API 502.
+const RESOLVE_GQL = `
+query($ids: [ID!]!) {
+  nodes(ids: $ids) {
+    ... on PullRequest {
+      id
+      timelineItems(itemTypes: [ASSIGNED_EVENT], first: 10) {
+        nodes { ... on AssignedEvent { assignee { __typename ... on User { login } } } }
+      }
+    }
+  }
+}`;
+
+async function resolveCopilotAuthors(prs, tok) {
+  const pending = prs.filter((p) => p.id && IS_COPILOT(p.author));
+  if (!pending.length) return 0;
+  const byId = new Map(pending.map((p) => [p.id, p]));
+  let fixed = 0;
+  // Chunked so one oversized query cannot take the whole resolution down.
+  for (let i = 0; i < pending.length; i += 40) {
+    const ids = pending.slice(i, i + 40).map((p) => p.id);
+    try {
+      const r = await fetch("https://api.github.com/graphql", {
+        method: "POST",
+        headers: { Authorization: "bearer " + tok, "Content-Type": "application/json" },
+        body: JSON.stringify({ query: RESOLVE_GQL, variables: { ids } }),
+      });
+      const j = await r.json();
+      if (!r.ok || j.errors) continue;          // leave them attributed to Copilot
+      for (const n of j.data?.nodes || []) {
+        const p = n && n.id && byId.get(n.id);
+        if (!p) continue;
+        const human = (n.timelineItems?.nodes || [])
+          .map((e) => e && e.assignee)
+          .filter((a) => a && a.__typename === "User" && a.login
+                         && !BOT_NAME(a.login) && !IS_COPILOT(a.login))
+          .map((a) => a.login);
+        if (human.length) {
+          p.author = human[0];
+          p.authorType = "User";
+          p.viaCopilot = true;
+          fixed++;
+        }
+      }
+    } catch (e) { /* keep Copilot attribution rather than failing the page */ }
+  }
+  return fixed;
+}
+
 /* ------------------------------------------------------------------ fetch */
 async function load() {
   const tok = localStorage.getItem(TOKEN_KEY);
@@ -915,7 +970,7 @@ async function load() {
           }
         }
         out.push({
-          i: out.length, number: n.number, title: n.title, url: n.url,
+          i: out.length, id: n.id, number: n.number, title: n.title, url: n.url,
           isDraft: n.isDraft, createdAt: n.createdAt, updatedAt: n.updatedAt,
           reviewDecision: n.reviewDecision,
           author, authorType, viaCopilot,
@@ -926,6 +981,7 @@ async function load() {
       after = s.pageInfo.endCursor;
       if (page === PAGE_CAP - 1) truncated = true;
     }
+    await resolveCopilotAuthors(out, tok);
     state.prs = out;
     state.issueCount = count;
     state.truncated = truncated || out.length < count;
