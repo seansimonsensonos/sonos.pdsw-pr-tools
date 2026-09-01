@@ -218,9 +218,33 @@ pre.cmd button { flex: none; font-size: 11.5px; padding: 2px 8px; }
 }
 .crow .cpct { color: var(--muted); font-size: 11.5px; margin-left: 7px; }
 
+/* clickable bars: only bars with PRs behind them are actionable */
+.bin.hit, .crow.hit { cursor: pointer; }
+.bin:not(.hit), .crow:not(.hit) { cursor: default; }
+.bin.on .bar, .crow.on .cbar { background: color-mix(in srgb, var(--series) 72%, var(--ink)); }
+.crow.on .clab, .crow.on .cval { color: var(--ink); font-weight: 600; }
+.bin.on::after {
+  content: ""; position: absolute; left: 2px; right: 2px; bottom: -5px; height: 2px;
+  border-radius: 1px; background: var(--ink);
+}
+
+/* drill-down panel */
+.drill { margin-top: 16px; padding-top: 13px; border-top: 1px solid var(--rule); }
+.dhead {
+  display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--ink2);
+}
+.dhead strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.dhead .dclose { margin-left: auto; font-size: 11.5px; padding: 3px 9px; }
+.drill .tscroll { max-height: 340px; }
+
 /* table twin */
 table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+/* Long unbreakable tokens in PR titles (release/2022_r1_fury) otherwise force the
+   table wider than its container and clip the last column's header. */
+th, td {
+  text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--rule);
+  vertical-align: top; overflow-wrap: anywhere;
+}
 th { color: var(--muted); font-weight: 500; font-size: 11.5px; position: sticky; top: 0; background: var(--surface); }
 td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tscroll { max-height: 560px; overflow: auto; margin-top: 10px; }
@@ -382,6 +406,32 @@ function breaks(maxDays) {
   return b.length ? b : BREAKS.slice(0, 1);
 }
 
+// The two things "age" can mean. Every band/threshold chart is built from one of
+// these, so the pair stays in lockstep instead of being two copies of the code.
+const METRICS = {
+  opened: {
+    key: "opened",
+    title: "Time since opened",
+    noun: "open",
+    cumNoun: "open longer than",
+    days: (p) => daysAgo(p.createdAt),
+  },
+  modified: {
+    key: "modified",
+    title: "Time since last modified",
+    noun: "untouched",
+    cumNoun: "untouched for more than",
+    days: (p) => daysAgo(p.updatedAt || p.createdAt),
+  },
+};
+
+const plainLabel = (s) => s.replace(/&lt;/g, "under ").replace(/&gt;/g, "over ");
+
+// Which bar (if any) the reader has drilled into: one selection at a time across
+// all four charts, so a click always means "show me these" and never accumulates.
+let sel = null;      // { key, i }
+let charts = {};     // chart key -> { kind, m, ... } for tooltips and drill-down
+
 function makeScale(maxDays) {
   if (ui.scale === "log") {
     const hi = Math.max(1, Math.ceil(Math.log2(Math.max(maxDays, 1))));
@@ -527,12 +577,13 @@ function bandsOf(bs) {
   })).concat([{ lo: bs[bs.length - 1].d, hi: Infinity, label: "&gt;" + bs[bs.length - 1].label }]);
 }
 
-function histHTML(prs, bs) {
+function histHTML(prs, bs, m, key) {
   const bands = bandsOf(bs);
-  const counts = bands.map((b) => prs.filter((p) => {
-    const d = dayOf(p);
+  const members = bands.map((b) => prs.filter((p) => {
+    const d = m.days(p);
     return d >= b.lo && d < b.hi;
-  }).length);
+  }));
+  const counts = members.map((v) => v.length);
   const max = Math.max(1, ...counts);
   const step = max <= 5 ? 1 : max <= 20 ? 5 : max <= 60 ? 10 : max <= 150 ? 25 : 50;
   const top = Math.ceil(max / step) * step;
@@ -545,40 +596,71 @@ function histHTML(prs, bs) {
   const bars = counts.map((n, k) => {
     const h = (n / top * 100).toFixed(2);
     const label = k === peak && n ? `<span class="cap" style="bottom:calc(${h}% + 4px)">${n}</span>` : "";
-    const plain = bands[k].label.replace(/&lt;/g, "under ").replace(/&gt;/g, "over ");
-    return `<div class="bin" data-bin="${k}" tabindex="0"`
-      + ` aria-label="${n} open ${n === 1 ? "PR" : "PRs"} aged ${plain}">`
+    const plain = plainLabel(bands[k].label);
+    const on = sel && sel.key === key && sel.i === k;
+    return `<div class="bin${on ? " on" : ""}${n ? " hit" : ""}" data-k="${k}" data-key="${key}"`
+      + ` tabindex="0" role="button" aria-pressed="${on}"`
+      + ` aria-label="${n} ${m.noun} ${plain}${n ? " — show them" : ""}">`
       + `${label}<div class="bar" style="height:${h}%"></div></div>`;
   }).join("");
 
   const ticks = bands.map((b) => `<div>${b.label}</div>`).join("");
 
-  window.__hist = { counts, bands };
+  charts[key] = { kind: "bands", m, bands, counts, members };
   return `<div class="plotpad"><div class="hist">${grid}${bars}</div>`
     + `<div class="histaxis">${ticks}</div></div>`;
 }
 
-// Cumulative view: how many PRs are older than each threshold. Horizontal bars,
+// Cumulative view: how many PRs are past each threshold. Horizontal bars,
 // because the thresholds need readable labels and because it must not be
 // mistaken for the band chart above it — these bars overlap by design.
-function cumHTML(prs, bs) {
+function cumHTML(prs, bs, m, key) {
   const total = prs.length || 1;
-  const rows = bs.map((b) => ({
-    label: b.label,
-    d: b.d,
-    n: prs.filter((p) => dayOf(p) > b.d).length,
-  }));
-  window.__cum = rows;
+  const rows = bs.map((b) => {
+    const members = prs.filter((p) => m.days(p) > b.d);
+    return { label: b.label, d: b.d, n: members.length, members };
+  });
+  charts[key] = { kind: "cum", m, rows };
   // A non-zero count must never print "0%" — that reads as "none".
   const pctText = (pct) => (pct > 0 && pct < 0.5 ? "&lt;1%" : Math.round(pct) + "%");
   return `<div class="cum">` + rows.map((r, i) => {
     const pct = r.n / total * 100;
-    return `<div class="crow" data-cum="${i}" tabindex="0"`
-      + ` aria-label="${r.n} open PRs older than ${r.label}, ${Math.round(pct)}% of ${total}">`
+    const on = sel && sel.key === key && sel.i === i;
+    return `<div class="crow${on ? " on" : ""}${r.n ? " hit" : ""}" data-k="${i}" data-key="${key}"`
+      + ` tabindex="0" role="button" aria-pressed="${on}"`
+      + ` aria-label="${r.n} PRs ${m.cumNoun} ${r.label}, ${Math.round(pct)}% of ${total}${r.n ? " — show them" : ""}">`
       + `<div class="clab">&gt;&thinsp;${r.label}</div>`
       + `<div class="ctrack"><div class="cbar" style="width:${pct.toFixed(2)}%"></div></div>`
       + `<div class="cval">${r.n}<span class="cpct">${pctText(pct)}</span></div></div>`;
   }).join("") + `</div>`;
+}
+
+// Drill-down: the PRs behind the clicked bar. Rendered inside the owning card so
+// the list sits next to the bar it came from, and always shows both ages — the
+// reason you clicked one chart is usually to check it against the other.
+function drillHTML(key) {
+  if (!sel || sel.key !== key) return "";
+  const c = charts[key];
+  if (!c) return "";
+  const items = (c.kind === "bands" ? c.members[sel.i] : c.rows[sel.i].members) || [];
+  const label = c.kind === "bands"
+    ? `${c.m.noun} ${plainLabel(c.bands[sel.i].label)}`
+    : `${c.m.cumNoun} ${c.rows[sel.i].label}`;
+  if (!items.length) return "";
+  const rows = items.slice().sort((a, b) => c.m.days(b) - c.m.days(a)).map((p) =>
+    `<tr><td class="n"><a href="${esc(p.url)}" target="_blank" rel="noopener">#${p.number}</a></td>`
+    + `<td>${esc(p.title)}${p.isDraft ? ' <span class="sub">· draft</span>' : ""}</td>`
+    + `<td>${esc(p.author)}</td>`
+    + `<td>${esc(REVIEW[p.reviewDecision] || "—")}</td>`
+    + `<td class="n">${dur(daysAgo(p.createdAt))}</td>`
+    + `<td class="n">${dur(daysAgo(p.updatedAt || p.createdAt))}</td></tr>`).join("");
+  return `<div class="drill">
+    <div class="dhead"><strong>${items.length}</strong> ${esc(label)}
+      <button class="dclose" id="drillClose">Clear</button></div>
+    <div class="tscroll"><table><thead><tr><th class="n">PR</th><th>Title</th><th>Author</th>
+      <th>Review</th><th class="n">Opened</th><th class="n">Modified</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+  </div>`;
 }
 
 // The table is where the dot colour stops being the only carrier of review state.
@@ -632,6 +714,7 @@ function render() {
   $("fTable").setAttribute("aria-pressed", String(ui.table));
   $("filters").classList.remove("hidden");
 
+  charts = {};   // rebuilt below; never carry stale bars across a re-render
   const prs = visible();
   if (!prs.length) {
     $("body").innerHTML = `<p class="empty">${state.prs.length
@@ -679,29 +762,48 @@ function render() {
     </div>
   </div>`;
 
-  const c2 = `<div class="card">
-    <h2>How many PRs are open at each age</h2>
-    <p class="cap">${prs.length} open pull requests, one bar per age band. Each band gets the
-      same width on screen, but they cover very unequal spans of time — a single day, then a
-      week, then whole years — so read each bar as the count in its own band, not as the shape
-      of a distribution. For thresholds, use the cumulative view below.</p>
-    ${histHTML(prs, bs)}
-  </div>`;
+  // Both metrics, same two forms each, from one code path.
+  const bandCard = (m) => {
+    const key = "bands:" + m.key;
+    const body = histHTML(prs, bs, m, key);
+    return `<div class="card">
+      <h2>${m.title} — how many PRs in each band</h2>
+      <p class="cap">${prs.length} open pull requests by ${
+        m.key === "opened" ? "how long ago they were opened"
+          : "how long ago they were last modified — their idle time"}.
+        Each band gets the same width on screen, but the bands cover very unequal spans of
+        time — a single day, then a week, then whole years — so read each bar as the count
+        in its own band, not as the shape of a distribution.
+        <strong>Click a bar</strong> to list its PRs.</p>
+      ${body}
+      ${drillHTML(key)}
+    </div>`;
+  };
+  const cumCard = (m) => {
+    const key = "cum:" + m.key;
+    const body = cumHTML(prs, bs, m, key);
+    return `<div class="card">
+      <h2>${m.title} — how many PRs past each threshold</h2>
+      <p class="cap">Cumulative: every bar counts each PR ${
+        m.key === "opened" ? "at least that old" : "idle at least that long"}, so the bars
+        deliberately overlap — the ${bs[0].label} bar contains the ${bs[bs.length - 1].label}
+        one. The light track is all ${prs.length} shown PRs, so each fill is that threshold's
+        share of the whole. <strong>Click a bar</strong> to list its PRs.</p>
+      ${body}
+      ${drillHTML(key)}
+    </div>`;
+  };
 
-  const c3 = `<div class="card">
-    <h2>How many PRs are older than each threshold</h2>
-    <p class="cap">Cumulative, so every bar counts each PR at least that old and the bars
-      deliberately overlap — the ${bs[0].label} bar contains the ${bs[bs.length - 1].label} one.
-      The light track is all ${prs.length} shown PRs, so each fill is that threshold's share
-      of the whole.</p>
-    ${cumHTML(prs, bs)}
-  </div>`;
+  const c2 = bandCard(METRICS.opened) + cumCard(METRICS.opened)
+    + bandCard(METRICS.modified) + cumCard(METRICS.modified);
+  const c3 = "";
 
   $("body").innerHTML = tiles
     ? `<div class="tiles">${tiles}</div>${c1}${c2}${c3}${ui.table ? tableHTML(prs) : ""}`
     : "";
 
   wireHovers(prs);
+  if ($("drillClose")) $("drillClose").onclick = () => { sel = null; render(); };
 
   $("stamp").textContent = `${prs.length} shown of ${state.issueCount} open · fetched ${ago(state.fetchedAt)}`;
   $("foot").innerHTML = `<code>${esc(state.scope)} is:pr is:open</code>`
@@ -724,32 +826,41 @@ function wireHovers(prs) {
     el.onmouseleave = () => { hideTip(); hideTrail(); };
     el.onblur = () => { hideTip(); hideTrail(); };
   }
-  const h = window.__hist;
-  for (const el of document.querySelectorAll(".bin")) {
-    const k = +el.dataset.bin;
-    const b = h.bands[k], n = h.counts[k];
-    const span = b.label.replace(/&lt;/g, "under ").replace(/&gt;/g, "over ");
-    const html = `<span class="tt">${n} open ${n === 1 ? "PR" : "PRs"}</span>`
-      + `<span class="tm">aged ${span}</span>`;
-    el.onmouseenter = (e) => showTip(e, html);
-    el.onmousemove = (e) => showTip(e, html);
-    el.onfocus = (e) => showTip(e, html);
-    el.onmouseleave = hideTip;
-    el.onblur = hideTip;
-  }
-  const cum = window.__cum || [];
+  // Bars in all four band/threshold charts: one tooltip + click path, driven by
+  // the chart registry so a new chart needs no new wiring.
   const total = prs.length || 1;
-  for (const el of document.querySelectorAll(".crow")) {
-    const r = cum[+el.dataset.cum];
-    if (!r) continue;
-    const html = `<span class="tt">${r.n} open ${r.n === 1 ? "PR" : "PRs"} older than ${r.label}</span>`
-      + `<span class="tm">${Math.round(r.n / total * 100)}% of ${total} shown`
-      + ` · ${total - r.n} newer than ${r.label}</span>`;
+  for (const el of document.querySelectorAll(".bin, .crow")) {
+    const c = charts[el.dataset.key];
+    if (!c) continue;
+    const k = +el.dataset.k;
+    let html;
+    if (c.kind === "bands") {
+      const n = c.counts[k];
+      html = `<span class="tt">${n} ${n === 1 ? "PR" : "PRs"} ${c.m.noun} ${plainLabel(c.bands[k].label)}</span>`
+        + `<span class="tm">${n ? "click to list them" : "nothing in this band"}</span>`;
+    } else {
+      const r = c.rows[k];
+      html = `<span class="tt">${r.n} ${r.n === 1 ? "PR" : "PRs"} ${c.m.cumNoun} ${r.label}</span>`
+        + `<span class="tm">${Math.round(r.n / total * 100)}% of ${total} shown`
+        + ` · ${total - r.n} under ${r.label}${r.n ? " · click to list them" : ""}</span>`;
+    }
     el.onmouseenter = (e) => showTip(e, html);
     el.onmousemove = (e) => showTip(e, html);
     el.onfocus = (e) => showTip(e, html);
     el.onmouseleave = hideTip;
     el.onblur = hideTip;
+
+    if (!el.classList.contains("hit")) continue;
+    const pick = () => {
+      const same = sel && sel.key === el.dataset.key && sel.i === k;
+      sel = same ? null : { key: el.dataset.key, i: k };   // click again to close
+      hideTip();
+      render();
+    };
+    el.onclick = pick;
+    el.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); }
+    };
   }
 }
 
