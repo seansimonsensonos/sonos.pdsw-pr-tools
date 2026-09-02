@@ -1,0 +1,1085 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>PR Professor</title>
+<style>
+:root {
+  --surface: #fcfcfb;
+  --plane: #f9f9f7;
+  --ink: #0b0b0b;
+  --ink2: #52514e;
+  --muted: #898781;
+  --rule: #e4e3de;
+  --grid: #e1e0d9;
+  --good: #0ca30c;
+  --warning: #fab219;
+  --serious: #ec835a;
+  --critical: #d03b3b;
+  --serious-ink: #a4451c;
+  --critical-ink: #a52a2a;
+  --accent: #2563a8;
+  --add-bg: #e6ffec;
+  --add-gutter: #ccffd8;
+  --add-ink: #0a5c1f;
+  --del-bg: #ffebe9;
+  --del-gutter: #ffd7d5;
+  --del-ink: #82071e;
+  --hunk-bg: #eef3f9;
+  --hunk-ink: #52514e;
+  --focus-bar: #d9a300;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --surface: #1a1a19;
+    --plane: #0d0d0d;
+    --ink: #ffffff;
+    --ink2: #c3c2b7;
+    --muted: #898781;
+    --rule: #302f2c;
+    --grid: #2c2c2a;
+    --serious-ink: #ec835a;
+    --critical-ink: #f07575;
+    --accent: #7fb0e8;
+    --add-bg: #12261c;
+    --add-gutter: #1b4523;
+    --add-ink: #7ee787;
+    --del-bg: #2b1416;
+    --del-gutter: #5a1d21;
+    --del-ink: #ff9b95;
+    --hunk-bg: #1d2430;
+    --hunk-ink: #a9a8a2;
+    --focus-bar: #b08800;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--plane);
+  color: var(--ink);
+  font: 14px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); }
+code, .mono, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.hidden { display: none !important; }
+
+/* ---------------------------------------------------------------- chrome */
+.top {
+  position: sticky; top: 0; z-index: 30;
+  background: var(--surface);
+  border-bottom: 1px solid var(--rule);
+  padding: 10px 20px;
+}
+.topline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; max-width: 1400px; margin: 0 auto; }
+h1 { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+h1 .prno { color: var(--muted); font-weight: 400; }
+.sub { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.spacer { flex: 1 1 auto; }
+button, select, input {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 6px; padding: 3px 9px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid var(--rule); border-radius: 999px; padding: 1px 9px;
+  font-size: 12px; color: var(--ink2); background: var(--surface); white-space: nowrap;
+}
+.chip.add { color: var(--add-ink); }
+.chip.del { color: var(--del-ink); }
+.bar { height: 3px; background: var(--grid); border-radius: 2px; overflow: hidden; max-width: 1400px; margin: 8px auto 0; }
+.bar > i { display: block; height: 100%; background: var(--good); width: 0; transition: width 0.2s; }
+
+/* ---------------------------------------------------------------- layout */
+.shell { display: grid; grid-template-columns: 268px minmax(0, 1fr); gap: 28px; max-width: 1400px; margin: 0 auto; padding: 20px; }
+@media (max-width: 900px) { .shell { grid-template-columns: minmax(0, 1fr); gap: 12px; } .rail { position: static !important; max-height: none !important; } .card > .fh { position: static; } }
+
+.rail { position: sticky; top: calc(var(--topH, 62px) + 14px); align-self: start; max-height: calc(100vh - var(--topH, 62px) - 34px); overflow: auto; font-size: 13px; }
+.rail h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+.rail ol { list-style: none; margin: 0 0 16px; padding: 0; counter-reset: step; }
+.rail li { counter-increment: step; }
+.rail a.st {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px;
+  padding: 5px 8px; border-radius: 6px; color: var(--ink2); text-decoration: none; border-left: 2px solid transparent;
+}
+.rail a.st:hover { background: var(--surface); }
+.rail a.st.on { background: var(--surface); border-left-color: var(--accent); color: var(--ink); font-weight: 500; }
+.rail a.st .n { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.rail a.st.done .n::after { content: "✓"; color: var(--good); }
+.rail a.st.done .n i { display: none; }
+.rail .files { color: var(--muted); font-size: 11.5px; margin: 1px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jump { width: 100%; margin-bottom: 14px; }
+
+/* ---------------------------------------------------------------- panels */
+.panel, .card { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
+.panel { padding: 14px 16px; margin-bottom: 14px; }
+.panel h2 { font-size: 14px; margin: 0 0 8px; }
+.note { border-left: 3px solid var(--accent); padding: 8px 12px; background: var(--surface); border-radius: 0 6px 6px 0; color: var(--ink2); margin: 12px 0; }
+.err { border-left-color: var(--critical); color: var(--critical-ink); }
+.warn { border-left-color: var(--warning); }
+.foot { color: var(--muted); font-size: 12px; border-top: 1px solid var(--rule); margin-top: 24px; padding: 12px 0 40px; }
+pre.cmd { position: relative; background: var(--plane); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; margin: 8px 0; overflow-x: auto; }
+pre.cmd button { position: absolute; right: 6px; top: 6px; }
+
+/* ---------------------------------------------------------------- step */
+.stephead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.stepno { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+h2.title { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; margin: 2px 0 0; }
+.covers { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+.prose p, .prose ul, .prose h3, .prose > .note, .prose pre { max-width: 76ch; }
+.prose p { margin: 12px 0; }
+.prose ul { margin: 12px 0; padding-left: 22px; }
+.prose li { margin: 4px 0; }
+.prose h3 { font-size: 14.5px; margin: 20px 0 6px; }
+.prose pre { background: var(--plane); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; overflow-x: auto; font-size: 12.5px; }
+.prose code { background: var(--plane); border: 1px solid var(--rule); border-radius: 4px; padding: 0 3px; font-size: 12.5px; }
+.prose pre code { background: none; border: 0; padding: 0; }
+dl.gloss { margin: 12px 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; max-width: 76ch; }
+dl.gloss dt { font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+dl.gloss dd { margin: 0; color: var(--ink2); }
+.diagram { margin: 16px 0; overflow-x: auto; }
+.diagram svg { max-width: 100%; height: auto; }
+.diagram .d-box { fill: var(--surface); stroke: var(--rule); }
+.diagram .d-add { fill: var(--add-bg); stroke: var(--add-ink); }
+.diagram .d-del { fill: var(--del-bg); stroke: var(--del-ink); }
+.diagram .d-rule { stroke: var(--rule); fill: none; }
+.diagram .d-arrow { stroke: var(--muted); fill: none; }
+.diagram .d-head { fill: var(--ink2); }
+.diagram .d-label { fill: var(--ink); font: 600 12px ui-sans-serif, system-ui, sans-serif; }
+.diagram .d-sub { fill: var(--muted); font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.diagram .d-cap { fill: var(--ink2); font: 600 11px ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.06em; }
+.nav { display: flex; gap: 8px; align-items: center; margin: 18px 0 0; flex-wrap: wrap; }
+table.map { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 12px 0; }
+table.map th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--rule); padding: 4px 8px 4px 0; }
+table.map td { padding: 3px 8px 3px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+table.map td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.map td code { overflow-wrap: anywhere; }
+table.map td.step { min-width: 190px; }
+table.map .sub { white-space: normal; }
+
+/* ---------------------------------------------------------------- diff */
+.card { margin: 18px 0; overflow: hidden; overflow: clip; }
+.card > .fh {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 7px 10px; background: var(--plane); border-bottom: 1px solid var(--rule);
+  position: sticky; top: calc(var(--topH, 62px) + 2px); z-index: 5;
+}
+.fh .path { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; min-width: 0; overflow-wrap: anywhere; }
+.fh .path .dir { color: var(--muted); }
+.fh .path b { font-weight: 600; }
+.fh details { position: relative; }
+.fh summary { list-style: none; cursor: pointer; border: 1px solid var(--rule); border-radius: 6px; padding: 1px 8px; font-size: 13px; background: var(--surface); color: var(--ink2); }
+.fh summary::-webkit-details-marker { display: none; }
+.fh details[open] > .menu { display: block; }
+.fh .menu {
+  display: none; position: absolute; right: 0; top: 26px; z-index: 20; min-width: 232px;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 5px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+.fh .menu a, .fh .menu button {
+  display: block; width: 100%; text-align: left; padding: 5px 8px; font-size: 13px;
+  color: var(--ink); text-decoration: none; border: 0; background: none; border-radius: 5px;
+}
+.fh .menu a:hover, .fh .menu button:hover { background: var(--plane); }
+.fh .menu hr { border: 0; border-top: 1px solid var(--rule); margin: 4px 2px; }
+.slicenote { padding: 8px 10px; color: var(--ink2); font-size: 13px; border-bottom: 1px solid var(--rule); background: var(--surface); }
+
+table.diff { width: 100%; border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; }
+table.diff td { padding: 0; vertical-align: top; }
+td.ln {
+  width: 1%; min-width: 44px; text-align: right; padding: 0 8px; user-select: none;
+  color: var(--muted); background: var(--plane); border-right: 1px solid var(--grid);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+td.ln a { color: inherit; text-decoration: none; display: block; }
+td.ln a:hover { color: var(--accent); text-decoration: underline; }
+td.tx { padding: 0 10px 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid transparent; }
+tr.add td.tx { background: var(--add-bg); }
+tr.add td.ln { background: var(--add-gutter); color: var(--add-ink); }
+tr.del td.tx { background: var(--del-bg); }
+tr.del td.ln { background: var(--del-gutter); color: var(--del-ink); }
+tr.focus td.tx { border-left-color: var(--focus-bar); }
+tr.hunk td { background: var(--hunk-bg); color: var(--hunk-ink); font-size: 11.5px; padding: 2px 10px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+tr.hunk .sect { color: var(--muted); }
+tr.gap td { background: var(--plane); border-top: 1px solid var(--grid); border-bottom: 1px solid var(--grid); }
+tr.gap button { border: 0; background: none; color: var(--accent); font-size: 11.5px; padding: 2px 10px; width: 100%; text-align: left; font-family: inherit; }
+tr.nonl td { color: var(--muted); font-style: italic; font-size: 11px; padding: 1px 10px; }
+tr.omit td { color: var(--muted); font-size: 11.5px; padding: 2px 10px; background: var(--plane); }
+.pane { padding: 14px 12px; color: var(--ink2); font-size: 13px; }
+.pane .why { color: var(--muted); font-size: 12px; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="topline">
+    <h1><span id="hTitle">PR Professor</span> <span class="prno" id="hPr"></span></h1>
+    <div class="spacer"></div>
+    <span class="chip hidden" id="cState"></span>
+    <span class="chip hidden" id="cChurn"></span>
+    <a class="chip hidden" id="cRepo" target="_blank" rel="noopener"></a>
+    <button id="tokenBtn">Token…</button>
+    <a class="chip" href="../index.html">All walkthroughs</a>
+  </div>
+  <div class="bar"><i id="progBar"></i></div>
+</div>
+
+<div class="shell">
+  <nav class="rail" id="rail"></nav>
+
+  <main id="main">
+    <div class="panel hidden" id="drift"></div>
+    <div class="panel hidden" id="err"></div>
+
+    <div class="panel hidden" id="tokenPanel">
+      <h2>One-time setup</h2>
+      <p>
+        This page reads the GitHub API directly from your browser, so it needs a token of
+        your own. Nothing is stored on a server — the token stays in this browser's
+        <code>localStorage</code>, and the page can only ever show you what you can already
+        see on GitHub. It is the same token the PR dashboards use.
+      </p>
+      <p>If you have the <code>gh</code> CLI set up, this is the whole thing — run it, then paste the output below:</p>
+      <pre class="cmd"><code>gh auth token</code><button id="copyCmd">Copy</button></pre>
+      <p class="sub">A classic token needs the <code>repo</code> scope. A fine-grained token needs this repository granted, with Contents and Pull requests set to Read.</p>
+      <div class="nav">
+        <input type="password" id="tokenInput" placeholder="ghp_… / github_pat_…" autocomplete="off" spellcheck="false" style="width:min(340px,100%)">
+        <button id="tokenSave" class="primary">Save</button>
+        <button id="tokenClear">Clear</button>
+        <span class="sub" id="tokenState"></span>
+      </div>
+    </div>
+
+    <div id="step"></div>
+    <div class="foot" id="foot"></div>
+  </main>
+</div>
+
+<script>
+"use strict";
+
+/* The walkthrough is injected at publish time by scripts/inject.py. */
+const WALKTHROUGH = {"schema":1,"repo":"Sonos-Inc/pdsw-sonos-controller-player-s2","pr":47382,"title":"SWPBL-270745: Migrate parallel SOAP fan-out (RControlSocketTxn) to sonos-http MultiSession","author":"ronkupersonos","url":"https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/47382","baseRef":"feature/libcurl_migration","headRef":"topic/swpbl-270745-parallel-soap-fan-out","baseSha":"abea90fb48c242a806563f10a29e3a0894f4ca9f","headSha":"0d14701427ed8599e1755a8a1b6e76a812eb8659","generated":"2026-09-02T00:00:00Z","steps":[{"id":"overview","title":"One HTTP stack on the group-control path","covers":"Phase 8a of the libcurl migration: what changes, and in what order to read it","body":["When a controller changes the volume of a group, the coordinator sends one SOAP command to every player in that group, at the same time. That is the **parallel SOAP fan-out**. Until this change it ran on its own HTTP implementation: a hand-written socket multiplexer with a `poll()` loop, an mbedTLS state machine, and a byte-at-a-time HTTP response parser.","This PR deletes that implementation. The fan-out now runs on `sonos::http::MultiSession`, which is libcurl. The player keeps one HTTP stack on this path instead of two.",{"svg":"<svg viewBox=\"0 0 900 330\" role=\"img\" aria-label=\"Before: a linked list of transactions driven by a poll loop and an mbedTLS state machine. After: a vector of transactions driven by one MultiSession over libcurl.\"><text class=\"d-cap\" x=\"8\" y=\"16\">BEFORE<\/text><text class=\"d-cap\" x=\"470\" y=\"16\">AFTER<\/text><line class=\"d-rule\" x1=\"452\" y1=\"6\" x2=\"452\" y2=\"324\"/><g><rect class=\"d-box\" x=\"8\" y=\"30\" width=\"150\" height=\"26\" rx=\"5\"/><text class=\"d-label\" x=\"16\" y=\"48\">RControlSocketTxn<\/text><rect class=\"d-box\" x=\"8\" y=\"62\" width=\"150\" height=\"26\" rx=\"5\"/><text class=\"d-label\" x=\"16\" y=\"80\">RControlSocketTxn<\/text><rect class=\"d-box\" x=\"8\" y=\"94\" width=\"150\" height=\"26\" rx=\"5\"/><text class=\"d-label\" x=\"16\" y=\"112\">RControlSocketTxn<\/text><text class=\"d-sub\" x=\"8\" y=\"137\">m_pSTNext linked list<\/text><path class=\"d-arrow\" d=\"M162 75 h30\" marker-end=\"url(#pa)\"/><rect class=\"d-del\" x=\"196\" y=\"30\" width=\"240\" height=\"90\" rx=\"5\"/><text class=\"d-label\" x=\"206\" y=\"50\">RSocketTxnManager::run()<\/text><text class=\"d-sub\" x=\"206\" y=\"70\">poll(pollfds[128])<\/text><text class=\"d-sub\" x=\"206\" y=\"88\">state machine per socket<\/text><text class=\"d-sub\" x=\"206\" y=\"106\">MAX_FDS drops the rest<\/text><rect class=\"d-del\" x=\"196\" y=\"150\" width=\"240\" height=\"72\" rx=\"5\"/><text class=\"d-label\" x=\"206\" y=\"170\">writeCallback / readCallback<\/text><text class=\"d-sub\" x=\"206\" y=\"190\">snprintf into rgchReq[4096]<\/text><text class=\"d-sub\" x=\"206\" y=\"208\">mbedtls_ssl_write / ::send<\/text><rect class=\"d-del\" x=\"196\" y=\"236\" width=\"240\" height=\"72\" rx=\"5\"/><text class=\"d-label\" x=\"206\" y=\"256\">processResponseData<\/text><text class=\"d-sub\" x=\"206\" y=\"276\">byte-at-a-time HTTP parser<\/text><text class=\"d-sub\" x=\"206\" y=\"294\">body into m_rgchRespData[1024]<\/text><\/g><g><rect class=\"d-box\" x=\"470\" y=\"30\" width=\"170\" height=\"26\" rx=\"5\"/><text class=\"d-label\" x=\"478\" y=\"48\">prepareRequest()<\/text><rect class=\"d-box\" x=\"470\" y=\"62\" width=\"170\" height=\"26\" rx=\"5\"/><text class=\"d-label\" x=\"478\" y=\"80\">prepareRequest()<\/text><rect class=\"d-box\" x=\"470\" y=\"94\" width=\"170\" height=\"26\" rx=\"5\"/><text class=\"d-label\" x=\"478\" y=\"112\">prepareRequest()<\/text><text class=\"d-sub\" x=\"470\" y=\"137\">std::vector&lt;RControlSocketTxn*&gt;<\/text><path class=\"d-arrow\" d=\"M644 75 h30\" marker-end=\"url(#pa)\"/><rect class=\"d-add\" x=\"678\" y=\"30\" width=\"212\" height=\"90\" rx=\"5\"/><text class=\"d-label\" x=\"688\" y=\"50\">MultiSession<\/text><text class=\"d-sub\" x=\"688\" y=\"70\">one CURLM handle<\/text><text class=\"d-sub\" x=\"688\" y=\"88\">curl_multi_poll, no fd cap<\/text><text class=\"d-sub\" x=\"688\" y=\"106\">cancelAll(), diagnostics()<\/text><path class=\"d-arrow\" d=\"M784 124 v26\" marker-end=\"url(#pa)\"/><rect class=\"d-add\" x=\"678\" y=\"150\" width=\"212\" height=\"54\" rx=\"5\"/><text class=\"d-label\" x=\"688\" y=\"170\">libcurl<\/text><text class=\"d-sub\" x=\"688\" y=\"190\">TLS, HTTP, redirects<\/text><path class=\"d-arrow\" d=\"M784 208 v28\" marker-end=\"url(#pa)\"/><rect class=\"d-box\" x=\"678\" y=\"236\" width=\"212\" height=\"72\" rx=\"5\"/><text class=\"d-label\" x=\"688\" y=\"256\">completeRequest()<\/text><text class=\"d-sub\" x=\"688\" y=\"276\">response to UPNPRESULT<\/text><text class=\"d-sub\" x=\"688\" y=\"294\">one shared telemetry tail<\/text><\/g><defs><marker id=\"pa\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto\"><path class=\"d-head\" d=\"M0 0 L10 5 L0 10 z\"/><\/marker><\/defs><\/svg>"},"Three deleted bugs come with the deleted code. A response body over 1 KB could never satisfy the old content-length test, so the transaction hung until the deadline. A request header block over 4096 bytes overflowed a stack buffer and became a silent failure. And a fan-out wider than 128 sockets dropped the rest.",{"heading":"Read it in this order"},"Step 2 shows what the old engine did, because the rest of the change is easier to judge once you have seen it. Step 3 shows the new fan-out loop, which is the whole change in about 35 lines. Steps 4 to 12 are the parts that loop needs.",{"note":"Behaviour that must not change: the telemetry keys the group-control reports are built from, and the caller's timeout. Both are called out where they appear — step 10 for telemetry, step 3 and step 7 for the deadline."},{"heading":"Terms used on this page"},{"glossary":[{"term":"fan-out","def":"One SOAP command sent to every player in a group, at the same time."},{"term":"MultiSession","def":"The `sonos-http` wrapper around a libcurl multi handle. It drives many requests on one thread."},{"term":"easy handle","def":"libcurl's per-request handle. A multi handle drives many of them."},{"term":"RControlSocketTxn","def":"One SOAP transaction to one peer. About 24 subclasses exist, and none of them changes in this PR."},{"term":"RSocketTxnManager","def":"The object that holds the transactions of one fan-out and runs them."},{"term":"split transaction API","def":"`prepareRequest()` and `completeRequest()`: build the request, hand it to a session, then interpret the response. The fan-out and the single request path share it."},{"term":"device mTLS","def":"Mutual TLS between two Sonos players, using the household id and the account identity."}]},{"steplist":true},{"heading":"Every file in this change"},{"filemap":true}],"slices":[]},{"id":"the-old-engine","title":"What the old engine was, and what is now deleted","covers":"the socket multiplexer in common_client, and the I/O state machine in RControlSocketTxn","body":["`RSocketTxnManager::run()` was a parallel socket multiplexer. It held the transactions in an intrusive singly-linked list and walked that list four times.",{"list":["First pass: create a socket per transaction, and start TLS where the peer needed it.","Second pass: open each connection, and treat `E_WOULDBLOCK` as normal.","Then a loop until the deadline: build a `pollfd` array, derive each socket's event mask from that transaction's state, call `poll()`, then run a fall-through state machine over every transaction — verify, handshake, write, read.","Last pass: shut down each socket and report each result."]},"`RSocketTxn` carried the state for one socket in that machine. `SocketWaitMode` and the `R_SOCKETTRANS_*` constants described where a transaction had reached. All of it is deleted here.","The transaction half was just as manual. `writeCallback()` built the whole HTTP request with `snprintf` into a 4096-byte stack buffer, then wrote it with `mbedtls_ssl_write()` or `::send()`, and handled the TLS want-read and want-write cases itself. `readCallback()` and `processResponseData()` parsed the response one byte at a time, scraped `Content-Length` with `atoi`, and buffered the body into a 1024-byte member array.",{"note":"`SocketWaitMode` is the one piece that does not die. The eventing NOTIFY fan-out still uses it, so it moves into an anonymous namespace in `upnpeventing_source.cxx`. The comment there names SWPBL-270746, Phase 8b, as when it goes."},"The `RSslConnection` include and the `poll.h` include go with the engine. `common_client.h` gains a forward declaration of `RControlSocketTxn` and `<sonos/concurrency/mutex.h>`, which it used to get by accident through `ssl_connection.h`."],"slices":[{"path":"all/oc/protocol/client/include/common_client.h","hunks":[2],"note":"the deletion: SocketWaitMode, the state constants, and the whole RSocketTxn base class"},{"path":"all/oc/protocol/client/src/common_client.cxx","hunks":[1],"note":"RSocketTxn::reportFailure and ::shutdown go; add() becomes two lines"},{"path":"all/oc/protocol/client/src/soap_client.cxx","hunks":[8],"focus":{"side":"new","from":565,"to":570},"note":"the transaction-side deletion: preTxn, writeCallback, readCallback, processResponseData, postTxn, reportFailure — and the four small methods that replace them"},{"path":"all/oc/zone/common/upnpeventing_source.cxx","hunks":[0],"note":"SocketWaitMode re-homed next to its last user"}]},{"id":"the-new-loop","title":"The new fan-out loop is about 35 lines","covers":"all/oc/protocol/client/src/common_client.cxx — the heart of the change","body":["This is the whole engine now. It converts the caller's deadline to a duration, builds one `MultiSession`, adds one request per transaction, runs the session, and hands each result back to its transaction.","The timeout clamp above it does not change, so a caller's `setTimeoutOverride()` still applies. The remaining time is floored at 1 ms, which means a deadline already in the past still builds and dispatches the requests, and they then time out. The old loop would not have entered at all.","The iteration callback is the shutdown path. When `IsAnacapaShuttingDown()` becomes true, it calls `cancelAll()`, and `perform()` returns as soon as it polls the flag.",{"heading":"What to check here"},{"list":["Result alignment rests on `assert(added == ix)`. Assertions compile out in a release build, and the `std::min` bound below guards the length but not the order.","`add()` used to push onto the head of a list, so the old code dispatched and reported in reverse add order. A vector walked forward reverses that. Check that nothing depended on it.","`prepareRequest()` now runs for every peer before any transfer starts, because the requests are added one at a time. Each request's start time is stamped in `prepareRequest()`, so the first peer's elapsed time now includes the setup cost of the others.","A `curl_multi_poll()` failure leaves the loop, so on that one event every peer still running fails together, and carries the multi-handle error rather than a timeout."]}],"slices":[{"path":"all/oc/protocol/client/src/common_client.cxx","hunks":[3],"note":"the replacement for about 180 lines of poll-driven state machine"},{"path":"all/oc/protocol/client/src/common_client.cxx","hunks":[0,2],"note":"the includes, and run() losing its list cursor"},{"path":"all/oc/protocol/client/include/common_client.h","hunks":[0,1,3],"note":"the manager now holds a vector of transactions"}]},{"id":"the-interface","title":"MultiSession gains cancellation, diagnostics, and a stated contract","covers":"components/sonos-http/include/sonos/http/multi_session.h","body":["The loop in step 3 needs three things that `MultiSession` did not have. It must stop early when the application shuts down. It must learn why one peer failed. And it needs the session's own rules written down, because the caller drives libcurl through it.","This header adds all three.",{"list":["`struct RequestDiagnostics` records the outcome of one transfer: the status, the `CURLcode`, and the connect, TLS-handshake and total times.","`cancelAll()` stops the run. Requests that already finished keep their results. The rest report `USER_CANCELLED`.","`diagnostics(index)` returns the record for one request."]},"Two new paragraphs of class documentation matter as much as the methods. A session is **single-shot**, because `perform()` moves each response body out of its entry. A second run would return empty successes. And every method except `cancelAll()` reaches the shared multi handle, so the caller must build, run, and read results on one thread.",{"note":"The new `addRequest()` documentation removes an error channel. The call always returns a usable index. A setup failure becomes an entry that is already complete, with its status set. A caller therefore reads every outcome in one place, after `perform()`."}],"slices":[{"path":"components/sonos-http/include/sonos/http/multi_session.h","hunks":[0],"note":"the diagnostics record, and the threading and single-shot rules"},{"path":"components/sonos-http/include/sonos/http/multi_session.h","hunks":[1,2,3],"note":"the addRequest contract, then the two new methods"}]},{"id":"dispatch","title":"A finished transfer now finds its own state in constant time","covers":"components/sonos-http/src/sonos/http/multi_session.cxx","body":["libcurl reports a finished transfer as a bare easy handle. The old loop searched every entry for that handle, once per completion. A household can hold up to 32 players, so a wide fan-out made that search quadratic.","The new code stores a pointer to the entry on the handle, with `CURLOPT_PRIVATE`, and reads it back with `CURLINFO_PRIVATE`.","The same loop fills in the diagnostics. It records the `CURLcode`, then reads three timing values from libcurl and converts each one to milliseconds.",{"heading":"What to check here"},"The private pointer is safe, but only because of two facts that live elsewhere. `m_entries` is a `std::deque`, so a later `addRequest()` cannot move an entry that already has a pointer stored. And a pooled easy handle is reset when it is released, which clears `CURLOPT_PRIVATE`, so a recycled handle cannot hand a stale pointer to its next user.","Neither fact is asserted or commented where the pointer is stored. A later change of `m_entries` to `std::vector` would corrupt every stored pointer, and it would compile.","The branch for a completion with no entry cannot run today. The only path that leaves `CURLOPT_PRIVATE` unset returns before the handle joins the multi handle."],"slices":[{"path":"components/sonos-http/src/sonos/http/multi_session.cxx","hunks":[2],"note":"the diagnostics member, and the getTiming helper"},{"path":"components/sonos-http/src/sonos/http/multi_session.cxx","hunks":[4,5],"note":"every setup failure mirrors its status into diagnostics; then the CURLOPT_PRIVATE setopt"},{"path":"components/sonos-http/src/sonos/http/multi_session.cxx","hunks":[8],"focus":{"side":"new","from":209,"to":246},"note":"the constant-time lookup, and the diagnostics fill"}]},{"id":"cancellation","title":"Cancellation is cooperative, and the loop polls for it","covers":"how cancelAll() reaches a running perform()","body":["`cancelAll()` sets one atomic flag. It does not abort a transfer that is in flight.","`perform()` polls that flag immediately after it calls the iteration callback. That is the path step 3 uses: the callback sees the shutdown, calls `cancelAll()`, and the loop leaves at once.","Requests that already completed keep their responses. Every request that did not complete reports `USER_CANCELLED`, with the message `Request cancelled.`",{"heading":"What to check here"},{"list":["A cancel from another thread is not seen until `curl_multi_poll` returns, so it can wait up to 100 ms. `curl_multi_wakeup()` would remove that delay, and is not used. The one caller today calls from inside the callback, so this does not affect it.","The header allows a call from another thread, but `cancelAll()` dereferences the implementation pointer, and nothing orders that call against the destructor.","The results loop tests the cancel flag before it tests the loop error. A cancel that arrives just after `curl_multi_poll` failed will report `USER_CANCELLED`, and discard the more specific error that step 7 adds.","Behaviour on shutdown differs from the old path. The old loop left the poll loop and still reported every transaction. Now every incomplete peer reports `USER_CANCELLED`."]}],"slices":[{"path":"components/sonos-http/src/sonos/http/multi_session.cxx","hunks":[0,3],"note":"the atomic flag, and the single-shot flag beside it"},{"path":"components/sonos-http/src/sonos/http/multi_session.cxx","hunks":[8],"focus":{"side":"new","from":248,"to":262},"note":"the poll of the flag, straight after the iteration callback"},{"path":"components/sonos-http/src/sonos/http/multi_session.cxx","hunks":[10,11],"note":"the USER_CANCELLED result, then the two new method bodies"}]},{"id":"deadline","title":"The poll wait now respects the caller's deadline","covers":"why a 250 ms fan-out no longer runs to 350 ms","body":["The loop used to wait a flat 100 ms in `curl_multi_poll`. A fan-out with a 250 ms budget could therefore take 350 ms.","The new code computes the time left until the deadline, and waits for the smaller of that value and 100 ms. The 100 ms cap only keeps the iteration callback responsive. It is not a timeout.","Error attribution changed with it. A failure in `curl_multi_perform` or `curl_multi_poll` is recorded in `loopError`, and ends the loop instead of being retried. Requests that never completed are then mapped through `toClientStatus(loopError)`, so the caller learns the real reason instead of a default.",{"note":"`timevalGt` is a strict comparison, and the conversion to milliseconds truncates. In the last part of a millisecond before the deadline the loop takes a zero wait and spins. The spin is bounded in time, below one millisecond, but not in iteration count."},"One more guard sits at the top of `perform()`: an assertion that this session has not run before. That assertion is gone in a release build, and a second run returns successful, empty responses."],"slices":[{"path":"components/sonos-http/src/sonos/http/multi_session.cxx","hunks":[1],"note":"the poll cap, named as a responsiveness cap and not a timeout"},{"path":"components/sonos-http/src/sonos/http/multi_session.cxx","hunks":[6,7],"note":"the single-shot assertion, and loopError"},{"path":"components/sonos-http/src/sonos/http/multi_session.cxx","hunks":[9],"note":"the clamped wait, and the break on a poll failure"}]},{"id":"split-api","title":"RSoapClient splits into prepare and complete","covers":"all/oc/protocol/client/include/soap_client.h — the interface the fan-out calls","body":["The single request path and the fan-out path need the same SOAP request, built the same way, and the same telemetry afterwards. Before this change only `run()` existed, and it did both around a blocking call.","`RSoapClient` now exposes the two halves separately: `setTarget()`, `prepareRequest()`, and `completeRequest()`. `run()` becomes their composition, so both paths share one request builder and one telemetry tail. The tail itself is a new private method, `finishTransaction()`.","`addCustomHeader()` gains documentation rather than code. It appends, so a caller can add the same header twice. The headers `prepareRequest()` owns are written with `set()` and `remove()` instead, and they always win.","The class also loses its copy and move operations. That is not tidying: the object points into itself. Its envelope writer and reader hold pointers into its own service-type and method-name buffers, and the lambdas `prepareRequest()` stores capture the addresses of those members. A copy would leave both objects pointing at one of them."],"slices":[{"path":"all/oc/protocol/client/include/soap_client.h","hunks":[3],"note":"the split transaction API"},{"path":"all/oc/protocol/client/include/soap_client.h","hunks":[1,2],"note":"why the class cannot be copied, and what addCustomHeader does not own"},{"path":"all/oc/protocol/client/include/soap_client.h","hunks":[0,4],"note":"the includes, and the shared telemetry tail"}]},{"id":"prepare-request","title":"Where the request is built","covers":"all/oc/protocol/client/src/soap_client.cxx, plus Request::clearDeviceTlsInfo()","body":["Almost all of `prepareRequest()` is lifted out of the old `run()`, unchanged. Three things about it are new, and each one matters.",{"heading":"Headers are set, not appended"},"Every header this method owns is written with `set()`, and removed with `remove()` when it does not apply. The old code appended. A second `prepareRequest()` on the same client therefore no longer duplicates the target UDN, the SOAP action, the correlation id or the loopback token.",{"heading":"The host is parsed once"},"`setTarget()` parses the control URI when the target is set, and caches whether this command is a loopback command. The old code parsed the URI again for every request.",{"note":"This narrows the loopback test. The old `writeCallback()` also compared the connected peer address against the local address. A control URI that names the local player by a non-loopback local address used to get a security token, and now does not. The PR argues that fan-out callers handle the local player separately, which is worth an independent check."},{"heading":"Device identity can now be cleared"},"The fan-out reuses one `Request` across peers, and device mTLS identity is part of that request. Without a way to drop it, a request retargeted at a peer with no credentials would still carry the previous peer's household id and account. `Request::clearDeviceTlsInfo()` is the new one-line method that drops it, and this is the path that calls it.","Check the precedence here. `RSoapClient::prepareRequest()` sets device TLS from the static household id and the customer id. `RControlSocketTxn::prepareRequest()` then overrides it with the per-transaction values, but only when that transaction has mTLS enabled. If mTLS is off and the static ids are set, this request carries device mTLS where the old path would not have."],"slices":[{"path":"all/oc/protocol/client/src/soap_client.cxx","hunks":[2],"note":"setTarget: copy the target, and parse the host once"},{"path":"all/oc/protocol/client/src/soap_client.cxx","hunks":[3,4],"note":"correlation headers move to set/remove; the constructor stops assembling the request"},{"path":"all/oc/protocol/client/src/soap_client.cxx","hunks":[5],"note":"the body of prepareRequest — mostly moved code, with set/remove throughout"},{"path":"all/oc/protocol/client/src/soap_client.cxx","hunks":[0,1],"note":"the dataio and mbedTLS session-cache includes go"},{"path":"components/sonos-http/include/sonos/http/request.h","hunks":[0],"note":"clearDeviceTlsInfo, and why a caller needs it"},{"path":"components/sonos-http/src/sonos/http/request.cxx","hunks":[0]}]},{"id":"complete-and-telemetry","title":"Reading the response, and keeping the telemetry keys","covers":"completeRequest(), the collapsed run(), and finishTransaction()","body":["`completeRequest()` turns an `ExpectedResponse` into a `UPNPRESULT`. No response means `UPNP_RESULT_CANT_CONNECT`. A 401 with the refresh flag means a token refresh. Anything else goes to the SOAP reader for the real result.","`run()` is now four steps: prepare, short-circuit the synchronous-failure test hook, perform, complete.","`finishTransaction()` holds the telemetry tail that both paths share. This is the part to read closely, because the group-control reports are built from these keys.",{"list":["The target is reported twice, as the zone uuid and as the target UDN, so the `targetUDN` key that the volume and transport consumers read keeps the same value.","`secure` used to come from the mTLS flag and now comes from an `https://` test. Those agree, because mTLS is only enabled together with a secure control URI.","Correlation info is passed only when the client is configured to use it."]},{"heading":"What to check here"},"A peer that connected and then stalled now reports `CANT_CONNECT`. The old path set `CANT_CONNECT` first, then upgraded it to `GENERAL_FAILURE` as soon as the socket became writable. The diagnostics record still tells timeout, cancel and transport failure apart, and `logFailure()` logs it, but that distinction is deliberately not carried into the `UPNPRESULT`. Confirm no consumer branches on the difference."],"slices":[{"path":"all/oc/protocol/client/src/soap_client.cxx","hunks":[6],"note":"completeRequest, the collapsed run(), and the shared telemetry tail"}]},{"id":"txn-owns-client","title":"RControlSocketTxn stops doing I/O and owns a SOAP client instead","covers":"how about 24 subclasses keep compiling","body":["`RControlSocketTxn` is no longer a socket transaction. It does not derive from `RSocketTxn`, because that class is gone.","It now holds an `RSoapClient` by value, and its envelope writer and reader are **references** into that client's own writer and reader. That is what keeps the roughly 24 existing subclasses compiling without a change: they still write into `m_SEW` and read from `m_SER`.","The member order in the header is deliberate. The client is declared first, ahead of the protected block, because the references are bound to it in the constructor's initialiser list.","Everything the old state machine needed is deleted with it: the control URI and path buffers, the byte counters, the 1024-byte response buffer, the content-length and in-body flags, and the six virtual overrides.","Its own `prepareRequest()` sets the connect timeout to the caller's deadline, turns `Accept-Encoding` off for the fan-out, applies the per-transaction mTLS override, and then moves the request out of the client.",{"note":"The move leaves the client's request member empty. Only `assert(!m_bPrepared)` prevents a second prepare, and assertions compile out in a release build. The single-use claim also depends on `completeRequest()` and `finishTransaction()` never reading the request afterwards. That is worth verifying, together with the claim that no subclass re-runs a transaction."}],"slices":[{"path":"all/oc/protocol/client/include/soap_client.h","hunks":[6,7],"note":"the class is standalone now, and the owned client comes first so the references can bind to it"},{"path":"all/oc/protocol/client/include/soap_client.h","hunks":[8,5],"note":"what the state machine took with it, and the correlation-info flag"},{"path":"all/oc/protocol/client/src/soap_client.cxx","hunks":[7],"note":"the constructor binds the references; initRequest validates the URI"},{"path":"all/oc/protocol/client/src/soap_client.cxx","hunks":[8],"note":"the four small methods that replace the six I/O overrides"}]},{"id":"initrequest-fails","title":"initRequest() can now fail, and one caller had to notice","covers":"all/oc/zone/common/topology/topology_base.cxx and its test","body":["`initRequest()` now validates the control URI: the scheme must be `http` or `https`, and the host must parse. It logs and returns false otherwise. The old code used the TLS layer's URI parser and did not report the outcome.","`initializeControlClient()` used to ignore that return value. It now returns false, so a peer that advertises an unusable control URI fails the lookup instead of producing a transaction that claimed success.","The new test drives the whole path: a known peer is accepted and its target UUID is set, and an unknown UUID is rejected with the UUID left empty.",{"heading":"What to check here"},"This changes a failure mode rather than fixing one. The bulk command is now not sent to that peer at all, and the caller learns about it through a boolean. Check that every caller of `initClient()` handles false, because `RSocketTxnManager::add()` relies on a false result meaning the transaction was never added."],"slices":[{"path":"all/oc/zone/common/topology/topology_base.cxx","hunks":[0],"note":"one line, and a real behaviour change"},{"path":"all/oc/zone/zoneplayer/gunit/topology_gtest.cxx","hunks":[0,1],"note":"the test that pins both outcomes"}]},{"id":"tests","title":"What the new tests pin down","covers":"the two gunit files, 534 lines of new tests","body":["The SOAP tests drive `RControlSocketTxn` and `RSocketTxnManager` end to end, through libcurl, against a canned HTTP server on loopback. They are the evidence that the fan-out still behaves.",{"list":["Two peers succeed at the same time, and one peer faults while the other succeeds.","A response larger than the old 1 KB buffer now works. That is one of the three deleted bugs, turned into a test.","A connect failure reports `CANT_CONNECT`, and an unusable or non-HTTP control URI is rejected.","Sequential transactions do not share request state, a second prepare does not duplicate headers, a second prepare removes headers that no longer apply, and a second prepare clears the device TLS identity.","Eight static assertions hold both classes non-copyable and non-movable, which is the invariant step 8 explains."]},"The MultiSession tests cover the new session behaviour: cancel from inside the iteration callback, cancel leaving a completed request intact, diagnostics on success, and diagnostics reporting the `CURLcode` of a transport failure.",{"note":"One test asserts `CURLE_COULDNT_CONNECT` against port 1 on loopback, and asserts a zero connect time for that failure. A build environment with a proxy configured would produce a different code. The fixture skips when loopback is unavailable, but not when a proxy is set."}],"slices":[{"path":"all/oc/protocol/client/gunit/soap_client_gtest.cxx","hunks":[0,1],"note":"the fan-out tests, the re-prepare tests, and the copy and move assertions"},{"path":"components/sonos-http/gunit/multi_session_gtest.cxx","hunks":[0],"note":"cancellation and diagnostics"}]},{"id":"perf-harness","title":"The latency harness: what it measures, and why size 1 matters","covers":"test/python/tests/src/pytest_automation/performance/upnp_fanout/ — about 2,700 new lines, none of it in the player image","body":["A migration of this path has to show that group control did not get slower. This harness is that measurement. It runs on a host, against **real players only**.","It drives the three UPnP actions whose player-side implementation fans a SOAP burst out to peers: `SetGroupVolume`, `SetGroupMute`, and `SetAVTransportURI` with an `x-rincon:` group URI on a bonded primary. The fan-out runs inside the action handler, so the coordinator's per-peer cost is visible from the host.",{"heading":"The design idea"},"Each test sweeps the group size, by default 1, 2 and 4. Size 1 is the same action with no peers. Subtract it and you separate the fixed host and local cost from the **per-peer slope**, which is the only quantity this migration can plausibly move.","Each scenario writes one NDJSON row: p50, p95, p99, minimum, mean, maximum, standard deviation, the sample and error counts, wall time, and the coordinator's per-thread CPU, sampled from `/proc/<anacapad>/task/*/stat` either side of the run. The row also records the coordinator's model, serial and build, so an A/B pair can be shown to differ only in firmware.","The pass condition is not a service level. It is: no failed actions, and p95 below the **player-side** fan-out deadline — 2000 ms for group control, 8000 ms for the bonded path, both taken from the C++ constants.",{"heading":"What to check here"},{"list":["`timed_call()` only counts an error when the action raises. The framework's `SetGroupVolume` returns a bool, and the harness discards it. The clean-run guarantee therefore depends on the shim raising on a UPnP 803 rather than returning false. It does raise today, so this holds — but it is the one place where a wrong assumption would report a clean run instead of a failed one.","`fanout_players` mutates real hardware: it isolates every player, sets the volume to 5, and unmutes. The safety argument is that it prunes players it could not restore **before** it changes anything, and restores in a `finally` that also covers a partly-failed setup.","`--fanout-group-sizes` cannot narrow the sweep. The resolver always appends the full player count, so `1,2` on a six-player testbed still measures size 6. This is documented, and it is still surprising for an option.","`--fanout-coordinator` does not select the device under test for the bonded test — that is the bonded primary. Reflashing only the pinned coordinator makes that row identical on both sides of an A/B, and therefore meaningless. The README says so; the code does not guard it.","`verify_group()` reads group ids immediately after linking, with no settle allowance. That is fine while linking is synchronous."]},{"note":"`docker-compose.yml` packages the runner image for a testbed job, with firmware-update and artifact flags. It provides no mock or simulated player. Nothing in this repo references those services, so it is scaffolding for a job that does not exist yet. Worth asking whether that job is coming in a separate change."},"The only sleep in the suite is deliberate: the volume test paces its 5→25→6 ramp at 100 ms, which is a real controller drag rate."],"slices":[{"path":"test/python/tests/src/pytest_automation/performance/upnp_fanout/README.md","hunks":[0],"focus":{"side":"new","from":11,"to":33},"note":"read the first 30 lines and the slope argument near the end; the middle is generic framework setup that applies to every suite in test/python"},{"path":"test/python/tests/src/pytest_automation/performance/upnp_fanout/test_group_control_latency.py","hunks":[0],"note":"the two group-control tests, and the drag pacing"},{"path":"test/python/tests/src/pytest_automation/performance/upnp_fanout/test_bonded_forwarding_latency.py","hunks":[0],"note":"the mTLS path: a TLS handshake per peer, hence the 8000 ms deadline. Its untimed teardown can end a run with fewer samples than asked for, and that is not counted as an error"},{"path":"test/python/tests/src/pytest_automation/performance/upnp_fanout/common.py","hunks":[0],"focus":{"side":"new","from":156,"to":178},"note":"all the shared logic: timing, percentiles, the /proc CPU sampling, grouping and restore, and the health guard"},{"path":"test/python/tests/src/pytest_automation/performance/upnp_fanout/conftest.py","hunks":[0],"focus":{"side":"new","from":309,"to":417},"note":"the six options and the fixtures; fanout_players is the one that touches real speakers"},{"path":"test/python/tests/src/pytest_automation/performance/upnp_fanout/docker-compose.yml","hunks":[0],"note":"runner packaging only, and currently unreferenced"}]},{"id":"perf-compare","title":"Comparing two runs, and the tests of the harness itself","covers":"compare_latency.py and the tests/ subdirectory","body":["`compare_latency.py` needs nothing but python3, so a reviewer with two capture directories can run it with no hardware.",{"list":["With `--a` alone it is a viewer. It prints the table, and the derived fixed cost, first-peer cost, marginal per-peer cost and CPU per peer.","With `--a` and `--b` it matches rows strictly on action and group size, with no averaging across sizes, and prints before, after and percentage for each metric.","It exits 1 when p95 regresses past `--threshold-pct`, which defaults to 15, **and also** when a scenario is missing from either side. A missing row cannot pass by being absent.","A delta smaller than the two runs' combined standard error is annotated as unresolved, rather than reported as a change."]},{"heading":"One real defect"},"In viewer mode the fixed-cost line formats `base_p50` with no `None` guard, while the block immediately below it does guard the same value. A capture whose size-1 row has a null p50 — an all-error or zero-sample row, which the percentile helper returns `None` for — makes the viewer raise `TypeError`.",{"note":"`load_records()` lets a later file win when two captures hold the same action and group size. That is documented, but it means globbing a directory that holds an old and a new capture silently mixes two runs."},{"heading":"The tests directory tests the harness, not a player"},"These are unit tests with fake zones and synthetic rows. No player is involved, and they run in milliseconds.","The split is well chosen. The two functions under test are the ones that decide whether live-household mode can give somebody their real speakers back, and a testbed run would never exercise that. One case even holds the group order stable, so that a pinned coordinator stays first — which the fixture relies on.","Coverage is partial on the comparison side: `compare()` is tested, and the viewer path is not — including the `None` crash above."],"slices":[{"path":"test/python/tests/src/pytest_automation/performance/upnp_fanout/compare_latency.py","hunks":[0],"focus":{"side":"new","from":185,"to":200},"note":"the focus band is the unguarded format of a value that can be None"},{"path":"test/python/tests/src/pytest_automation/performance/upnp_fanout/tests/test_group_snapshot.py","hunks":[0],"note":"eleven cases over the snapshot and restore logic — the highest-value tests in this PR"},{"path":"test/python/tests/src/pytest_automation/performance/upnp_fanout/tests/test_compare_latency.py","hunks":[0],"note":"six cases over compare(), including a missing scenario and a null group size"}]},{"id":"the-rest","title":"The rest","covers":"three files that change no player behaviour","body":["Nothing here ships in the player image. It is listed so that this walkthrough covers the whole diff.",{"note":"The plan document is worth opening even though it is not load-bearing. Its new section is the only place the **deviations from the plan** are written down: why `preTxn()` and `postTxn()` were deleted rather than kept, why `SocketWaitMode` moved instead of dying, why `X-SONOS-BUILDTYPE` is additive while `Accept-Encoding` is not, and why the loopback token now comes from the URI host alone. It also gives the number behind step 9: about 200 malloc and free pairs saved per group volume command, because 32 transactions were built on the stack and only a few of them sent."},"Two nits in that document, for whoever updates it next. It now carries two `### Tests` headings in the same section, and the older one is still in the future tense. And it names `RCannedHttpServer` where the tests use `RCannedResponseHttpServer`.","The plan's own verification section still does not point at the latency harness in step 14, which is exactly the baseline comparison it asks for."],"slices":[{"path":"plans/dataio-refactor-plan.md","hunks":[2],"note":"what landed, and the deviations from the plan"},{"path":"plans/dataio-refactor-plan.md","hunks":[0,1],"note":"the branch name, and the phase marked done"},{"path":"test/python/tests/src/pytest_automation/performance/upnp_fanout/__init__.py","hunks":"all","note":"empty package marker; the modules are imported by absolute package path"},{"path":"test/python/tests/src/pytest_automation/performance/upnp_fanout/tests/__init__.py","hunks":"all","note":"empty package marker"}]}],"changedFiles":25,"files":[{"filename":"all/oc/protocol/client/gunit/soap_client_gtest.cxx","status":"modified","additions":452,"deletions":0},{"filename":"all/oc/protocol/client/include/common_client.h","status":"modified","additions":18,"deletions":106},{"filename":"all/oc/protocol/client/include/soap_client.h","status":"modified","additions":108,"deletions":45},{"filename":"all/oc/protocol/client/src/common_client.cxx","status":"modified","additions":38,"deletions":211},{"filename":"all/oc/protocol/client/src/soap_client.cxx","status":"modified","additions":276,"deletions":487},{"filename":"all/oc/zone/common/topology/topology_base.cxx","status":"modified","additions":6,"deletions":1},{"filename":"all/oc/zone/common/upnpeventing_source.cxx","status":"modified","additions":16,"deletions":0},{"filename":"all/oc/zone/zoneplayer/gunit/topology_gtest.cxx","status":"modified","additions":45,"deletions":0},{"filename":"components/sonos-http/gunit/multi_session_gtest.cxx","status":"modified","additions":82,"deletions":0},{"filename":"components/sonos-http/include/sonos/http/multi_session.h","status":"modified","additions":39,"deletions":0},{"filename":"components/sonos-http/include/sonos/http/request.h","status":"modified","additions":6,"deletions":0},{"filename":"components/sonos-http/src/sonos/http/multi_session.cxx","status":"modified","additions":152,"deletions":19},{"filename":"components/sonos-http/src/sonos/http/request.cxx","status":"modified","additions":5,"deletions":0},{"filename":"plans/dataio-refactor-plan.md","status":"modified","additions":103,"deletions":4},{"filename":"test/python/tests/src/pytest_automation/performance/upnp_fanout/README.md","status":"added","additions":356,"deletions":0},{"filename":"test/python/tests/src/pytest_automation/performance/upnp_fanout/__init__.py","status":"added","additions":0,"deletions":0},{"filename":"test/python/tests/src/pytest_automation/performance/upnp_fanout/common.py","status":"added","additions":784,"deletions":0},{"filename":"test/python/tests/src/pytest_automation/performance/upnp_fanout/compare_latency.py","status":"added","additions":349,"deletions":0},{"filename":"test/python/tests/src/pytest_automation/performance/upnp_fanout/conftest.py","status":"added","additions":512,"deletions":0},{"filename":"test/python/tests/src/pytest_automation/performance/upnp_fanout/docker-compose.yml","status":"added","additions":79,"deletions":0},{"filename":"test/python/tests/src/pytest_automation/performance/upnp_fanout/test_bonded_forwarding_latency.py","status":"added","additions":112,"deletions":0},{"filename":"test/python/tests/src/pytest_automation/performance/upnp_fanout/test_group_control_latency.py","status":"added","additions":214,"deletions":0},{"filename":"test/python/tests/src/pytest_automation/performance/upnp_fanout/tests/__init__.py","status":"added","additions":0,"deletions":0},{"filename":"test/python/tests/src/pytest_automation/performance/upnp_fanout/tests/test_compare_latency.py","status":"added","additions":124,"deletions":0},{"filename":"test/python/tests/src/pytest_automation/performance/upnp_fanout/tests/test_group_snapshot.py","status":"added","additions":215,"deletions":0}]};
+
+const TOKEN_KEY = "prdash_token";       /* shared with index.html and open-prs.html */
+const API = "https://api.github.com";
+const GAP_CHUNK = 20;                   /* lines a gap expander reveals per click */
+
+const W = WALKTHROUGH;
+const PROG_KEY = "prprof_done_" + W.repo + "#" + W.pr;
+
+const state = {
+  cmp: null,          /* the pinned compare payload */
+  prLive: null,       /* live PR metadata, for drift detection */
+  stepIdx: 0,
+  files: new Map(),   /* path -> compare file entry */
+  blobs: new Map(),   /* path -> array of whole-file lines */
+  expand: new Map(),  /* "stepId|path|gapIdx" -> lines revealed */
+  whole: new Set(),   /* "stepId|path" showing the whole file */
+  done: new Set(),
+  loading: false,
+};
+
+const $ = (id) => document.getElementById(id);
+const tok = () => localStorage.getItem(TOKEN_KEY);
+
+/* ------------------------------------------------------------------ text */
+function esc(s) {
+  return String(s === null || s === undefined ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/* Inline formatting only: `code`, **bold**, *italic*, [text](url). Escape first, so
+   the walkthrough can never inject markup into the page. */
+function inline(s) {
+  let out = esc(s);
+  out = out.replace(/`([^`]+)`/g, (_m, c) => "<code>" + c + "</code>");
+  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  out = out.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,
+    (_m, t, u) => '<a href="' + u + '" target="_blank" rel="noopener">' + t + "</a>");
+  return out;
+}
+
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+
+/* ------------------------------------------------------------ svg diagrams */
+/* A walkthrough's diagram is authored markup, and a walkthrough is written from
+   pull-request content, which an attacker can influence. So the diagram is never
+   handed to innerHTML. It is parsed, then rebuilt element by element against a
+   fixed allowlist: anything not named here — every event handler, every href,
+   every unknown element — is dropped rather than escaped, and no node from the
+   parsed document is ever adopted into this one. */
+const SVG_NS = "http://www.w3.org/2000/svg";
+const SVG_TAGS = new Set([
+  "svg", "g", "defs", "marker", "title", "desc",
+  "rect", "circle", "ellipse", "line", "polyline", "polygon", "path",
+  "text", "tspan",
+]);
+const SVG_ATTRS = new Set([
+  "viewbox", "width", "height", "x", "y", "dx", "dy", "rx", "ry",
+  "cx", "cy", "r", "d", "points", "x1", "y1", "x2", "y2", "transform",
+  "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-dasharray",
+  "stroke-linecap", "stroke-linejoin", "stroke-opacity", "opacity",
+  "font-family", "font-size", "font-weight", "font-style", "letter-spacing",
+  "text-anchor", "dominant-baseline", "marker-end", "marker-start", "marker-mid",
+  "refx", "refy", "markerwidth", "markerheight", "orient", "markerunits",
+  "preserveaspectratio", "role", "aria-label", "id", "class",
+]);
+const SVG_ATTR_CASE = {
+  viewbox: "viewBox",
+  refx: "refX",
+  refy: "refY",
+  markerwidth: "markerWidth",
+  markerheight: "markerHeight",
+  markerunits: "markerUnits",
+  preserveaspectratio: "preserveAspectRatio",
+};
+/* Only these may carry a url(#id) reference, and only to a local fragment. */
+const SVG_REF_ATTRS = new Set(["marker-end", "marker-start", "marker-mid", "fill", "stroke"]);
+
+function safeAttrValue(name, value) {
+  const v = String(value);
+  if (/[<>]/.test(v)) return null;
+  if (/url\s*\(/i.test(v)) {
+    /* A local fragment reference is the only url() a diagram needs. */
+    if (!SVG_REF_ATTRS.has(name) || !/^url\(#[A-Za-z0-9_:.-]+\)$/.test(v.trim())) return null;
+  }
+  if (/(^|[^a-z])(javascript|vbscript)\s*:/i.test(v)) return null;
+  return v;
+}
+
+function rebuildSvg(src, out) {
+  for (const node of src.childNodes) {
+    if (node.nodeType === 3) { out.appendChild(document.createTextNode(node.nodeValue)); continue; }
+    if (node.nodeType !== 1) continue;                    /* comments, CDATA, PIs */
+    const tag = node.localName ? node.localName.toLowerCase() : "";
+    if (!SVG_TAGS.has(tag)) continue;                     /* script, style, use, image, foreignObject … */
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const attr of node.attributes) {
+      const name = attr.localName ? attr.localName.toLowerCase() : "";
+      if (name.startsWith("on") || !SVG_ATTRS.has(name)) continue;   /* href, xlink:href included */
+      const value = safeAttrValue(name, attr.value);
+      if (value !== null) el.setAttribute(SVG_ATTR_CASE[name] || name, value);
+    }
+    rebuildSvg(node, el);
+    out.appendChild(el);
+  }
+}
+
+function renderDiagrams(root) {
+  for (const holder of root.querySelectorAll(".diagram[data-svg]")) {
+    const markup = holder.dataset.svg;
+    holder.removeAttribute("data-svg");
+    holder.textContent = "";
+    let doc = null;
+    try {
+      doc = new DOMParser().parseFromString(markup, "image/svg+xml");
+    } catch (_e) {
+      doc = null;
+    }
+    const src = doc && doc.documentElement;
+    if (!src || src.localName !== "svg" || doc.getElementsByTagName("parsererror").length) {
+      holder.className = "diagram sub";
+      holder.textContent = "(the diagram could not be parsed)";
+      continue;
+    }
+    const svg = document.createElementNS(SVG_NS, "svg");
+    for (const attr of src.attributes) {
+      const name = attr.localName ? attr.localName.toLowerCase() : "";
+      if (name.startsWith("on") || !SVG_ATTRS.has(name)) continue;
+      const value = safeAttrValue(name, attr.value);
+      if (value !== null) svg.setAttribute(SVG_ATTR_CASE[name] || name, value);
+    }
+    rebuildSvg(src, svg);
+    holder.appendChild(svg);
+  }
+}
+/* ---------------------------------------------------------------- sha256 */
+/* GitHub's per-file diff anchor is "diff-" + hex sha256 of the file path, so the page
+   needs a hash. This is synchronous on purpose: crypto.subtle is async and the anchors
+   are needed while rendering. */
+const SHA_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+const rotr = (x, n) => ((x >>> n) | (x << (32 - n))) >>> 0;
+
+function sha256hex(str) {
+  const msg = new TextEncoder().encode(str);
+  const total = ((msg.length + 9 + 63) >> 6) << 6;   /* 0x80 + zeros + 8-byte length */
+  const buf = new Uint8Array(total);
+  buf.set(msg);
+  buf[msg.length] = 0x80;
+  const dv = new DataView(buf.buffer);
+  const bits = msg.length * 8;
+  dv.setUint32(total - 8, Math.floor(bits / 4294967296));
+  dv.setUint32(total - 4, bits >>> 0);
+
+  const h = new Uint32Array([
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+  ]);
+  const w = new Uint32Array(64);
+
+  for (let off = 0; off < total; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const a15 = w[i - 15], a2 = w[i - 2];
+      const s0 = (rotr(a15, 7) ^ rotr(a15, 18) ^ (a15 >>> 3)) >>> 0;
+      const s1 = (rotr(a2, 17) ^ rotr(a2, 19) ^ (a2 >>> 10)) >>> 0;
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+    for (let i = 0; i < 64; i++) {
+      const S1 = (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) >>> 0;
+      const ch = ((e & f) ^ (~e & g)) >>> 0;
+      const t1 = (hh + S1 + ch + SHA_K[i] + w[i]) >>> 0;
+      const S0 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) >>> 0;
+      const mj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+      const t2 = (S0 + mj) >>> 0;
+      hh = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h[0] = (h[0] + a) >>> 0; h[1] = (h[1] + b) >>> 0; h[2] = (h[2] + c) >>> 0; h[3] = (h[3] + d) >>> 0;
+    h[4] = (h[4] + e) >>> 0; h[5] = (h[5] + f) >>> 0; h[6] = (h[6] + g) >>> 0; h[7] = (h[7] + hh) >>> 0;
+  }
+  let out = "";
+  for (let i = 0; i < 8; i++) out += h[i].toString(16).padStart(8, "0");
+  return out;
+}
+
+const anchorCache = new Map();
+function fileAnchor(path) {
+  if (!anchorCache.has(path)) anchorCache.set(path, "diff-" + sha256hex(path));
+  return anchorCache.get(path);
+}
+
+/* --------------------------------------------------------------- gh links */
+const ghBase = () => "https://github.com/" + W.repo;
+
+/* The pinned Files-changed view: its line numbers match what this walkthrough
+   describes, whatever commits the PR gains later. */
+function lineUrl(path, side, n) {
+  return ghBase() + "/pull/" + W.pr + "/files/" + W.headSha +
+    "#" + fileAnchor(path) + (side === "old" ? "L" : "R") + n;
+}
+const latestFileUrl = (path) => ghBase() + "/pull/" + W.pr + "/files#" + fileAnchor(path);
+const blobUrl = (path) => ghBase() + "/blob/" + W.headSha + "/" + path;
+const blameUrl = (path) => ghBase() + "/blame/" + W.headSha + "/" + path;
+const historyUrl = (path) => ghBase() + "/commits/" + W.headSha + "/" + path;
+
+/* ------------------------------------------------------------ diff parsing */
+const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: ?(.*))?$/;
+
+/* A GitHub `patch` is hunks only: no `diff --git`, no ---/+++ headers, and no
+   trailing newline.
+
+   Parsing is memoised per file: a step can hold several slices of one file, and
+   navigation and gap expansion re-render, so an un-cached parse would walk the same
+   patch repeatedly. The pinned compare is immutable, so the cache never goes stale. */
+const patchCache = new Map();
+function parsePatchCached(path, patch) {
+  if (!patchCache.has(path)) patchCache.set(path, parsePatch(patch));
+  return patchCache.get(path);
+}
+
+function parsePatch(patch) {
+  const hunks = [];
+  let cur = null;
+  for (const line of String(patch || "").split("\n")) {
+    const m = HUNK_RE.exec(line);
+    if (m) {
+      cur = {
+        oldStart: +m[1], oldCount: m[2] === undefined ? 1 : +m[2],
+        newStart: +m[3], newCount: m[4] === undefined ? 1 : +m[4],
+        heading: m[5] || "", rows: [],
+      };
+      cur.oldNo = cur.oldStart;
+      cur.newNo = cur.newStart;
+      hunks.push(cur);
+      continue;
+    }
+    if (!cur) continue;                       /* nothing before the first @@ */
+    const c = line.charAt(0);
+    if (c === "\\") {                          /* "\ No newline at end of file" */
+      const prev = cur.rows[cur.rows.length - 1];
+      if (prev) prev.noNewline = true;
+      continue;
+    }
+    if (c === "+") cur.rows.push({ kind: "add", old: null, new: cur.newNo++, text: line.slice(1) });
+    else if (c === "-") cur.rows.push({ kind: "del", old: cur.oldNo++, new: null, text: line.slice(1) });
+    else cur.rows.push({ kind: "ctx", old: cur.oldNo++, new: cur.newNo++, text: line.slice(1) });
+  }
+  for (const h of hunks) {
+    h.oldEnd = h.oldStart + h.oldCount - 1;
+    h.newEnd = h.newStart + h.newCount - 1;
+  }
+  return hunks;
+}
+
+function whyNoPatch(f) {
+  if (f.changes === 0 && f.additions === 0 && f.deletions === 0) return "This file is empty — there is nothing to diff.";
+  if (/\.(png|jpe?g|gif|zip|gz|tgz|bin|so|a|o|pdf|ico|woff2?|ttf|mp3|wav|upd)$/i.test(f.filename)) return "GitHub reports no text diff for this file, so it is binary.";
+  return "GitHub returned no patch for this file — it is probably too large to diff in the API.";
+}
+
+/* ------------------------------------------------------------------ fetch */
+async function api(path, accept) {
+  const t = tok();
+  const headers = { Accept: accept || "application/vnd.github+json" };
+  if (t) headers.Authorization = "Bearer " + t;
+  const r = await fetch(API + path, { headers });
+  if (!r.ok) {
+    let msg = "";
+    try { msg = (await r.json()).message || ""; } catch (_e) { msg = ""; }
+    const e = new Error(msg || r.statusText || ("HTTP " + r.status));
+    e.status = r.status;
+    e.remaining = r.headers.get("x-ratelimit-remaining");
+    e.reset = r.headers.get("x-ratelimit-reset");
+    throw e;
+  }
+  return accept === "application/vnd.github.raw" ? r.text() : r.json();
+}
+
+function classify(e) {
+  if (e.status === 401) return "GitHub rejected the token (401 Bad credentials). It may be expired or revoked — open Token… and paste a fresh one.";
+  if (e.status === 403 && e.remaining === "0") {
+    const at = e.reset ? new Date(+e.reset * 1000).toLocaleTimeString() : "shortly";
+    return "GitHub rate limit reached. It resets at " + at + ".";
+  }
+  if (e.status === 403) return "GitHub refused the request (403). Your token may lack the repository grant it needs.";
+  if (e.status === 404) {
+    return "Your token cannot reach " + W.repo + " (404 — GitHub hides repositories a token cannot read). " +
+      "A classic token needs the repo scope; a fine-grained token needs this repository granted, with Contents and Pull requests set to Read.";
+  }
+  return e.message || "The request failed.";
+}
+
+const cacheKey = () => "prprof:" + W.repo + ":" + W.pr + ":" + W.baseSha + "..." + W.headSha;
+
+async function loadCompare() {
+  try {
+    const hit = sessionStorage.getItem(cacheKey());
+    if (hit) return JSON.parse(hit);
+  } catch (_e) { /* private mode, or a full quota — fetch instead */ }
+  const data = await api("/repos/" + W.repo + "/compare/" + W.baseSha + "..." + W.headSha + "?per_page=100");
+  try { sessionStorage.setItem(cacheKey(), JSON.stringify(data)); } catch (_e) { /* fine */ }
+  return data;
+}
+
+async function load() {
+  if (!tok() || state.loading) return;
+  state.loading = true;
+  $("err").classList.add("hidden");
+  try {
+    /* The PR call is the auth canary and the drift check; the compare call is the
+       diff, and it is immutable so it is cached for the session. They do not depend
+       on each other, so they go out together rather than one after the other. */
+    const [prLive, cmp] = await Promise.all([
+      api("/repos/" + W.repo + "/pulls/" + W.pr),
+      loadCompare(),
+    ]);
+    state.prLive = prLive;
+    state.cmp = cmp;
+    state.files = new Map((state.cmp.files || []).map((f) => [f.filename, f]));
+  } catch (e) {
+    const extra = e.status === 404 && state.prLive
+      ? " The commit this walkthrough was written against (" + W.headSha.slice(0, 7) +
+        ") may no longer exist — the branch was force-pushed or rebased. The text below " +
+        "still describes that commit; the code shown on GitHub may have moved."
+      : "";
+    $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + esc(extra) + "</div>";
+    $("err").classList.remove("hidden");
+  } finally {
+    state.loading = false;
+    render();
+  }
+}
+
+async function loadBlob(path) {
+  if (state.blobs.has(path)) return state.blobs.get(path);
+  const f = state.files.get(path);
+  if (!f || !f.sha) throw new Error("no blob id for " + path);
+  /* By blob id, not by path: no path escaping, and it is immune to renames. */
+  const text = await api("/repos/" + W.repo + "/git/blobs/" + f.sha, "application/vnd.github.raw");
+  const lines = text.split("\n");
+  if (lines.length && lines[lines.length - 1] === "") lines.pop();
+  state.blobs.set(path, lines);
+  return lines;
+}
+
+/* ------------------------------------------------------------------ render */
+function stepFiles(step) {
+  const out = [];
+  for (const s of step.slices || []) if (!out.includes(s.path)) out.push(s.path);
+  return out;
+}
+
+function renderRail() {
+  const rail = [];
+  rail.push('<input class="jump" id="jump" list="paths" placeholder="Jump to a file…" spellcheck="false">');
+  rail.push('<datalist id="paths">');
+  for (const p of coveredPaths()) rail.push("<option>" + esc(p) + "</option>");
+  rail.push("</datalist>");
+  rail.push("<h2>Steps</h2><ol>");
+  W.steps.forEach((s, i) => {
+    const files = stepFiles(s);
+    const cls = "st" + (i === state.stepIdx ? " on" : "") + (state.done.has(s.id) ? " done" : "");
+    rail.push(
+      '<li><a class="' + cls + '" href="#' + esc(s.id) + '">' +
+      '<span class="n"><i>' + (i + 1) + "</i></span><span><span>" + esc(s.title) + "</span>" +
+      (files.length ? '<div class="files">' + esc(files.length === 1 ? files[0].split("/").pop() : plural(files.length, "file", "files")) + "</div>" : "") +
+      "</span></a></li>"
+    );
+  });
+  rail.push("</ol>");
+  rail.push('<h2>The pull request</h2><div class="sub">');
+  rail.push('<a href="' + esc(W.url || (ghBase() + "/pull/" + W.pr)) + '" target="_blank" rel="noopener">Open PR #' + W.pr + " on GitHub</a><br>");
+  rail.push('<a href="' + esc(ghBase() + "/pull/" + W.pr + "/files/" + W.headSha) + '" target="_blank" rel="noopener">Files changed, pinned to ' + esc(W.headSha.slice(0, 7)) + "</a><br>");
+  if (W.baseRef) rail.push("base <code>" + esc(W.baseRef) + "</code><br>");
+  rail.push("</div>");
+  $("rail").innerHTML = rail.join("");
+
+  const jump = $("jump");
+  jump.onchange = () => {
+    const p = jump.value.trim();
+    const idx = W.steps.findIndex((s) => stepFiles(s).includes(p));
+    if (idx >= 0) go(idx);
+    jump.value = "";
+  };
+}
+
+function coveredPaths() {
+  const set = [];
+  for (const s of W.steps) for (const p of stepFiles(s)) if (!set.includes(p)) set.push(p);
+  return set.sort();
+}
+
+function blocks(list) {
+  const out = [];
+  for (const b of list || []) {
+    if (typeof b === "string") { out.push("<p>" + inline(b) + "</p>"); continue; }
+    if (b.heading) { out.push("<h3>" + inline(b.heading) + "</h3>"); continue; }
+    if (b.list) { out.push("<ul>" + b.list.map((x) => "<li>" + inline(x) + "</li>").join("") + "</ul>"); continue; }
+    if (b.note) { out.push('<div class="note">' + inline(b.note) + "</div>"); continue; }
+    if (b.code) { out.push("<pre><code>" + esc(b.code) + "</code></pre>"); continue; }
+    if (b.glossary) {
+      out.push('<dl class="gloss">' + b.glossary.map((g) =>
+        "<dt>" + esc(g.term) + "</dt><dd>" + inline(g.def) + "</dd>").join("") + "</dl>");
+      continue;
+    }
+    if (b.svg) { out.push('<div class="diagram" data-svg="' + esc(b.svg) + '"></div>'); continue; }
+    if (b.steplist) { out.push(stepListHtml()); continue; }
+    if (b.filemap) { out.push(fileMapHtml()); continue; }
+  }
+  return out.join("");
+}
+
+function stepListHtml() {
+  const rows = W.steps.slice(1).map((s, i) =>
+    '<tr><td class="n">' + (i + 2) + '</td><td><a href="#' + esc(s.id) + '">' + esc(s.title) + "</a>" +
+    (s.covers ? '<div class="sub">' + esc(s.covers) + "</div>" : "") + "</td></tr>"
+  );
+  return '<table class="map"><thead><tr><th></th><th>Step</th></tr></thead><tbody>' + rows.join("") + "</tbody></table>";
+}
+
+function fileMapHtml() {
+  /* Prefers the live compare payload, and falls back to the file list baked in at
+     publish time. Filenames and churn counts are not code, and every path is already
+     on the page as a slice, so baking them costs nothing and lets the overview render
+     in full without a token. */
+  const files = (state.cmp && state.cmp.files) || W.files || [];
+  if (!files.length) {
+    return '<div class="note">The file map is not available for this walkthrough.</div>';
+  }
+  const owner = new Map();
+  W.steps.forEach((s, i) => { for (const p of stepFiles(s)) if (!owner.has(p)) owner.set(p, i); });
+  const rows = files.map((f) => {
+    const i = owner.get(f.filename);
+    const step = i === undefined ? '<span class="sub">not covered</span>'
+      : '<a href="#' + esc(W.steps[i].id) + '">' + (i + 1) + ". " + esc(W.steps[i].title) + "</a>";
+    return "<tr><td><code>" + esc(f.filename) + "</code></td>" +
+      '<td class="n"><span class="chip add">+' + f.additions + '</span> <span class="chip del">−' + f.deletions + "</span></td>" +
+      '<td class="step">' + step + "</td></tr>";
+  });
+  return '<table class="map"><thead><tr><th>File</th><th class="n">Churn</th><th>Step</th></tr></thead><tbody>' +
+    rows.join("") + "</tbody></table>";
+}
+
+/* ------------------------------------------------------------- diff cards */
+function menuHtml(path) {
+  return '<details><summary>⋯</summary><div class="menu">' +
+    '<a href="' + esc(lineUrl(path, "new", 1)) + '" target="_blank" rel="noopener">Open in the PR (pinned)</a>' +
+    '<a href="' + esc(latestFileUrl(path)) + '" target="_blank" rel="noopener">Open in the PR (latest)</a>' +
+    '<a href="' + esc(blobUrl(path)) + '" target="_blank" rel="noopener">View whole file on GitHub</a>' +
+    '<a href="' + esc(historyUrl(path)) + '" target="_blank" rel="noopener">View file history</a>' +
+    '<a href="' + esc(blameUrl(path)) + '" target="_blank" rel="noopener">View blame</a><hr>' +
+    '<button data-act="whole" data-path="' + esc(path) + '">Show whole file here</button>' +
+    '<button data-act="copypath" data-path="' + esc(path) + '">Copy path</button>' +
+    '<button data-act="copyperma" data-path="' + esc(path) + '">Copy permalink</button>' +
+    "</div></details>";
+}
+
+function pathHtml(path) {
+  const i = path.lastIndexOf("/");
+  return i < 0 ? "<b>" + esc(path) + "</b>"
+    : '<span class="dir">' + esc(path.slice(0, i + 1)) + "</span><b>" + esc(path.slice(i + 1)) + "</b>";
+}
+
+function rowHtml(path, r, focus) {
+  /* focus.side selects which gutter the range is measured against, so a
+     deletions-only region can be highlighted too. */
+  const fLine = focus && focus.side === "old" ? r.old : r.new;
+  const foc = focus && fLine !== null && fLine >= focus.from && fLine <= focus.to ? " focus" : "";
+  const oldCell = r.old === null ? '<td class="ln"></td>'
+    : '<td class="ln"><a href="' + esc(lineUrl(path, "old", r.old)) + '" target="_blank" rel="noopener" title="Comment on this line in the PR">' + r.old + "</a></td>";
+  const newCell = r.new === null ? '<td class="ln"></td>'
+    : '<td class="ln"><a href="' + esc(lineUrl(path, "new", r.new)) + '" target="_blank" rel="noopener" title="Comment on this line in the PR">' + r.new + "</a></td>";
+  const sign = r.kind === "add" ? "+" : r.kind === "del" ? "-" : " ";
+  return '<tr class="' + r.kind + foc + '">' + oldCell + newCell +
+    '<td class="tx">' + esc(sign + r.text) + "</td></tr>" +
+    (r.noNewline ? '<tr class="nonl"><td></td><td></td><td>\\ No newline at end of file</td></tr>' : "");
+}
+
+function gapRow(key, from, to, lines) {
+  const n = to - from + 1;
+  if (n <= 0) return "";
+  if (!lines) {
+    return '<tr class="gap"><td colspan="3"><button data-act="gap" data-key="' + esc(key) +
+      '">Expand ' + plural(n, "line", "lines") + "</button></td></tr>";
+  }
+  return '<tr class="gap"><td colspan="3"><button data-act="gap" data-key="' + esc(key) +
+    '">Expand ' + plural(Math.min(GAP_CHUNK, n), "line", "lines") + " of " + n + "</button></td></tr>";
+}
+
+function contextRows(path, from, to, lines) {
+  /* Whole-file lines are new-side content, so both gutters cannot be known here.
+     Only the new-side number is real; the old gutter stays blank. */
+  const out = [];
+  for (let n = from; n <= to; n++) {
+    const text = lines[n - 1];
+    if (text === undefined) break;
+    out.push(rowHtml(path, { kind: "ctx", old: null, new: n, text: text }, null));
+  }
+  return out.join("");
+}
+
+function diffCard(step, slice) {
+  const path = slice.path;
+  const f = state.files.get(path);
+  const head = [];
+  head.push('<div class="card" data-path="' + esc(path) + '">');
+  head.push('<div class="fh"><span class="path">' + pathHtml(path) + "</span>");
+  if (f) {
+    head.push('<span class="chip">' + esc(f.status) + "</span>");
+    head.push('<span class="chip add">+' + f.additions + "</span>");
+    head.push('<span class="chip del">−' + f.deletions + "</span>");
+  }
+  head.push('<span class="spacer"></span>' + menuHtml(path) + "</div>");
+  if (slice.note) head.push('<div class="slicenote">' + inline(slice.note) + "</div>");
+
+  if (!tok()) {
+    head.push('<div class="pane">The diff loads from the GitHub API in your browser. ' +
+      '<button data-act="token">Add a token</button> to show it, or ' +
+      '<a href="' + esc(lineUrl(path, "new", 1)) + '" target="_blank" rel="noopener">read this file in the PR</a>.' +
+      '<div class="why">Everything else on this page — the explanation, the steps, every link — works without one.</div></div>');
+    return head.join("") + "</div>";
+  }
+  if (!state.cmp) {
+    head.push('<div class="pane">Loading the diff…</div>');
+    return head.join("") + "</div>";
+  }
+  if (!f) {
+    head.push('<div class="pane">This file is not in the pinned diff. ' +
+      '<a href="' + esc(latestFileUrl(path)) + '" target="_blank" rel="noopener">Open it in the PR</a>.</div>');
+    return head.join("") + "</div>";
+  }
+  if (!f.patch) {
+    head.push('<div class="pane">' + esc(whyNoPatch(f)) +
+      ' <a href="' + esc(blobUrl(path)) + '" target="_blank" rel="noopener">View it at ' + esc(W.headSha.slice(0, 7)) + "</a>.</div>");
+    return head.join("") + "</div>";
+  }
+
+  const wholeKey = step.id + "|" + path;
+  if (state.whole.has(wholeKey)) {
+    const lines = state.blobs.get(path);
+    if (!lines) {
+      head.push('<div class="pane">Loading the whole file…</div>');
+      return head.join("") + "</div>";
+    }
+    const added = new Set();
+    for (const h of parsePatchCached(path, f.patch)) for (const r of h.rows) if (r.kind === "add") added.add(r.new);
+    const rows = lines.map((text, i) => rowHtml(path, { kind: added.has(i + 1) ? "add" : "ctx", old: null, new: i + 1, text: text }, slice.focus));
+    head.push('<table class="diff"><tbody>');
+    head.push('<tr class="hunk"><td colspan="3">whole file at ' + esc(W.headSha.slice(0, 7)) +
+      " — " + plural(lines.length, "line", "lines") + ", " + plural(added.size, "added line", "added lines") + " highlighted" +
+      ' <button data-act="unwhole" data-path="' + esc(path) + '" data-step="' + esc(step.id) + '">back to the diff</button></td></tr>');
+    head.push(rows.join(""));
+    head.push("</tbody></table>");
+    return head.join("") + "</div>";
+  }
+
+  const hunks = parsePatchCached(path, f.patch);
+  const want = slice.hunks === undefined || slice.hunks === "all"
+    ? hunks.map((_h, i) => i)
+    : slice.hunks.filter((i) => i >= 0 && i < hunks.length);
+  const lines = state.blobs.get(path);
+  const body = [];
+
+  if (slice.hunks !== undefined && slice.hunks !== "all" && want.length < hunks.length) {
+    body.push('<tr class="omit"><td colspan="3">' +
+      plural(hunks.length - want.length, "other hunk", "other hunks") + " in this file " +
+      (hunks.length - want.length === 1 ? "is" : "are") + " shown in another step. " +
+      '<button data-act="allhunks" data-path="' + esc(path) + '" data-step="' + esc(step.id) + '">Show them all here</button></td></tr>');
+  }
+
+  want.forEach((hi, n) => {
+    const h = hunks[hi];
+    const prev = n === 0 ? null : hunks[want[n - 1]];
+    const gapKey = step.id + "|" + path + "|" + hi;
+    const revealed = state.expand.get(gapKey) || 0;
+    const gapFrom = prev ? prev.newEnd + 1 : 1;
+    const gapTo = h.newStart - 1;
+    if (gapTo >= gapFrom) {
+      const shownFrom = Math.max(gapFrom, gapTo - revealed + 1);
+      if (revealed && lines) body.push(contextRows(path, shownFrom, gapTo, lines));
+      if (shownFrom > gapFrom) body.push(gapRow(gapKey, gapFrom, shownFrom - 1, lines));
+    }
+    body.push('<tr class="hunk"><td colspan="3">@@ -' + h.oldStart + "," + h.oldCount +
+      " +" + h.newStart + "," + h.newCount + " @@" +
+      (h.heading ? ' <span class="sect">' + esc(h.heading) + "</span>" : "") + "</td></tr>");
+    for (const r of h.rows) body.push(rowHtml(path, r, slice.focus));
+  });
+
+  head.push('<table class="diff"><tbody>' + body.join("") + "</tbody></table>");
+  return head.join("") + "</div>";
+}
+
+/* ------------------------------------------------------------------- step */
+function renderStep() {
+  const step = W.steps[state.stepIdx];
+  const out = [];
+  out.push('<div class="stephead"><div>');
+  out.push('<div class="stepno">Step ' + (state.stepIdx + 1) + " of " + W.steps.length + "</div>");
+  out.push('<h2 class="title">' + esc(step.title) + "</h2>");
+  if (step.covers) out.push('<p class="covers">' + inline(step.covers) + "</p>");
+  out.push("</div></div>");
+  out.push('<div class="prose">' + blocks(step.body) + "</div>");
+  for (const slice of step.slices || []) out.push(diffCard(step, slice));
+  out.push('<div class="nav">');
+  out.push('<button id="prev"' + (state.stepIdx === 0 ? " disabled" : "") + ">← Previous</button>");
+  out.push('<button id="next"' + (state.stepIdx === W.steps.length - 1 ? " disabled" : "") + ">Next →</button>");
+  out.push('<button id="mark">' + (state.done.has(step.id) ? "✓ Reviewed" : "Mark reviewed") + "</button>");
+  out.push('<span class="spacer"></span><span class="sub">' + plural(state.done.size, "step", "steps") + " of " + W.steps.length + " reviewed</span>");
+  out.push("</div>");
+  out.push('<span class="hidden" id="PROBE">steps=' + W.steps.length +
+    ";slices=" + (step.slices || []).length +
+    ";files=" + (state.cmp ? (state.cmp.files || []).length : 0) +
+    ";covered=" + coveredPaths().length +
+    ";token=" + (tok() ? "1" : "0") + "</span>");
+  $("step").innerHTML = out.join("");
+  renderDiagrams($("step"));
+
+  $("prev").onclick = () => go(state.stepIdx - 1);
+  $("next").onclick = () => go(state.stepIdx + 1);
+  $("mark").onclick = () => {
+    if (state.done.has(step.id)) state.done.delete(step.id); else state.done.add(step.id);
+    try { localStorage.setItem(PROG_KEY, JSON.stringify([...state.done])); } catch (_e) { /* fine */ }
+    render();
+  };
+}
+
+function renderChrome() {
+  $("hTitle").textContent = W.title || "PR Professor";
+  $("hPr").textContent = "#" + W.pr;
+  document.title = "PR #" + W.pr + " — " + (W.title || "walkthrough");
+
+  const repo = $("cRepo");
+  repo.textContent = W.repo.split("/")[1] || W.repo;
+  repo.href = W.url || (ghBase() + "/pull/" + W.pr);
+  repo.classList.remove("hidden");
+
+  if (state.cmp) {
+    const files = state.cmp.files || [];
+    let a = 0, d = 0;
+    for (const f of files) { a += f.additions || 0; d += f.deletions || 0; }
+    $("cChurn").innerHTML = plural(files.length, "file", "files") +
+      ' <span class="add">+' + a + '</span> <span class="del">−' + d + "</span>";
+    $("cChurn").classList.remove("hidden");
+  }
+  if (state.prLive) {
+    const s = state.prLive.merged_at ? "merged" : state.prLive.state;
+    $("cState").textContent = s;
+    $("cState").classList.remove("hidden");
+  }
+  $("progBar").style.width = (W.steps.length ? (state.done.size / W.steps.length) * 100 : 0) + "%";
+  $("tokenState").textContent = tok() ? "saved in this browser" : "not set";
+
+  /* Drift: the text describes the pinned commit, so say so plainly rather than
+     quietly rendering a diff the words no longer match. */
+  const live = state.prLive && state.prLive.head && state.prLive.head.sha;
+  if (live && live !== W.headSha) {
+    $("drift").innerHTML = '<div class="note warn">This walkthrough describes commit <code>' +
+      esc(W.headSha.slice(0, 7)) + "</code>. The PR now points at <code>" + esc(live.slice(0, 7)) +
+      "</code>. The diff below is the pinned one, so it still matches the text. " +
+      '<a href="' + esc(ghBase() + "/pull/" + W.pr + "/files/" + W.headSha + ".." + live) +
+      '" target="_blank" rel="noopener">See what changed since</a>.</div>';
+    $("drift").classList.remove("hidden");
+  } else {
+    $("drift").classList.add("hidden");
+  }
+
+  const when = W.generated ? new Date(W.generated).toLocaleString() : "";
+  $("foot").innerHTML = "Written for " + esc(W.repo) + " PR #" + W.pr +
+    (W.author ? ", by " + esc(W.author) : "") + (when ? ", on " + esc(when) : "") +
+    ". Pinned to <code>" + esc(W.baseSha.slice(0, 7)) + "…" + esc(W.headSha.slice(0, 7)) +
+    "</code>. The diff is fetched in your browser with your own token; this page stores nothing on a server.";
+}
+
+function syncTopHeight() {
+  const h = document.querySelector(".top").getBoundingClientRect().height;
+  document.documentElement.style.setProperty("--topH", Math.round(h) + "px");
+}
+
+function render() {
+  renderChrome();
+  renderRail();
+  renderStep();
+  syncTopHeight();
+  $("tokenPanel").classList.toggle("hidden", !!tok() && !$("tokenPanel").dataset.pinned);
+}
+
+function go(i) {
+  if (i < 0 || i >= W.steps.length) return;
+  state.stepIdx = i;
+  history.replaceState(null, "", "#" + W.steps[i].id);
+  render();
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function fromHash() {
+  const id = decodeURIComponent(location.hash.replace(/^#/, ""));
+  const i = W.steps.findIndex((s) => s.id === id);
+  state.stepIdx = i >= 0 ? i : 0;
+}
+
+/* ----------------------------------------------------------------- wiring */
+document.addEventListener("click", async (ev) => {
+  const el = ev.target.closest("[data-act]");
+  if (!el) return;
+  const act = el.dataset.act;
+  const path = el.dataset.path;
+
+  if (act === "token") {
+    $("tokenPanel").dataset.pinned = "1";
+    $("tokenPanel").classList.remove("hidden");
+    $("tokenInput").focus();
+    return;
+  }
+  if (act === "copypath" || act === "copyperma") {
+    const text = act === "copypath" ? path : blobUrl(path);
+    try { await navigator.clipboard.writeText(text); el.textContent = "Copied"; }
+    catch (_e) { el.textContent = "Copy failed"; }
+    setTimeout(() => { el.textContent = act === "copypath" ? "Copy path" : "Copy permalink"; }, 1400);
+    return;
+  }
+  if (act === "whole") {
+    const step = W.steps[state.stepIdx];
+    state.whole.add(step.id + "|" + path);
+    render();
+    try { await loadBlob(path); } catch (e) { $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + "</div>"; $("err").classList.remove("hidden"); }
+    render();
+    return;
+  }
+  if (act === "unwhole") {
+    state.whole.delete(el.dataset.step + "|" + path);
+    render();
+    return;
+  }
+  if (act === "allhunks") {
+    const step = W.steps.find((s) => s.id === el.dataset.step);
+    for (const s of step.slices || []) if (s.path === path) s.hunks = "all";
+    render();
+    return;
+  }
+  if (act === "gap") {
+    const key = el.dataset.key;
+    const p = key.split("|")[1];
+    state.expand.set(key, (state.expand.get(key) || 0) + GAP_CHUNK);
+    if (!state.blobs.has(p)) {
+      el.textContent = "Loading…";
+      try { await loadBlob(p); }
+      catch (e) {
+        state.expand.delete(key);
+        $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + "</div>";
+        $("err").classList.remove("hidden");
+      }
+    }
+    render();
+  }
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  const t = ev.target.tagName;
+  if (t === "INPUT" || t === "TEXTAREA" || t === "SELECT") return;
+  if (ev.key === "j" || ev.key === "ArrowRight") go(state.stepIdx + 1);
+  else if (ev.key === "k" || ev.key === "ArrowLeft") go(state.stepIdx - 1);
+});
+
+window.addEventListener("hashchange", () => { fromHash(); render(); });
+window.addEventListener("resize", syncTopHeight);
+
+$("tokenBtn").onclick = () => {
+  const p = $("tokenPanel");
+  const show = p.classList.contains("hidden");
+  p.classList.toggle("hidden", !show);
+  if (show) p.dataset.pinned = "1"; else delete p.dataset.pinned;
+  $("tokenState").textContent = tok() ? "saved in this browser" : "not set";
+};
+$("tokenSave").onclick = () => {
+  const v = $("tokenInput").value.trim();
+  $("tokenInput").value = "";
+  if (!v) return;
+  localStorage.setItem(TOKEN_KEY, v);
+  delete $("tokenPanel").dataset.pinned;
+  $("tokenPanel").classList.add("hidden");
+  load();
+};
+$("tokenClear").onclick = () => {
+  localStorage.removeItem(TOKEN_KEY);
+  state.cmp = null; state.prLive = null; state.files = new Map(); state.blobs = new Map();
+  try { sessionStorage.removeItem(cacheKey()); } catch (_e) { /* fine */ }
+  render();
+};
+$("tokenInput").onkeydown = (e) => { if (e.key === "Enter") $("tokenSave").click(); };
+$("copyCmd").onclick = async (e) => {
+  try { await navigator.clipboard.writeText("gh auth token"); e.target.textContent = "Copied"; }
+  catch (_e) { e.target.textContent = "Copy failed"; }
+  setTimeout(() => { e.target.textContent = "Copy"; }, 1500);
+};
+
+try {
+  const saved = JSON.parse(localStorage.getItem(PROG_KEY) || "[]");
+  if (Array.isArray(saved)) state.done = new Set(saved.filter((id) => W.steps.some((s) => s.id === id)));
+} catch (_e) { /* fine */ }
+
+fromHash();
+render();
+load();
+</script>
+</body>
+</html>
