@@ -1,0 +1,221 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 47382,
+  "title": "SWPBL-270745: Migrate parallel SOAP fan-out (RControlSocketTxn) to sonos-http MultiSession",
+  "author": "ronkupersonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/47382",
+  "baseRef": "feature/libcurl_migration",
+  "headRef": "topic/swpbl-270745-parallel-soap-fan-out",
+  "baseSha": "abea90fb48c242a806563f10a29e3a0894f4ca9f",
+  "headSha": "0d14701427ed8599e1755a8a1b6e76a812eb8659",
+  "changedFiles": 25,
+  "fetchedFiles": 25,
+  "truncated": false,
+  "noPatch": [
+    "test/python/tests/src/pytest_automation/performance/upnp_fanout/__init__.py",
+    "test/python/tests/src/pytest_automation/performance/upnp_fanout/tests/__init__.py"
+  ],
+  "files": [
+    {
+      "filename": "all/oc/protocol/client/gunit/soap_client_gtest.cxx",
+      "status": "modified",
+      "additions": 452,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/protocol/client/include/common_client.h",
+      "status": "modified",
+      "additions": 18,
+      "deletions": 106,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/protocol/client/include/soap_client.h",
+      "status": "modified",
+      "additions": 108,
+      "deletions": 45,
+      "hunks": 9,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/protocol/client/src/common_client.cxx",
+      "status": "modified",
+      "additions": 38,
+      "deletions": 211,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/protocol/client/src/soap_client.cxx",
+      "status": "modified",
+      "additions": 276,
+      "deletions": 487,
+      "hunks": 9,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/topology/topology_base.cxx",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/upnpeventing_source.cxx",
+      "status": "modified",
+      "additions": 16,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gunit/topology_gtest.cxx",
+      "status": "modified",
+      "additions": 45,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-http/gunit/multi_session_gtest.cxx",
+      "status": "modified",
+      "additions": 82,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-http/include/sonos/http/multi_session.h",
+      "status": "modified",
+      "additions": 39,
+      "deletions": 0,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-http/include/sonos/http/request.h",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-http/src/sonos/http/multi_session.cxx",
+      "status": "modified",
+      "additions": 152,
+      "deletions": 19,
+      "hunks": 12,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-http/src/sonos/http/request.cxx",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "plans/dataio-refactor-plan.md",
+      "status": "modified",
+      "additions": 103,
+      "deletions": 4,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "test/python/tests/src/pytest_automation/performance/upnp_fanout/README.md",
+      "status": "added",
+      "additions": 356,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "test/python/tests/src/pytest_automation/performance/upnp_fanout/__init__.py",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "hunks": 0,
+      "hasPatch": false
+    },
+    {
+      "filename": "test/python/tests/src/pytest_automation/performance/upnp_fanout/common.py",
+      "status": "added",
+      "additions": 784,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "test/python/tests/src/pytest_automation/performance/upnp_fanout/compare_latency.py",
+      "status": "added",
+      "additions": 349,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "test/python/tests/src/pytest_automation/performance/upnp_fanout/conftest.py",
+      "status": "added",
+      "additions": 512,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "test/python/tests/src/pytest_automation/performance/upnp_fanout/docker-compose.yml",
+      "status": "added",
+      "additions": 79,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "test/python/tests/src/pytest_automation/performance/upnp_fanout/test_bonded_forwarding_latency.py",
+      "status": "added",
+      "additions": 112,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "test/python/tests/src/pytest_automation/performance/upnp_fanout/test_group_control_latency.py",
+      "status": "added",
+      "additions": 214,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "test/python/tests/src/pytest_automation/performance/upnp_fanout/tests/__init__.py",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "hunks": 0,
+      "hasPatch": false
+    },
+    {
+      "filename": "test/python/tests/src/pytest_automation/performance/upnp_fanout/tests/test_compare_latency.py",
+      "status": "added",
+      "additions": 124,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "test/python/tests/src/pytest_automation/performance/upnp_fanout/tests/test_group_snapshot.py",
+      "status": "added",
+      "additions": 215,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    }
+  ]
+}
