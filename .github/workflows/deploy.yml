@@ -1,8 +1,12 @@
 name: Deploy dashboard
 
-# The page fetches from the GitHub API in the viewer's own browser with the
-# viewer's own token, so there is nothing to build and no secret to hold:
-# this workflow only publishes docs/ to Pages.
+# The pages fetch from the GitHub API in the viewer's own browser with the viewer's
+# own token, so there is nothing to compile and no secret to hold. The only build step
+# assembles the Pages artifact.
+#
+# src/ holds authored pages. docs/ is the artifact, and everything in it is generated —
+# by a publish script, or by the copy below. Nothing in docs/ has its only home there,
+# so docs/ can be treated as output rather than something to hand-edit.
 on:
   push:
     branches: [main]
@@ -25,6 +29,12 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Assemble the site
+        run: |
+          mkdir -p docs
+          cp src/*.html docs/
+          echo "artifact contents:"
+          find docs -type f | sort
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
