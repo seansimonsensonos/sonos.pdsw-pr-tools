@@ -1,5 +1,19 @@
 [
   {
+    "pr": 570,
+    "repo": "Sonos-Inc/player-connect-swift",
+    "title": "PMA-32973: Route commands for cloud-only systems over MFE REST",
+    "author": "PeterVacekSonos",
+    "baseRef": "topic/PMA-33903-cloud-4-cloudsystems",
+    "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/570",
+    "generated": "2026-09-02T20:04:10Z",
+    "steps": 10,
+    "page": "player-connect-swift/pr-570.html",
+    "files": 8,
+    "additions": 340,
+    "deletions": 7
+  },
+  {
     "pr": 568,
     "repo": "Sonos-Inc/player-connect-swift",
     "title": "PMA-33903: MuseTransport service entries for cloud-only systems",
