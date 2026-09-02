@@ -469,25 +469,81 @@ query($q:String!, $n:Int!, $after:String) {
 // Different windows in parallel (pagination within a window stays sequential).
 // Measured on 6 month-windows: serial 43.5s, 3-way 13.8s (3.1x), 6-way 10.5s
 // (4.1x) but with a failure at 6 — so 4 is the sweet spot.
-const CONCURRENCY = 4;
+// 3, not 4: GitHub's own guidance is to make requests serially, and a secondary
+// rate limit (403) is what killed the first 36-month load. 3-way measured 3.1x
+// against serial, so the extra worker bought little for the added pressure. The
+// pacing gate below collapses this further on its own if the API pushes back.
+const CONCURRENCY = 3;
+// Errors are isolated PER ITEM and returned, never thrown. Previously one
+// worker throwing rejected Promise.all, which aborted the whole load and lost
+// every month still queued — a single 403 ended a 36-month fetch.
 async function runPool(items, worker, n) {
   let i = 0;
+  const failures = [];
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
     for (;;) {
       const k = i++;
       if (k >= items.length) return;
-      await worker(items[k]);
+      try { await worker(items[k]); }
+      catch (e) { failures.push({ item: items[k], error: e }); }
     }
   }));
+  return failures;
 }
 
-const RETRYABLE = new Set([429, 500, 502, 503, 504]);
+// 403 IS retryable. GitHub returns it for a *secondary* rate limit ("abuse
+// detection"), which is transient — treating it as fatal killed an entire
+// 36-month load on the first occurrence. A genuinely forbidden request simply
+// exhausts the retries and reports.
+// Note a 502 from GitHub's edge arrives WITHOUT CORS headers, so the browser
+// rejects fetch() with a TypeError and logs it as a CORS error rather than as a
+// 502. That lands in the catch below, not here — both paths must retry.
+const RETRYABLE = new Set([403, 429, 500, 502, 503, 504]);
+const MAX_TRIES = 6;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const jitter = (ms) => ms * (0.7 + 0.4 * Math.random());
+
+// Request pacing. GitHub's own advice is to make requests serially; running 4
+// windows wide is what provokes the secondary limit. Rather than choosing one
+// fixed concurrency, space out request *starts* and widen that spacing the
+// moment the API pushes back, so a healthy API stays fast and a throttling one
+// degrades toward serial on its own.
+// SPACING_MAX is deliberately modest: with 3 workers, 1200ms spacing already
+// caps throughput at ~2.5 req/s, and anything larger turns a handful of 403s
+// into a load that never finishes.
+const SPACING_OK = 90, SPACING_MAX = 1200;
+let spacing = SPACING_OK, nextSlot = 0, pauseUntil = 0, throttled = 0;
+async function slot() {
+  const now = Date.now();
+  const t = Math.max(now, pauseUntil, nextSlot);
+  nextSlot = t + spacing;
+  if (t > now) await sleep(t - now);
+}
+function backOffHard(waitMs) {
+  throttled++;
+  spacing = Math.min(SPACING_MAX, Math.max(spacing * 2, 250));
+  // Cap the global pause. Honouring a server-supplied Retry-After is right, but
+  // inventing a long one for every 403 compounds across retries and stalls the
+  // whole load — the spacing increase is what actually relieves the pressure.
+  pauseUntil = Math.max(pauseUntil, Date.now() + Math.min(waitMs, 10000));
+  onProgress();
+}
+// Recover gradually once requests are succeeding again, so one bad patch does
+// not leave the rest of the load crawling.
+let okStreak = 0;
+function noteOk() {
+  if (spacing > SPACING_OK && ++okStreak >= 20) {
+    spacing = Math.max(SPACING_OK, spacing / 2);
+    okStreak = 0;
+  }
+}
 
 async function gql(query, variables) {
   const tok = localStorage.getItem(TOKEN_KEY);
   for (let a = 0; ; a++) {
+    await slot();
+    if (abort && abort.signal.aborted) throw new Error("cancelled");
+    const wait = () => jitter(Math.min(1200 * 2 ** a, 45000));
     let r;
     try {
       r = await fetch(API, {
@@ -496,29 +552,41 @@ async function gql(query, variables) {
         body: JSON.stringify({ query, variables }),
       });
     } catch (e) {
-      if ((abort && abort.signal.aborted) || a >= 4) throw e;
-      stats.retries++; onProgress(); await sleep(jitter(800 * 2 ** a)); continue;
+      // Network-level failure, which is also how a CORS-header-less 502 arrives.
+      if ((abort && abort.signal.aborted) || a >= MAX_TRIES - 1) throw e;
+      stats.retries++; backOffHard(2000); await sleep(wait()); continue;
     }
     if (r.status === 401) throw new Error("token rejected (401) — it may be expired or revoked. Open “Token…” and paste a fresh one.");
     if (RETRYABLE.has(r.status)) {
-      if (a >= 4) throw new Error("GitHub returned HTTP " + r.status + " repeatedly");
-      stats.retries++; onProgress();
-      await sleep(jitter(Math.min(800 * 2 ** a, 20000))); continue;
+      if (a >= MAX_TRIES - 1) {
+        throw new Error(r.status === 403
+          ? "GitHub kept returning 403 (secondary rate limit). Wait a minute and press Refresh."
+          : "GitHub returned HTTP " + r.status + " repeatedly");
+      }
+      stats.retries++;
+      // Retry-After is only readable if CORS exposes it; fall back to backoff.
+      const ra = parseInt(r.headers.get("retry-after") || "", 10);
+      const isThrottle = r.status === 403 || r.status === 429;
+      backOffHard(isThrottle ? (ra ? ra * 1000 : 6000) : 1500);
+      await sleep(ra ? jitter(ra * 1000) : wait());
+      continue;
     }
     const j = await r.json().catch(() => null);
     if (!j) {
-      if (a >= 4) throw new Error("unreadable response from GitHub");
-      stats.retries++; onProgress(); await sleep(jitter(800 * 2 ** a)); continue;
+      if (a >= MAX_TRIES - 1) throw new Error("unreadable response from GitHub");
+      stats.retries++; await sleep(wait()); continue;
     }
     if (!r.ok) throw new Error(j.message || ("HTTP " + r.status));
     if (j.errors) {
       const msg = j.errors.map((e) => e.message).join("; ");
-      if (a < 4 && /rate limit|timeout|something went wrong|internal/i.test(msg)) {
-        stats.retries++; onProgress(); await sleep(jitter(800 * 2 ** a)); continue;
+      if (a < MAX_TRIES - 1 && /rate limit|timeout|something went wrong|internal|secondary/i.test(msg)) {
+        stats.retries++;
+        if (/rate limit|secondary/i.test(msg)) backOffHard(6000);
+        await sleep(wait()); continue;
       }
       throw new Error(msg);
     }
-    stats.reqs++;
+    stats.reqs++; noteOk(); onProgress();
     return j.data;
   }
 }
@@ -670,7 +738,10 @@ function onProgress() {
   $("ptext").textContent = stats.phase === "plan"
     ? `Planning ${stats.monthsDone}/${stats.monthsTotal} months…`
     : `${fmt(stats.prsDone)} of ${fmt(stats.prsTotal)} PRs · ${stats.cur}`
-      + ` · ${stats.reqs} requests${stats.retries ? ` · ${stats.retries} retries` : ""}${eta}`;
+      + ` · ${stats.reqs} requests${stats.retries ? ` · ${stats.retries} retries` : ""}`
+      + (Date.now() < pauseUntil ? " · rate-limited, waiting…"
+         : spacing > SPACING_OK ? " · slowed to avoid rate limits" : "")
+      + eta;
 }
 
 /* =================================================================== load = */
@@ -686,6 +757,9 @@ async function load() {
   $("body").classList.add("loading");
   stats = { phase: "plan", monthsDone: 0, monthsTotal: 0, prsDone: 0, prsTotal: 0,
             reqs: 0, retries: 0, cur: "", t0: Date.now() };
+  // Pacing is per-load: a Refresh after a throttled run should start at full
+  // speed again rather than inheriting the crawl.
+  spacing = SPACING_OK; nextSlot = 0; pauseUntil = 0; throttled = 0; okStreak = 0;
 
   // A scope or window change invalidates the in-memory dataset, not the cache.
   state.rows = []; state.authors = []; state.aIdx = new Map(); state.authorBot = [];
@@ -714,13 +788,15 @@ async function load() {
       misses.push(m);
     }
     onProgress();
-    await runPool(misses, async (m) => {
+    const planFails = await runPool(misses, async (m) => {
       if (gen !== myGen) return;
       stats.cur = monthLabel(m);
       plans.set(m, await planMonth(m));
       stats.monthsDone++; onProgress();
     }, CONCURRENCY);
     if (gen !== myGen) return;
+    // A month whose count could not be read is reported, not silently absent.
+    for (const f of planFails) state.partial.push(f.item);
     stats.prsTotal = [...plans.values()].flat().reduce((a, w) => a + (w.exp || 0), 0);
     stats.phase = "fetch";
 
@@ -754,7 +830,7 @@ async function load() {
     // serial), rendering as each one lands so the page fills in progressively
     // instead of showing nothing for minutes.
     let sinceRender = 0;
-    await runPool([...plans.keys()], async (m) => {
+    const fetchFails = await runPool([...plans.keys()], async (m) => {
       if (gen !== myGen) return;
       stats.cur = monthLabel(m);
       const live = !sealed(m);
@@ -797,21 +873,33 @@ async function load() {
       // thrash; every other completion is enough to look live.
       if (++sinceRender % 2 === 0 || plans.size <= 4) render();
     }, CONCURRENCY);
+    for (const f of fetchFails) {
+      if (!state.partial.includes(f.item)) state.partial.push(f.item);
+    }
 
     // ---- right-edge fill: PRs approved recently but not merged yet are invisible
     // to a `merged:` query, and we bucket by approval date, so without these the
     // newest months would be under-counted.
     if (gen !== myGen) return;
     stats.cur = "open PRs";
-    await fetchOpenApproved();
+    // Isolated too: losing the right-edge fill must not discard 36 months of work.
+    let openFailed = false;
+    try { await fetchOpenApproved(); } catch (e) { openFailed = true; }
     if (gen !== myGen) return;
 
     state.fetchedAt = new Date().toISOString();
     render();
+    const notes = [];
     if (state.partial.length) {
-      $("warn").textContent = "Incomplete months (not cached, shown hatched): "
-        + state.partial.map(monthLabel).join(", ") + " — press Refresh to retry.";
+      notes.push("Incomplete months (not cached, shown hatched): "
+        + state.partial.map(monthLabel).join(", "));
     }
+    if (openFailed) notes.push("could not load open approved PRs, so the newest month is thin");
+    if (throttled) {
+      notes.push(`GitHub rate-limited this load ${throttled} time${throttled === 1 ? "" : "s"}`
+        + " — requests were slowed down automatically");
+    }
+    if (notes.length) $("warn").textContent = notes.join(" · ") + " · press Refresh to retry.";
   } catch (e) {
     if (!(abort && abort.signal.aborted)) $("err").textContent = "Could not load: " + e.message;
   } finally {
