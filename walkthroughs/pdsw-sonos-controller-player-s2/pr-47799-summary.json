@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 47799,
+  "title": "SWPBL-271775: Add soapbench, a standalone legacy-vs-libcurl SOAP transport benchmark",
+  "author": "ronkupersonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/47799",
+  "baseRef": "main",
+  "headRef": "topic/swpbl-271775-soapbench",
+  "baseSha": "4cdd2374c9411d530c2297279448d2ecb2473f38",
+  "headSha": "ae990407915e3634cd67329241aadb026de47d4e",
+  "changedFiles": 4,
+  "fetchedFiles": 4,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "all/mtools/redact/dirty_words_offensive.xml",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/test/meson.build",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/test/soapbench/main.cxx",
+      "status": "added",
+      "additions": 1025,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/test/soapbench/meson.build",
+      "status": "added",
+      "additions": 24,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    }
+  ]
+}

@@ -1,0 +1,307 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 47799,
+  "title": "SWPBL-271775: Add soapbench, a standalone legacy-vs-libcurl SOAP transport benchmark",
+  "author": "ronkupersonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/47799",
+  "baseRef": "main",
+  "headRef": "topic/swpbl-271775-soapbench",
+  "baseSha": "4cdd2374c9411d530c2297279448d2ecb2473f38",
+  "headSha": "ae990407915e3634cd67329241aadb026de47d4e",
+  "changedFiles": 4,
+  "generated": "2026-09-02T17:10:52Z",
+  "steps": [
+    {
+      "id": "overview",
+      "title": "soapbench measures a difference upnp_fanout cannot resolve",
+      "covers": "why the tool exists, and the one structural fact to carry into the rest of the page",
+      "body": [
+        "The libcurl migration replaces the player's hand-written socket SOAP transport. The open question is how much CPU that costs per request, and whether the answer gets worse on an older part.",
+        "`upnp_fanout`, the in-player harness, cannot answer it. Its CPU figure is `total_cpu_ticks()` at `USER_HZ` 100, so one tick is 10 ms. A per-command difference of a few percent falls inside a single tick. Repeat captures of an identical configuration vary by 4 to 11 percent.",
+        "This PR adds `soapbench`. It runs both transports in one process against a real player, reports thread CPU per transaction directly, and reproduces to about 1 percent with the CPU governor pinned. It produced the lasso and fenway figures behind SWPBL-270745 and SWPBL-271336.",
+        "No production code changes. The PR adds one executable, one `subdir()` line, and one redaction suppression.",
+        {
+          "note": "The tool targets `main` on purpose. The legacy arm binds to `RSocketTxnManager` and `RControlSocketTxn`, and `feature/libcurl_migration` migrates those to `MultiSession` and deletes the socket transport. On that branch `--mode=legacy` would silently measure libcurl, and the legacy-versus-libcurl comparison would be meaningless."
+        },
+        {
+          "svg": "<svg viewBox=\"0 0 700 430\"><defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path class=\"d-head\" d=\"M0,0 L10,5 L0,10 z\"/></marker></defs><text class=\"d-cap\" x=\"12\" y=\"16\">ONE PROCESS, EVERY CPU PINNED TO ITS TOP FREQUENCY</text><rect class=\"d-box\" x=\"12\" y=\"28\" width=\"676\" height=\"48\" rx=\"5\"/><text class=\"d-label\" x=\"26\" y=\"48\">command loop</text><text class=\"d-sub\" x=\"26\" y=\"66\">--count commands, one SetVolume fan-out each, --interval-ms pacing between them</text><line class=\"d-arrow\" x1=\"180\" y1=\"76\" x2=\"180\" y2=\"104\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"520\" y1=\"76\" x2=\"520\" y2=\"104\" marker-end=\"url(#ah)\"/><rect class=\"d-box\" x=\"12\" y=\"106\" width=\"332\" height=\"152\" rx=\"5\"/><text class=\"d-label\" x=\"26\" y=\"126\">--mode=legacy</text><text class=\"d-sub\" x=\"26\" y=\"146\">new BenchVolumeTxn, initRequest</text><text class=\"d-sub\" x=\"26\" y=\"162\">genRequest, manager.add</text><line class=\"d-rule\" x1=\"26\" y1=\"174\" x2=\"330\" y2=\"174\"/><line class=\"d-arrow\" x1=\"30\" y1=\"184\" x2=\"30\" y2=\"222\"/><text class=\"d-sub\" x=\"42\" y=\"196\">manager.run(deadline)</text><text class=\"d-sub\" x=\"42\" y=\"212\">connect, send, poll, parse, close</text><text class=\"d-cap\" x=\"26\" y=\"242\">CPU BRACKET: BELOW THE RULE ONLY</text><rect class=\"d-box\" x=\"356\" y=\"106\" width=\"332\" height=\"152\" rx=\"5\"/><text class=\"d-label\" x=\"370\" y=\"126\">--mode=curl / curl-pooled</text><line class=\"d-rule\" x1=\"370\" y1=\"136\" x2=\"674\" y2=\"136\"/><line class=\"d-arrow\" x1=\"374\" y1=\"146\" x2=\"374\" y2=\"222\"/><text class=\"d-sub\" x=\"386\" y=\"158\">acquireMulti, acquireEasy</text><text class=\"d-sub\" x=\"386\" y=\"174\">prepareBenchRequest, applyToEasy</text><text class=\"d-sub\" x=\"386\" y=\"190\">curl_multi_perform, curl_multi_poll</text><text class=\"d-sub\" x=\"386\" y=\"206\">releaseEasy, slist_free_all</text><text class=\"d-cap\" x=\"370\" y=\"242\">CPU BRACKET: ALL OF IT</text><line class=\"d-arrow\" x1=\"180\" y1=\"258\" x2=\"180\" y2=\"286\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"520\" y1=\"258\" x2=\"520\" y2=\"286\" marker-end=\"url(#ah)\"/><rect class=\"d-box\" x=\"12\" y=\"288\" width=\"676\" height=\"48\" rx=\"5\"/><text class=\"d-label\" x=\"26\" y=\"308\">RSOAPEnvelopeWriterShallowCopy + RSOAPEnvelopeReaderShallowCopy</text><text class=\"d-sub\" x=\"26\" y=\"326\">the same envelope classes on both arms, so envelope cost cancels in the ratio</text><line class=\"d-arrow\" x1=\"350\" y1=\"336\" x2=\"350\" y2=\"364\" marker-end=\"url(#ah)\"/><rect class=\"d-box\" x=\"12\" y=\"366\" width=\"676\" height=\"48\" rx=\"5\"/><text class=\"d-label\" x=\"26\" y=\"386\">report()</text><text class=\"d-sub\" x=\"26\" y=\"404\">cpu us/txn, and that figure net of the calibrated per-connection syscall cost</text></svg>"
+        },
+        "The diagram carries one fact worth holding on to: the two arms do not put their CPU bracket in the same place. Step 3 says what the legacy bracket contains. Step 7 says what the curl bracket contains, and how much of the difference between them is the measurement rather than an artifact of it.",
+        {
+          "glossary": [
+            { "term": "soapbench", "def": "the tool this PR adds. A standalone installed executable, not a unit test. It talks to a real player over the network." },
+            { "term": "fan-out", "def": "one command sent to every `--peer` in the run, with the requests in flight together." },
+            { "term": "legacy transport", "def": "`RSocketTxnManager` driving `RControlSocketTxn`: the hand-written socket SOAP client that `main` still ships." },
+            { "term": "multi interface", "def": "libcurl's parallel API. One `CURLM` multi handle drives many `CURL` easy handles through one poll loop." },
+            { "term": "easy handle", "def": "one libcurl transfer, a `CURL*`. One per peer per command here." },
+            { "term": "RSOAPEnvelopeWriterShallowCopy", "def": "the concrete SOAP envelope builder, paired with `RSOAPEnvelopeReaderShallowCopy` for parsing. Both arms use both classes." },
+            { "term": "upnp_fanout", "def": "the in-player capture harness whose resolution is the reason this tool exists." },
+            { "term": "USER_HZ", "def": "the kernel tick that quantises the in-player CPU figure. It is 100 on these devices, so one tick is 10 ms." },
+            { "term": "CLOCK_THREAD_CPUTIME_ID", "def": "the per-thread CPU clock that `sonos::time::ElapsedCpuTimeMeasurement` reads. It measures time, not cycles, which is why the governor matters." },
+            { "term": "governor", "def": "the Linux cpufreq scaling governor, which picks a CPU's clock frequency." },
+            { "term": "lasso, fenway", "def": "the two parts being compared. lasso is an ARM part with L2 and L3 and a scaling governor; fenway is a single-core PowerPC part with no L2." }
+          ]
+        },
+        { "steplist": true },
+        { "filemap": true }
+      ],
+      "slices": []
+    },
+    {
+      "id": "one-run",
+      "title": "One run is a command loop with the governor held down",
+      "covers": "`main()`, the modes, and the order the pieces run in",
+      "body": [
+        "`parseArgs` fills `Options`. `--peer` repeats, once per target. `--count` sets the number of commands and `--interval-ms` the pacing between them. There is no default peer, so a run with no `--peer` prints `usage()` and exits 1.",
+        "`--mode` selects the arms, and each flag clears a field rather than setting a mode enum:",
+        {
+          "list": [
+            "`--mode=legacy` clears `m_runCurl`.",
+            "`--mode=curl` clears `m_runLegacy`.",
+            "`--mode=curl-pooled` clears `m_runLegacy` and also sets the `g_poolHandles` global.",
+            "`--mode=both` is the default and does nothing.",
+            "`--mode=diag` clears both arms and runs the syscall diagnostics instead."
+          ]
+        },
+        "Because each flag clears a field, the flags are order-sensitive and they combine. `--mode=legacy --mode=curl` clears both arms: the loop calls neither transport and the run prints its header lines and exits 0. This is a tool for the engineer taking the measurement, so that is a fair trade, but it is worth knowing before a run comes back empty.",
+        "`main` then does four things in order. It pins the governor, it calibrates the per-connection syscall cost, it runs the command loop, and it reports. The loop alternates the volume between 5 and 25 so no `SetVolume` is a no-op the peer can short-circuit.",
+        "The `GovernorPin` object is held in a `unique_ptr` scoped to the whole run, so a normal exit restores the previous setting. A crash does not. The comment says so, and says to re-run with `--no-pin` or reboot.",
+        {
+          "note": "`--mode=both` runs both arms in one process, and `usage()` tells you not to trust that ratio: whichever arm runs second finds a warm heap and warm caches, so its cost is understated. The in-process ratio is printed anyway, labelled `one process; prefer separate runs`. Step 10 comes back to it."
+        }
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/test/soapbench/main.cxx",
+          "hunks": [0],
+          "focus": { "side": "new", "from": 943, "to": 1025 },
+          "note": "the file is one hunk, so the bar marks main(); parseArgs and usage() sit just above, at lines 876-939"
+        }
+      ]
+    },
+    {
+      "id": "legacy-arm",
+      "title": "The legacy arm subclasses the production transaction",
+      "covers": "`BenchVolumeTxn`, and what the legacy CPU bracket contains",
+      "body": [
+        "`BenchVolumeTxn` derives from `RControlSocketTxn`, the class the player uses for an outbound UPnP control request. `genRequest` stages the three `SetVolume` parameters into the inherited envelope writer. `result()` exposes the inherited `getUPnPResult()`. That is the whole subclass.",
+        "`RControlSocketTxn::initRequest` takes the control URI outright, and that is what makes the class usable here. This process has no topology, no `RZonePlayer` and no discovery, so `controlUriFor` builds the URI from a peer address by hand.",
+        "`legacyCommand` runs one fan-out. It builds one transaction per peer, adds each to an `RSocketTxnManager`, sets a 2000 ms deadline, and calls `manager.run`.",
+        { "heading": "What the bracket covers" },
+        "The CPU timer starts immediately before `manager.run` and stops immediately after. So the legacy figure covers connect, send, poll, parse and close. It does not cover `new BenchVolumeTxn`, `initRequest`, `genRequest` or `manager.add`.",
+        "Those four are cheap. `initRequest` is two `utf8strncpy` calls into fixed buffers plus a URI parse, and `genRequest` stages three parameters into a shallow-copy writer. Neither allocates. Hold that against the curl bracket in step 7, which starts before the equivalent work.",
+        "Errors are counted in two places: once when `initRequest` fails on a peer, and once per transaction whose `UPNPRESULT` is not OK. `m_firstError` keeps the first message, so a mode that fails explains itself instead of reporting a low cost."
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/test/soapbench/main.cxx",
+          "hunks": [0],
+          "focus": { "side": "new", "from": 479, "to": 522 },
+          "note": "the bar marks legacyCommand at 479-522; BenchVolumeTxn and controlUriFor are at 98-126"
+        }
+      ]
+    },
+    {
+      "id": "curl-request",
+      "title": "The curl arm rebuilds the request object so the copy is paid for",
+      "covers": "`BenchRequest`, `CurlPeerCtx`, and the three deliberate costs in `prepareBenchRequest`",
+      "body": [
+        "The curl arm drives libcurl directly rather than through `sonos::http::MultiSession`. The file comment gives the reason: `MultiSession` does not exist on the cep20 branch this tool also has to build on. Driving libcurl directly costs fidelity, so the arm reproduces the migrated client's per-request work by hand.",
+        "`BenchRequest` holds the cost-relevant fields of `sonos::http::Request`: a URL string, a real `sonos::http::Headers`, two `std::optional` callbacks and a content length. It is a separate struct because the two branches do not carry an identical field set, but the allocation and copy profile is the same.",
+        "`prepareBenchRequest` mirrors `RSoapClient::prepareRequest`. Three details are deliberate, and each one costs something:",
+        {
+          "list": [
+            "It returns `BenchRequest` **by value**, so the header container, its strings and both `std::function` objects are deep-copied once per request. The client performs that copy, so the tool performs it too.",
+            "It adds the same six headers the migrated client sends, through `Headers::add`.",
+            "It stores `std::function` callbacks, not raw function pointers. The two trampolines recover the context from the libcurl user-data pointer and call through the `std::optional`."
+          ]
+        },
+        "`CurlPeerCtx` owns everything one in-flight transfer needs, including an `RSOAPEnvelopeWriterShallowCopy` and an `RSOAPEnvelopeReaderShallowCopy`. Those are the same concrete classes `RControlSocketTxn` holds, so both arms build and parse envelopes with identical machinery and envelope cost cancels out of the ratio.",
+        "Neither arm buffers a whole envelope. The read callback pulls the request body out of the writer through `emitNextSegment`, so libcurl streams it. The write callback feeds the response into `processNextSegment` as it arrives.",
+        {
+          "note": "Both trampolines return 0 when the `std::optional` is empty. libcurl reads 0 from a read callback as end of body, and 0 from a write callback as a failure that aborts the transfer. Neither case is reachable here, because `prepareBenchRequest` always sets both callbacks."
+        }
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/test/soapbench/main.cxx",
+          "hunks": [0],
+          "focus": { "side": "new", "from": 528, "to": 616 },
+          "note": "the bar marks the callback types, BenchRequest, CurlPeerCtx, the trampolines and prepareBenchRequest"
+        }
+      ]
+    },
+    {
+      "id": "curl-setopts",
+      "title": "applyToEasy mirrors CurlRequest::setup, with one divergence to check",
+      "covers": "the header slist, the resolve seed, and POST against UPLOAD",
+      "body": [
+        "`applyToEasy` turns a `BenchRequest` into a configured easy handle. It walks the header container into a `curl_slist`, appends a bare `Expect:` to suppress libcurl's `Expect: 100-continue`, seeds `CURLOPT_RESOLVE`, and applies about twenty options.",
+        "The header loop is range-based over `auto` on purpose, and the comment in the code says why. `Headers` is a `std::map` on `main`, a `std::multimap` on the migration branch, and a vector of pairs once that branch's header-storage change lands. Those spell their value type differently: `pair<const string, string>` against `pair<string, string>`. Iterating the range builds against all three. Naming one container's iterator type builds against one, in a file that has to move between branches.",
+        "`CURLOPT_RESOLVE` is seeded even though every peer is addressed by literal IP, so host and address coincide. The migrated path seeds libcurl from `RCachedDNS` on every request, and the slist build and the setopt cost what they cost either way.",
+        { "heading": "POST or PUT" },
+        "`applyToEasy` sets `CURLOPT_POST` to 1 and then, on the next line, `CURLOPT_UPLOAD` to 1. In libcurl's `lib/setopt.c`, `CURLOPT_UPLOAD` sets the request method to `HTTPREQ_PUT`, and it is applied second here. So the request that goes out is a PUT.",
+        "The client this arm stands in for does not do that. On `feature/libcurl_migration`, `client.cxx` sets `CURLOPT_POST` for a `Method::Post`, and sets `CURLOPT_UPLOAD` only for a PUT or PATCH that has a read callback. One or the other, never both. It also picks the matching size option, `CURLOPT_POSTFIELDSIZE_LARGE` for a POST, where `applyToEasy` sets `CURLOPT_INFILESIZE_LARGE`.",
+        "This one is worth a look, because the arm is meant to model a POST. A clean run is some evidence the peer answers a PUT on the control endpoint, since a rejected method would fail the envelope parse and land in the error count. Dropping `CURLOPT_UPLOAD` and switching the size option would settle both questions: whether the method was wrong, and whether it changes the measured cost.",
+        "`CURLOPT_SSL_VERIFYPEER` and `CURLOPT_SSL_VERIFYHOST` are set although every URL here is plain `http`. They are inert, and they are here because the client sets them. The cost of the setopt is the point, not its effect."
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/test/soapbench/main.cxx",
+          "hunks": [0],
+          "focus": { "side": "new", "from": 618, "to": 671 },
+          "note": "the bar marks applyToEasy; the two lines under discussion are CURLOPT_POST and CURLOPT_UPLOAD at 655-656"
+        }
+      ]
+    },
+    {
+      "id": "handle-pools",
+      "title": "The handle pools let the curl arm model the shipping player",
+      "covers": "`--mode=curl-pooled`, and the two details that keep a recycled handle clean",
+      "body": [
+        "Without pooling, `curlCommand` builds a fresh `CURLM` per command and a fresh `CURL` per peer per command. That is a player with neither pool, which is older than the merged state: the migrated client already pools easy handles. So the un-pooled figure overstates the gap against legacy, and `usage()` says to prefer `--mode=curl-pooled` when comparing against the shipping client. `--mode=curl` is the un-pooled bound.",
+        "Three file-scope globals carry it: `g_easyPool`, `g_multiPool` and `g_poolHandles`. `parseArgs` sets the flag, and the four acquire and release functions branch on it, so one code path serves both modes. With pooling off, acquire allocates and release destroys.",
+        { "heading": "Two details keep a recycled handle clean" },
+        "`releaseEasy` calls `curl_easy_reset` on release, not on acquire. So a pooled easy handle never sits in the pool holding pointers into a finished request's callbacks or buffers. Note the order in `curlCommand`'s cleanup loop: `releaseEasy` runs before `curl_slist_free_all`, so the reset clears `CURLOPT_HTTPHEADER` before the slist behind it is freed. Reversing those two lines would leave a freed pointer in a pooled handle.",
+        "A multi handle has no reset entry point at all, so `releaseMulti` drains the completion-message queue instead. A command that stopped reading early would otherwise leave a `CURLMsg` behind for the next user of the handle, referring to an easy handle that has since been recycled.",
+        "`drainHandlePools` destroys both pools, and `main` calls it before `curl_global_cleanup`. Pooled handles have to die first, or their per-handle state outlives the library."
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/test/soapbench/main.cxx",
+          "hunks": [0],
+          "focus": { "side": "new", "from": 673, "to": 746 },
+          "note": "the bar marks the pool globals and the four acquire/release functions"
+        }
+      ]
+    },
+    {
+      "id": "curl-drive",
+      "title": "curlCommand drives the multi interface, and its bracket is the wider one",
+      "covers": "the perform loop, completion handling, and what the bracket difference is worth",
+      "body": [
+        "`curlCommand` runs one fan-out through libcurl's multi interface, in the shape `MultiSession::perform` uses. It acquires a multi handle, builds one `CurlPeerCtx` per peer, adds each easy handle, then loops on `curl_multi_perform` and `curl_multi_poll` with a 100 ms poll timeout until nothing is still running.",
+        "Each `CURLMSG_DONE` message counts one transaction. A libcurl-level failure records `curl_easy_strerror`. A success walks the context list for the matching easy handle, calls `finalizeAndGetResult` on that context's reader, and records a non-OK `UPNPRESULT`. That mirrors `RSoapClient::completeRequest`.",
+        "The per-peer parameters are staged in the same order as the legacy `genRequest`, so both arms build the same envelope.",
+        { "heading": "What the bracket covers" },
+        "The timer starts before `acquireMulti` and stops after `releaseMulti`. So the curl figure covers handle acquire, `new CurlPeerCtx`, envelope parameter staging, `prepareBenchRequest` and its by-value copy, both slist builds, every setopt, the perform loop, and the whole teardown.",
+        "Most of that width is real. The migrated client does pay for a header container, a deep copy, two slists and twenty setopts on every request, and the legacy client pays for none of them. That asymmetry is the measurement, not an artifact of it.",
+        "One item is less clear. `new CurlPeerCtx` constructs an envelope writer and reader pair inside the bracket, while the legacy arm constructs its pair in `new BenchVolumeTxn`, outside. If that construction is not free, it is charged to the curl arm alone. Timing `legacyCommand`'s peer loop as well, or measuring the two constructions on their own, would say how much it is worth.",
+        {
+          "note": "One error path exits early: if `acquireMulti` returns null, `curlCommand` records the error and returns with the timer still running. The timer is a local and nothing accumulates, so the run's totals stay honest, but that command contributes no wall time either."
+        }
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/test/soapbench/main.cxx",
+          "hunks": [0],
+          "focus": { "side": "new", "from": 748, "to": 848 },
+          "note": "the bar marks curlCommand, from the timer start at 752 to the accumulate at 847"
+        }
+      ]
+    },
+    {
+      "id": "governor-pin",
+      "title": "GovernorPin holds every CPU at its top frequency, and says so",
+      "covers": "why a scaling governor makes these figures meaningless, and how the pin is restored",
+      "body": [
+        "`CLOCK_THREAD_CPUTIME_ID` measures time, not cycles. This workload blocks on the network and sleeps between commands, so a scaling governor runs it at a low clock and every CPU figure comes out inflated. The comment gives the measurement: on lasso, under schedutil across a 100 MHz to 1.908 GHz range, the same `socket()` call cost about 85 us under sustained load and about 582 us right after a 50 ms sleep. Removing the pacing halved the per-transaction total.",
+        "So `GovernorPin` writes `performance` to every CPU's `scaling_governor` for the life of the object, and the destructor restores the previous value. Where cpufreq is absent it does nothing, so one binary works on every arch.",
+        { "heading": "Two passes, and the order matters" },
+        "The constructor reads every CPU's governor and minimum frequency first, then writes in a second pass. That is not tidiness. CPUs often share one cpufreq policy, so writing `performance` to cpu0 changes what cpu1 reports. Interleaving the read and the write would record `performance` as cpu1's original value, and the restore pass would then undo cpu0's correct restore.",
+        "Where `performance` cannot be written, because there is no such governor or no permission, the fallback raises `scaling_min_freq` to `scaling_max_freq` so whatever governor is in charge cannot clock down. Each saved entry remembers which of the two it did, and the destructor undoes only that one.",
+        "`report()` prints what happened, so every result is self-documenting about its clock conditions. It warns when not every CPU was pinned, which is the line to look for before trusting a figure.",
+        {
+          "note": "The scan stops at the first CPU whose `scaling_governor` is unreadable, and `report()` compares the pinned count against the number of CPUs it scanned rather than against the CPUs present. So an offline CPU in the middle of the range would end the scan early, leave the CPUs above it unpinned, and still print `pinned N/N` with no warning. Whether that can happen on these parts is open. Reading `/sys/devices/system/cpu/present` and comparing against it would close the question."
+        }
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/test/soapbench/main.cxx",
+          "hunks": [0],
+          "focus": { "side": "new", "from": 128, "to": 277 },
+          "note": "the bar marks the sysfs helpers and GovernorPin"
+        }
+      ]
+    },
+    {
+      "id": "syscall-cost",
+      "title": "The per-connection syscall cost is calibrated, then subtracted",
+      "covers": "`calibrateConnectionSyscallNs`, and the `--mode=diag` evidence behind it",
+      "body": [
+        "Both transports open a fresh connection per request. That is not a choice: peers answer every request with `Connection: close`.",
+        "On lasso that connection is expensive in a way it is not on an ordinary host. The comment reports a bare `socket()` at about 500 us of thread CPU in this process, against roughly 5 to 10 us elsewhere, with SELinux mounted permissive and auditd running.",
+        "Both arms pay it once per request, so it is an additive offset on each side. An additive offset compresses the ratio between the arms rather than scaling it, and it compresses by a platform-dependent amount. So a raw ratio from lasso and a raw ratio from fenway are not comparable until it is subtracted. Subtracting it restores both.",
+        "`calibrateConnectionSyscallNs` measures the exact sequence both transports perform: `socket`, `O_NONBLOCK`, a non-blocking `connect` that returns EINPROGRESS, and `close`. `main` runs 50 iterations before the command loop, prints the figure, and hands it to `report`, which subtracts it once per transaction.",
+        "The calibration needs an IPv4 literal. It parses the first peer with `inet_aton` and returns 0 on failure, so a run given a hostname reports a penalty of 0 and its net figure equals its raw figure. The printed line shows the penalty, so this is visible rather than silent.",
+        { "heading": "Why --mode=diag exists" },
+        "The in-path timers reported `socket()` at about 508 us per call on lasso, while a batched loop of `socket`, `fcntl`, `connect` and `close` reported 114 us for all four. That is a sixfold disagreement, in the opposite direction from fenway, where the two roughly agree. Coarse clock resolution cannot explain it, because quantisation is unbiased and the mean converges.",
+        "`runDiagnostics` settles it inside one process, with seven measurements: both clock resolutions, the cost of an empty measurement bracket, `socket()` timed per call and then batched, the same batch against `CLOCK_MONOTONIC`, `connect()` both ways, and `socket()` per call again with 2 MB of cache deliberately trashed between calls.",
+        "That last one is the hypothesis under test. In a real fan-out each `socket()` is separated by envelope building, HTTP formatting, polling and XML parsing, which evict the kernel's socket path from cache. If cache temperature is the mechanism, the cold-cache loop reproduces the larger figure.",
+        {
+          "note": "`--mode=diag` reuses `--count` as its iteration count, so it defaults to 100 samples. It runs after the governor pin and returns before either transport arm, so the diagnostics see the same clock conditions a measurement run sees."
+        }
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/test/soapbench/main.cxx",
+          "hunks": [0],
+          "focus": { "side": "new", "from": 279, "to": 466 },
+          "note": "the bar marks nowMonotonicNs, calibrateConnectionSyscallNs and runDiagnostics"
+        }
+      ]
+    },
+    {
+      "id": "reporting",
+      "title": "Every figure is printed with the qualification it needs",
+      "covers": "`report`, the ratio line, and how far the numbers can be pushed",
+      "body": [
+        "`report` prints one line per mode: transaction count, CPU per transaction, that figure net of the calibrated syscall cost, CPU per command, wall clock per command, and an error count. A mode with no completed transactions prints that instead of dividing by zero.",
+        "The two denominators are different on purpose. Per-command figures divide by `--count`, so a fan-out to three peers reports the cost of the whole command. Per-transaction figures divide by the transactions that actually completed.",
+        "The first failure prints on its own line under the mode, so a mode that fails cannot be mistaken for a mode that is cheap.",
+        "`main` prints a `curl/legacy` CPU ratio when both arms ran and both completed transactions. It is integer fixed-point to two decimal places, and it carries its own warning in the label.",
+        {
+          "note": "The file comment states the limit on all of this plainly, and it is the thing to repeat to anyone who quotes a number off this tool. Absolute figures here run higher than the in-player instrumentation reports, because this is a cold separate process competing with a live anacapa. Compare the ratio between modes on one CPU against the same ratio on another CPU. Do not compare an absolute against the player."
+        }
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/test/soapbench/main.cxx",
+          "hunks": [0],
+          "focus": { "side": "new", "from": 850, "to": 874 },
+          "note": "the bar marks report(); the ratio line main() prints is at 1008-1016"
+        }
+      ]
+    },
+    {
+      "id": "the-rest",
+      "title": "The rest: one meson target, one subdir, one redaction suppression",
+      "covers": "the three files outside `main.cxx`",
+      "body": [
+        "Nothing below changes player behaviour. It is here so the walkthrough covers the whole diff.",
+        "`soapbench/meson.build` declares one installed executable. Two entries in its dependency list carry comments worth reading. `libcurl_dep` is taken directly rather than through `MultiSession`, for the cep20 reason in step 4. `sonos_inprocess_events_dep` is linked explicitly because `protoclient_dep`'s library references `InProcessEvents` without propagating the dependency.",
+        "`sonos_http_dep` is still needed even though `MultiSession` is not used, because the arm uses the real `sonos::http::Headers` so its header cost matches the migrated client's.",
+        "`test/meson.build` reaches the new directory with an unconditional `subdir('soapbench')`, where the neighbouring `subdir` calls sit behind an `arch_attrs` test. That is intended, and the comment says so: comparing arches is the purpose, so the tool builds for every arch.",
+        "The redaction change adds one `suppress_file` line. It joins the existing block of suppressions for the UPnP `Master` channel parameter, which the public RenderingControl specification names. `soapbench` sends that parameter on both transports, so it hits the same word list `upnp_bulk_txn.h` does."
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/test/soapbench/meson.build",
+          "hunks": "all",
+          "note": "one executable, five dependencies, installed into tool_bin_install_dir"
+        },
+        {
+          "path": "all/oc/zone/test/meson.build",
+          "hunks": "all",
+          "note": "unconditional, unlike the arch-gated subdir calls above it"
+        },
+        {
+          "path": "all/mtools/redact/dirty_words_offensive.xml",
+          "hunks": "all",
+          "note": "the UPnP Master channel parameter, same suppression block as upnp_bulk_txn.h"
+        }
+      ]
+    }
+  ]
+}
