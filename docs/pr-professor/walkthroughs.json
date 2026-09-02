@@ -1,5 +1,19 @@
 [
   {
+    "pr": 47283,
+    "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+    "title": "SWPBL-270549: Route Wig line-in volume to groups",
+    "author": "yadongliusonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/47283",
+    "generated": "2026-09-02T22:00:25Z",
+    "steps": 11,
+    "page": "pdsw-sonos-controller-player-s2/pr-47283.html",
+    "files": 17,
+    "additions": 678,
+    "deletions": 102
+  },
+  {
     "pr": 570,
     "repo": "Sonos-Inc/player-connect-swift",
     "title": "PMA-32973: Route commands for cloud-only systems over MFE REST",
