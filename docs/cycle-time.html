@@ -1,0 +1,1421 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>PR cycle time</title>
+<style>
+:root {
+  --surface: #fcfcfb;
+  --plane: #f9f9f7;
+  --ink: #0b0b0b;
+  --ink2: #52514e;
+  --muted: #898781;
+  --rule: #e4e3de;
+  --grid: #e1e0d9;
+  --baseline: #c3c2b7;
+  --series: #2a78d6;
+  --series2: #eb6834;
+  --series3: #1baf7a;
+  --good: #0ca30c;
+  --warning: #fab219;
+  --serious: #ec835a;
+  --critical: #d03b3b;
+  --serious-ink: #a4451c;
+  --critical-ink: #a52a2a;
+  --accent: #2563a8;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --surface: #1a1a19;
+    --plane: #0d0d0d;
+    --ink: #ffffff;
+    --ink2: #c3c2b7;
+    --muted: #898781;
+    --rule: #302f2c;
+    --grid: #2c2c2a;
+    --baseline: #383835;
+    --series: #3987e5;
+    --series2: #d95926;
+    --series3: #199e70;
+    --serious-ink: #ec835a;
+    --critical-ink: #f07575;
+    --accent: #7fb0e8;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--plane); color: var(--ink);
+  font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 24px 20px 64px; }
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; }
+h1 { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+.sub { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.spacer { flex: 1 1 auto; }
+button, select {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 7px; padding: 5px 11px; cursor: pointer;
+}
+button:hover:not(:disabled), select:hover { border-color: var(--muted); }
+button:disabled { opacity: 0.55; cursor: default; }
+button.primary { background: var(--ink); color: var(--plane); border-color: var(--ink); }
+input {
+  font: inherit; font-size: 13px; padding: 5px 9px;
+  border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--ink);
+}
+input#scope { width: 250px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.panel { margin-top: 14px; padding: 15px 17px; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
+.panel h2 { font-size: 14.5px; margin: 0 0 8px; font-weight: 600; }
+.panel p { margin: 0 0 10px; font-size: 13px; color: var(--ink2); max-width: 74ch; }
+.panel p:last-of-type { margin-bottom: 0; }
+.hidden { display: none !important; }
+pre.cmd {
+  margin: 0 0 10px; padding: 9px 12px; background: var(--plane); border: 1px solid var(--rule);
+  border-radius: 7px; font-size: 12.5px; overflow-x: auto; display: flex; align-items: center; gap: 10px;
+}
+pre.cmd code { flex: 1 1 auto; }
+pre.cmd button { flex: none; font-size: 11.5px; padding: 2px 8px; }
+.note { font-size: 12px; color: var(--muted); }
+
+/* one filter row above everything it scopes */
+.filters { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin: 18px 0 14px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px;
+  padding: 4px 11px; border-radius: 999px; border: 1px solid var(--rule);
+  background: var(--surface); color: var(--ink2); cursor: pointer; user-select: none;
+}
+.chip:hover { border-color: var(--muted); }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--plane); border-color: var(--ink); }
+.chip .n { font-variant-numeric: tabular-nums; font-weight: 600; }
+.filters .lbl { font-size: 12px; color: var(--muted); margin-left: 4px; }
+
+/* progress: a cold load is minutes long, so it must be determinate */
+.prog { display: flex; align-items: center; gap: 11px; margin: 0 0 14px; }
+.pbar { flex: 1 1 auto; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--series) 14%, transparent); overflow: hidden; }
+.pbar i { display: block; height: 100%; width: 0; background: var(--series); border-radius: 3px; transition: width 0.2s; }
+@media (prefers-reduced-motion: reduce) { .pbar i { transition: none; } }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.tile { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 11px 14px; }
+.tile .k { font-size: 12px; color: var(--muted); }
+.tile .v { font-size: 24px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.25; }
+.tile .v small { font-size: 13px; font-weight: 500; color: var(--ink2); letter-spacing: 0; }
+
+.card { background: var(--surface); border: 1px solid var(--rule); border-radius: 11px; padding: 15px 17px 17px; margin-bottom: 14px; }
+.card > h2 { font-size: 14.5px; font-weight: 600; margin: 0; }
+.card > .cap { font-size: 12.5px; color: var(--ink2); margin: 3px 0 0; max-width: 82ch; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 12px; color: var(--ink2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.key { width: 9px; height: 9px; border-radius: 50%; background: var(--series); flex: none; }
+.key.s2 { background: var(--series2); }
+.key.s3 { background: var(--series3); }
+.key.line { width: 14px; height: 0; border-radius: 0; border-top: 2px solid var(--series); }
+.key.line.s2 { border-top-color: var(--series2); background: none; }
+.key.line.s3 { border-top-color: var(--series3); background: none; }
+.key.era { width: 0; height: 12px; border-radius: 0; border-left: 1px solid var(--serious); background: none; }
+
+/* ---- line chart. Lines are drawn in one SVG stretched with
+   preserveAspectRatio="none", which distorts geometry proportionally (exactly
+   what we want for a 0-100 coordinate space) while non-scaling-stroke keeps the
+   stroke a true 2px. Markers and every piece of TEXT stay as HTML positioned in
+   percentages, so nothing is ever scaled into blurriness. ---- */
+.lcwrap { margin-top: 16px; padding-left: 42px; }
+.lc { position: relative; height: 250px; }
+.lc svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.lc .lgrid { position: absolute; left: 0; right: 0; border-top: 1px solid var(--grid); }
+.lc .lgrid b {
+  position: absolute; left: -40px; top: -8px; width: 36px; text-align: right;
+  font: 11px/1 ui-sans-serif, system-ui, sans-serif; font-weight: 400;
+  color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.lc .era { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--serious); }
+/* Sits at the BOTTOM: the top of the plot is where the slowest series lives, and
+   the label collided with it there. */
+.lc .eralab {
+  position: absolute; bottom: 2px; font-size: 10.5px; color: var(--serious-ink);
+  white-space: nowrap; padding-left: 4px;
+}
+.mk {
+  position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px;
+  border-radius: 50%; background: var(--series); box-shadow: 0 0 0 2px var(--surface); z-index: 2;
+}
+.mk.s2 { background: var(--series2); }
+.mk.s3 { background: var(--series3); }
+.endlab {
+  position: absolute; transform: translateY(-50%); margin-left: 8px; font-size: 11.5px;
+  font-variant-numeric: tabular-nums; color: var(--ink2); white-space: nowrap;
+}
+/* Near the right edge the label would leave the card, so it flips to the inside
+   of its own line-end instead. */
+.endlab.flip { transform: translate(-100%, -50%); margin-left: -8px; }
+/* hover column: full-height hit target per x position, wider than the markers */
+.hitcol { position: absolute; top: 0; bottom: 0; cursor: pointer; z-index: 3; }
+.hitcol.on { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.lcaxis { display: flex; margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--baseline); }
+.lcaxis div {
+  flex: 1 1 0; text-align: center; font-size: 10px; color: var(--muted);
+  font-variant-numeric: tabular-nums; overflow: hidden; white-space: nowrap;
+}
+
+/* vertical bar chart (volume, bands, size) */
+.hist { display: flex; align-items: flex-end; gap: 2px; height: 170px; position: relative; }
+.hgrid { position: absolute; left: 0; right: 0; border-top: 1px solid var(--grid); }
+.hgrid b { position: absolute; left: -40px; top: -8px; width: 36px; text-align: right; font: 11px/1 ui-sans-serif, system-ui, sans-serif; color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 400; }
+.bin { flex: 1 1 0; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; position: relative; }
+.bin .bar { background: var(--series); border-radius: 4px 4px 0 0; width: 100%; }
+.bin.part .bar {
+  background: repeating-linear-gradient(45deg,
+    var(--series) 0 5px, color-mix(in srgb, var(--series) 45%, var(--surface)) 5px 10px);
+}
+.bin:hover .bar { background: color-mix(in srgb, var(--series) 78%, var(--ink)); }
+.bin .cap { position: absolute; left: 0; right: 0; text-align: center; font-size: 11px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.histaxis { display: flex; gap: 2px; margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--baseline); }
+.histaxis div { flex: 1 1 0; text-align: center; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; }
+.plotpad { padding-left: 42px; margin-top: 16px; }
+
+/* horizontal cumulative bars */
+.cum { margin-top: 14px; display: flex; flex-direction: column; gap: 5px; }
+.crow { display: flex; align-items: center; gap: 11px; border-radius: 4px; }
+.crow:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.crow .clab { width: 62px; flex: none; text-align: right; font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.crow .ctrack { flex: 1 1 auto; height: 14px; border-radius: 3px; background: color-mix(in srgb, var(--series) 9%, transparent); }
+.crow .cbar { height: 100%; background: var(--series); border-radius: 0 4px 4px 0; }
+.crow .cval { width: 104px; flex: none; text-align: right; font-size: 12.5px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.crow .cpct { color: var(--muted); font-size: 11.5px; margin-left: 7px; }
+
+.bin.hit, .crow.hit { cursor: pointer; }
+.bin.on .bar, .crow.on .cbar { background: color-mix(in srgb, var(--series) 72%, var(--ink)); }
+.crow.on .clab, .crow.on .cval { color: var(--ink); font-weight: 600; }
+.bin.on::after { content: ""; position: absolute; left: 2px; right: 2px; bottom: -5px; height: 2px; border-radius: 1px; background: var(--ink); }
+
+.drill { margin-top: 16px; padding-top: 13px; border-top: 1px solid var(--rule); }
+.dhead { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--ink2); }
+.dhead strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.dhead .dclose { margin-left: auto; font-size: 11.5px; padding: 3px 9px; }
+.drill .tscroll { max-height: 340px; }
+
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th, td {
+  text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--rule);
+  vertical-align: top; overflow-wrap: anywhere;
+}
+th { color: var(--muted); font-weight: 500; font-size: 11.5px; position: sticky; top: 0; background: var(--surface); }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tscroll { max-height: 560px; overflow: auto; margin-top: 10px; }
+
+#tip {
+  position: fixed; z-index: 20; pointer-events: none; opacity: 0; transition: opacity 0.08s;
+  max-width: 340px; padding: 8px 11px; border-radius: 8px; font-size: 12px; line-height: 1.45;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--rule);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+#tip.on { opacity: 1; }
+#tip .tt { font-weight: 550; display: block; margin-bottom: 2px; }
+#tip .tm { color: var(--muted); font-variant-numeric: tabular-nums; }
+#tip .tr { display: flex; gap: 8px; align-items: baseline; }
+#tip .tr i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+@media (prefers-reduced-motion: reduce) { #tip { transition: none; } }
+
+.empty { color: var(--muted); padding: 36px 0; text-align: center; }
+.err { color: var(--critical-ink); font-size: 12.5px; margin-top: 12px; }
+.warn { color: var(--serious-ink); font-size: 12.5px; margin-top: 8px; }
+.foot { color: var(--muted); font-size: 11.5px; margin-top: 22px; }
+.foot button { font-size: 11px; padding: 2px 8px; margin-left: 6px; }
+.loading { opacity: 0.45; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>PR cycle time</h1>
+    <span class="sub" id="stamp"></span>
+    <span class="spacer"></span>
+    <div class="row">
+      <input id="scope" type="text" spellcheck="false" autocomplete="off" aria-label="GitHub search scope">
+      <button id="refresh">Refresh</button>
+      <button id="tokenBtn">Token…</button>
+    </div>
+  </header>
+
+  <!-- Shares the token key with the other pages, so one paste covers all of them. -->
+  <div class="panel hidden" id="tokenPanel">
+    <h2 id="tokenTitle">One-time setup</h2>
+    <div id="tokenHelp">
+      <p>
+        This page reads the GitHub API directly from your browser, so it needs a token of your
+        own. Nothing is stored on a server — the token stays in this browser's
+        <code>localStorage</code>, and the page can only ever show you what you can already
+        see on GitHub.
+      </p>
+      <p>If you have the <code>gh</code> CLI set up, this is the whole thing — run it, then paste the output below:</p>
+      <pre class="cmd"><code>gh auth token</code><button id="copyCmd">Copy</button></pre>
+    </div>
+    <div class="row">
+      <input type="password" id="tokenInput" placeholder="ghp_… / github_pat_…" autocomplete="off" spellcheck="false" style="width:min(340px,100%)">
+      <button id="tokenSave" class="primary">Save</button>
+      <button id="tokenClear">Clear</button>
+      <span class="sub" id="tokenState"></span>
+    </div>
+    <p class="note" id="tokenAlt" style="margin-top:10px">
+      No <code>gh</code>? A <strong>classic</strong> token with the <code>repo</code> scope works —
+      after creating it, use <em>Configure SSO → Authorize</em> for the org or it will 401 on
+      private repos. Fine-grained tokens against an org often need owner approval first.
+      You'll need to do this once per browser.
+    </p>
+  </div>
+
+  <div class="prog hidden" id="prog">
+    <div class="pbar"><i id="pfill"></i></div>
+    <span class="sub" id="ptext"></span>
+    <button id="pcancel">Cancel</button>
+  </div>
+
+  <div class="filters hidden" id="filters">
+    <span class="lbl">window</span>
+    <select id="months" aria-label="How many months of history">
+      <option value="12">12 months</option>
+      <option value="24">24 months</option>
+      <option value="36" selected>36 months</option>
+    </select>
+    <button class="chip" id="fBots" aria-pressed="false">Include bots <span class="n" id="nBots"></span></button>
+    <button class="chip" id="fOpen" aria-pressed="true">Include open approved <span class="n" id="nOpen"></span></button>
+    <span class="spacer"></span>
+    <button class="chip" id="fTable" aria-pressed="false">Table view</button>
+  </div>
+
+  <div id="body"></div>
+  <p class="warn" id="warn"></p>
+  <p class="err" id="err"></p>
+  <p class="foot" id="foot"></p>
+</div>
+<div id="tip" role="tooltip"></div>
+
+<script>
+/* ============================================================== config ==== */
+const TOKEN_KEY = "prdash_token";          // shared with the sibling dashboards
+const DEFAULT_SCOPE = "repo:Sonos-Inc/pdsw-sonos-controller-player-s2"; // set at publish time
+const API = "https://api.github.com/graphql";
+const CAP = 1000;            // GitHub search hard cap per query
+const SPLIT_ABOVE = 900;     // bisect above this: margin for drift while paging
+// Measured over a full 914-PR month, walking to the end at each size:
+//   first=100 -> completes, but took 13 retries across 10 pages (flaky)
+//   first=75  -> completes, 13 pages, ZERO retries
+//   first=50  -> completes, 19 pages, zero retries
+// So 75 is the sweet spot: 32% fewer requests than 50 at no reliability cost.
+// Testing only page 1 is misleading — 100 looks fine there and fails deeper in.
+const PAGE_N = 75;
+const PAGE_FALLBACK = 25;
+const EPOCH0 = Date.UTC(2023, 0, 1);
+const CACHE_V = 1;
+const SEAL_GRACE_MS = 2 * 3600e3;   // covers search-index lag and clock skew
+const ERA_MONTH = "2025-12";        // first Copilot-agent PR in this repo (#40303)
+
+// Cycle-time breakpoints, in MINUTES. The distribution's median is ~30-60min and
+// ~70% lands under 4h, so the day-scale breakpoints used by the open-PR page are
+// useless here — everything would fall in one band.
+const CYCLE_BREAKS = [
+  { m: 60, label: "1h" }, { m: 240, label: "4h" }, { m: 720, label: "12h" },
+  { m: 1440, label: "1d" }, { m: 2880, label: "2d" }, { m: 5760, label: "4d" },
+  { m: 10080, label: "1w" }, { m: 20160, label: "2w" },
+];
+const SIZE_BUCKETS = [
+  { hi: 10, label: "≤10" }, { hi: 50, label: "11–50" }, { hi: 100, label: "51–100" },
+  { hi: 500, label: "101–500" }, { hi: 1000, label: "501–1k" }, { hi: Infinity, label: ">1k" },
+];
+
+const BOT_NAME = (l) =>
+  /^(pr-build-test|github-actions|dependabot|renovate|sve-github-app)/i.test(l || "") ||
+  /(\[bot\]|-bot|-github-app)$/i.test(l || "");
+const IS_COPILOT = (l) => /^copilot(-swe-agent)?$/i.test(l || "");
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = (n) => n.toLocaleString();
+
+/* ============================================================ formatting == */
+function durMin(m) {
+  if (m == null) return "—";
+  const a = Math.abs(m);
+  if (a < 60) return Math.round(m) + "m";
+  if (a < 1440) { const h = m / 60; return (Math.abs(h) < 10 ? h.toFixed(1) : Math.round(h)) + "h"; }
+  const d = m / 1440;
+  return (Math.abs(d) < 10 ? d.toFixed(1) : Math.round(d)) + "d";
+}
+const plainLabel = (s) => String(s).replace(/&lt;/g, "under ").replace(/&gt;/g, "over ");
+const monthLabel = (m) => {
+  const [y, mo] = m.split("-");
+  return ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][+mo - 1]
+    + (mo === "01" ? " " + y : "");
+};
+const pctText = (p) => (p > 0 && p < 0.5 ? "&lt;1%" : Math.round(p) + "%");
+
+/* ================================================================ state === */
+let state = {
+  rows: [],            // distilled rows, see distil()
+  authors: [], aIdx: new Map(), authorBot: [],
+  bases: [], bIdx: new Map(),
+  scope: DEFAULT_SCOPE,
+  months: [],          // month keys in range, ascending
+  partial: [],         // months that could not be completed
+  fetchedAt: null,
+  cacheBytes: 0, cacheMonths: 0, cacheOn: true,
+};
+// months is read from the select at boot, not hardcoded — otherwise editing the
+// markup's `selected` option silently disagrees with what actually gets fetched.
+let ui = { months: 36, bots: false, open: true, table: false };
+let sel = null;        // { key, i }
+let charts = {};
+let gen = 0;           // load generation, so a cancelled load cannot clobber a newer one
+let abort = null;
+let stats = { phase: "", monthsDone: 0, monthsTotal: 0, prsDone: 0, prsTotal: 0, reqs: 0, retries: 0, cur: "", t0: 0 };
+
+const internAuthor = (login, isBot) => {
+  let i = state.aIdx.get(login);
+  if (i === undefined) {
+    i = state.authors.length;
+    state.authors.push(login);
+    state.authorBot.push(isBot ? 1 : 0);
+    state.aIdx.set(login, i);
+  } else if (isBot) { state.authorBot[i] = 1; }
+  return i;
+};
+const internBase = (b) => {
+  let i = state.bIdx.get(b);
+  if (i === undefined) { i = state.bases.length; state.bases.push(b); state.bIdx.set(b, i); }
+  return i;
+};
+
+/* Row tuple — positional to keep 21k rows inside the storage budget.
+   [0]=number [1]=authorIdx [2]=ready(min since EPOCH0) [3]=approvalDelta(min|null)
+   [4]=mergeDelta(min|null) [5]=size(+/-) [6]=changedFiles [7]=flags [8]=baseIdx
+   flags: 1=started as draft, 2=via Copilot, 4=still open (not merged) */
+const F_DRAFT = 1, F_COPILOT = 2, F_OPEN = 4;
+const R_N = 0, R_A = 1, R_T0 = 2, R_DA = 3, R_DM = 4, R_SZ = 5, R_FI = 6, R_FL = 7, R_B = 8;
+
+const toMin = (iso) => Math.round((Date.parse(iso) - EPOCH0) / 60000);
+const readyMs = (r) => EPOCH0 + r[R_T0] * 60000;
+const apprMs = (r) => (r[R_DA] == null ? null : readyMs(r) + r[R_DA] * 60000);
+const isBotRow = (r) => state.authorBot[r[R_A]] === 1;
+const monthOf = (ms) => {
+  const d = new Date(ms);
+  return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0");
+};
+
+function distil(n) {
+  const login = (n.author && n.author.login) || "(unknown)";
+  const botType = !!(n.author && n.author.__typename === "Bot");
+  let author = login, viaCopilot = false;
+  if (IS_COPILOT(login)) {
+    const humans = ((n.assignees && n.assignees.nodes) || [])
+      .map((a) => a && a.login).filter((l) => l && !BOT_NAME(l) && !IS_COPILOT(l));
+    if (humans.length === 1) { author = humans[0]; viaCopilot = true; }
+  }
+  // Draft origin: the FIRST ready-for-review event, or creation if never a draft.
+  const readyNodes = ((n.timelineItems && n.timelineItems.nodes) || [])
+    .map((e) => e && e.createdAt).filter(Boolean).sort();
+  const startedDraft = readyNodes.length > 0;
+  const readyIso = startedDraft ? readyNodes[0] : n.createdAt;
+  // First approval: min submittedAt, not node 0 — cheap insurance against ordering.
+  const apps = ((n.reviews && n.reviews.nodes) || [])
+    .map((a) => a && a.submittedAt).filter(Boolean);
+  const t0 = toMin(readyIso);
+  const dA = apps.length ? Math.round((Date.parse(apps.reduce((a, b) => (a < b ? a : b))) - Date.parse(readyIso)) / 60000) : null;
+  const dM = n.mergedAt ? Math.round((Date.parse(n.mergedAt) - Date.parse(readyIso)) / 60000) : null;
+  const fl = (startedDraft ? F_DRAFT : 0) | (viaCopilot ? F_COPILOT : 0) | (n.mergedAt ? 0 : F_OPEN);
+  return [n.number, internAuthor(author, botType && !viaCopilot), t0, dA, dM,
+          (n.additions || 0) + (n.deletions || 0), n.changedFiles || 0, fl,
+          internBase(n.baseRefName || "")];
+}
+
+/* ================================================================ queries = */
+const CNT_GQL = `query($q:String!){ search(query:$q, type:ISSUE, first:1){ issueCount } }`;
+
+// Deliberately slim: no id/title/url/repository. Selecting those makes the API
+// 502 at first:100; without them first:100 is reliable, which halves the walk.
+const FETCH_GQL = `
+query($q:String!, $n:Int!, $after:String) {
+  rateLimit { remaining }
+  search(query:$q, type:ISSUE, first:$n, after:$after) {
+    issueCount pageInfo { hasNextPage endCursor }
+    nodes { ... on PullRequest {
+      number createdAt mergedAt baseRefName additions deletions changedFiles
+      author { __typename login }
+      assignees(first: 10) { nodes { login } }
+      timelineItems(itemTypes:[READY_FOR_REVIEW_EVENT], first: 2) {
+        nodes { ... on ReadyForReviewEvent { createdAt } } }
+      reviews(states: APPROVED, first: 5) { nodes { submittedAt } }
+    } }
+  }
+}`;
+
+const RETRYABLE = new Set([429, 500, 502, 503, 504]);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const jitter = (ms) => ms * (0.7 + 0.4 * Math.random());
+
+async function gql(query, variables) {
+  const tok = localStorage.getItem(TOKEN_KEY);
+  for (let a = 0; ; a++) {
+    let r;
+    try {
+      r = await fetch(API, {
+        method: "POST", signal: abort ? abort.signal : undefined,
+        headers: { Authorization: "bearer " + tok, "Content-Type": "application/json" },
+        body: JSON.stringify({ query, variables }),
+      });
+    } catch (e) {
+      if ((abort && abort.signal.aborted) || a >= 4) throw e;
+      stats.retries++; onProgress(); await sleep(jitter(800 * 2 ** a)); continue;
+    }
+    if (r.status === 401) throw new Error("token rejected (401) — it may be expired or revoked. Open “Token…” and paste a fresh one.");
+    if (RETRYABLE.has(r.status)) {
+      if (a >= 4) throw new Error("GitHub returned HTTP " + r.status + " repeatedly");
+      stats.retries++; onProgress();
+      await sleep(jitter(Math.min(800 * 2 ** a, 20000))); continue;
+    }
+    const j = await r.json().catch(() => null);
+    if (!j) {
+      if (a >= 4) throw new Error("unreadable response from GitHub");
+      stats.retries++; onProgress(); await sleep(jitter(800 * 2 ** a)); continue;
+    }
+    if (!r.ok) throw new Error(j.message || ("HTTP " + r.status));
+    if (j.errors) {
+      const msg = j.errors.map((e) => e.message).join("; ");
+      if (a < 4 && /rate limit|timeout|something went wrong|internal/i.test(msg)) {
+        stats.retries++; onProgress(); await sleep(jitter(800 * 2 ** a)); continue;
+      }
+      throw new Error(msg);
+    }
+    stats.reqs++;
+    return j.data;
+  }
+}
+
+/* ============================================================== windowing = */
+const pad = (n) => String(n).padStart(2, "0");
+const monthStartMs = (m) => Date.UTC(+m.slice(0, 4), +m.slice(5) - 1, 1);
+const monthEndMs = (m) => Date.UTC(+m.slice(0, 4), +m.slice(5), 1);
+const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
+const sealed = (m) => Date.now() >= monthEndMs(m) + SEAL_GRACE_MS;
+
+function monthsBack(n) {
+  const out = [];
+  const d = new Date();
+  let y = d.getUTCFullYear(), mo = d.getUTCMonth();
+  for (let i = 0; i < n; i++) {
+    out.push(y + "-" + pad(mo + 1));
+    if (--mo < 0) { mo = 11; y--; }
+  }
+  return out.reverse();
+}
+
+const qFor = (w) => `${state.scope} is:pr is:merged merged:${w.from}..${w.to}`;
+
+// Count first, then bisect anything that could hit the 1000-result cap. The
+// counts also give a determinate progress total and the completeness assertion.
+async function planMonth(m) {
+  const stack = [{ m, from: iso(monthStartMs(m)), to: iso(monthEndMs(m) - 1000) }];
+  const out = [];
+  while (stack.length) {
+    const w = stack.pop();
+    const d = await gql(CNT_GQL, { q: qFor(w) });
+    w.exp = d.search.issueCount;
+    if (!w.exp) continue;
+    if (w.exp <= SPLIT_ABOVE) { out.push(w); continue; }
+    const a = Date.parse(w.from), b = Date.parse(w.to);
+    if (b - a <= 86400000) { w.overCap = true; out.push(w); continue; }
+    // split on a day boundary: readable windows, and volume is roughly uniform
+    const mid = Math.floor((a + b) / 2 / 86400000) * 86400000;
+    if (mid <= a || mid >= b) { w.overCap = true; out.push(w); continue; }
+    stack.push({ m, from: w.from, to: iso(mid - 1000) }, { m, from: iso(mid), to: w.to });
+  }
+  return out;
+}
+
+async function fetchWindow(w, n) {
+  const seen = new Map();
+  let after = null, count = null, skipped = 0;
+  const maxPages = Math.ceil(Math.min(w.exp || CAP, CAP) / n) + 2;
+  for (let page = 0; page < maxPages; page++) {
+    const d = await gql(FETCH_GQL, { q: qFor(w), n, after });
+    const s = d.search;
+    if (count === null) count = s.issueCount;
+    if (s.issueCount > CAP) return { status: "over-cap", count: s.issueCount };
+    for (const nd of s.nodes) {
+      if (!nd || !nd.number) { skipped++; continue; }
+      seen.set(nd.number, distil(nd));
+    }
+    stats.prsDone += s.nodes.length; onProgress();
+    if (!s.pageInfo.hasNextPage) break;
+    after = s.pageInfo.endCursor;
+  }
+  return { status: "ok", rows: [...seen.values()], count, skipped };
+}
+
+// A window is trusted only if every one of these holds. The in-window check is
+// the one that earns its keep: it catches a wrong reading of `merged:` date
+// semantics immediately instead of as an unexplained dip months later.
+function windowComplete(w, r) {
+  if (r.status !== "ok" || w.overCap) return false;
+  if (r.count > CAP) return false;
+  if (r.rows.length + r.skipped !== r.count) return false;
+  if (w.exp != null && r.count !== w.exp && !w.live) return false;
+  const a = Date.parse(w.from), b = Date.parse(w.to);
+  return r.rows.every((x) => {
+    if (x[R_DM] == null) return false;              // merged window must yield merged PRs
+    const t = readyMs(x) + x[R_DM] * 60000;
+    return t >= a - 1000 && t <= b + 1000;
+  });
+}
+
+/* ================================================================== cache = */
+const hashScope = (s) => {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+};
+const metaKey = () => `prcycle_v${CACHE_V}_meta`;
+const rowsKey = (m) => `prcycle_v${CACHE_V}_rows_${hashScope(state.scope)}_${m}`;
+
+function readMeta() {
+  try {
+    const j = JSON.parse(localStorage.getItem(metaKey()) || "null");
+    if (!j || j.v !== CACHE_V) return null;
+    return j;
+  } catch (e) { return null; }
+}
+function writeMeta(meta) { return cachePut(metaKey(), JSON.stringify(meta)); }
+
+function cachePut(key, str) {
+  if (!state.cacheOn) return false;
+  try { localStorage.setItem(key, str); return true; } catch (e) {
+    const quota = e && (e.name === "QuotaExceededError"
+      || e.name === "NS_ERROR_DOM_QUOTA_REACHED" || e.code === 22);
+    if (!quota) { state.cacheOn = false; return false; }
+    const meta = readMeta() || { v: CACHE_V, months: {} };
+    const keys = Object.keys(meta.months).sort();     // oldest month first
+    for (const k of keys) {
+      try { localStorage.removeItem(`prcycle_v${CACHE_V}_rows_${k.replace("|", "_")}`); } catch (e2) {}
+      delete meta.months[k];
+      try {
+        localStorage.setItem(metaKey(), JSON.stringify(meta));
+        localStorage.setItem(key, str);
+        return true;
+      } catch (e3) { if (!(e3 && (e3.code === 22 || /quota/i.test(e3.name || "")))) break; }
+    }
+    state.cacheOn = false;
+    return false;
+  }
+}
+
+// Cached rows are re-asserted on read: a truncated or half-written value must
+// never be believed, because a silently wrong cache is the worst outcome here.
+function cacheGet(m, expect) {
+  try {
+    const raw = localStorage.getItem(rowsKey(m));
+    if (!raw) return null;
+    const rows = JSON.parse(raw);
+    if (!Array.isArray(rows)) return null;
+    if (expect != null && rows.length !== expect) return null;
+    if (!rows.every((r) => Array.isArray(r) && r.length === 9)) return null;
+    return { rows, bytes: raw.length };
+  } catch (e) { return null; }
+}
+
+/* =============================================================== progress = */
+let lastPaint = 0;
+function onProgress() {
+  const now = Date.now();
+  if (now - lastPaint < 120) return;
+  lastPaint = now;
+  const frac = stats.phase === "plan"
+    ? 0.12 * (stats.monthsDone / Math.max(1, stats.monthsTotal))
+    : 0.12 + 0.88 * (stats.prsDone / Math.max(1, stats.prsTotal));
+  $("pfill").style.width = (Math.min(1, frac) * 100).toFixed(1) + "%";
+  const elapsed = (now - stats.t0) / 1000;
+  const eta = stats.prsDone > 200 && stats.prsTotal > stats.prsDone
+    ? ` · ~${Math.max(5, Math.round((elapsed / stats.prsDone) * (stats.prsTotal - stats.prsDone) / 5) * 5)}s left` : "";
+  $("ptext").textContent = stats.phase === "plan"
+    ? `Planning ${stats.monthsDone}/${stats.monthsTotal} months…`
+    : `${fmt(stats.prsDone)} of ${fmt(stats.prsTotal)} PRs · ${stats.cur}`
+      + ` · ${stats.reqs} requests${stats.retries ? ` · ${stats.retries} retries` : ""}${eta}`;
+}
+
+/* =================================================================== load = */
+async function load() {
+  const tok = localStorage.getItem(TOKEN_KEY);
+  if (!tok) { render(); return; }
+  const myGen = ++gen;
+  abort = new AbortController();
+  const btn = $("refresh");
+  btn.disabled = true; btn.textContent = "Loading…";
+  $("err").textContent = ""; $("warn").textContent = "";
+  $("prog").classList.remove("hidden");
+  $("body").classList.add("loading");
+  stats = { phase: "plan", monthsDone: 0, monthsTotal: 0, prsDone: 0, prsTotal: 0,
+            reqs: 0, retries: 0, cur: "", t0: Date.now() };
+
+  // A scope or window change invalidates the in-memory dataset, not the cache.
+  state.rows = []; state.authors = []; state.aIdx = new Map(); state.authorBot = [];
+  state.bases = []; state.bIdx = new Map(); state.partial = [];
+  state.cacheBytes = 0; state.cacheMonths = 0;
+
+  try {
+    const months = monthsBack(ui.months);
+    state.months = months;
+    let meta = readMeta() || { v: CACHE_V, months: {} };
+    const sh = hashScope(state.scope);
+
+    // ---- phase A: plan only the months that are not cache hits
+    const plans = new Map();
+    const hits = new Map();
+    stats.monthsTotal = months.length;
+    for (const m of months.slice().reverse()) {          // newest first
+      if (gen !== myGen) return;
+      const mk = sh + "|" + m;
+      const rec = meta.months[mk];
+      if (sealed(m) && rec && rec.complete) {
+        const got = cacheGet(m, rec.n);
+        if (got) {
+          hits.set(m, got);
+          stats.monthsDone++; onProgress();
+          continue;
+        }
+      }
+      stats.cur = monthLabel(m);
+      plans.set(m, await planMonth(m));
+      stats.monthsDone++; onProgress();
+    }
+    stats.prsTotal = [...plans.values()].flat().reduce((a, w) => a + (w.exp || 0), 0);
+    stats.phase = "fetch";
+
+    // cached rows go in first so the charts have something immediately
+    for (const [m, got] of hits) {
+      state.rows.push(...got.rows);
+      state.cacheBytes += got.bytes; state.cacheMonths++;
+    }
+    // cached rows carry indices into the CACHED intern tables, so rebuild those
+    if (hits.size) {
+      const cm = meta.tables && meta.tables[sh];
+      if (cm && Array.isArray(cm.authors)) {
+        state.authors = cm.authors.slice();
+        state.authorBot = (cm.authorBot || "").split("").map(Number);
+        state.bases = (cm.bases || []).slice();
+        state.authors.forEach((a, i) => state.aIdx.set(a, i));
+        state.bases.forEach((b, i) => state.bIdx.set(b, i));
+      } else {
+        // tables missing -> the row indices are meaningless; drop the cache
+        state.rows = []; state.cacheBytes = 0; state.cacheMonths = 0;
+        for (const m of hits.keys()) { try { localStorage.removeItem(rowsKey(m)); } catch (e) {} }
+        hits.clear();
+        for (const m of months) if (!plans.has(m)) plans.set(m, await planMonth(m));
+        stats.prsTotal = [...plans.values()].flat().reduce((a, w) => a + (w.exp || 0), 0);
+      }
+    }
+    if (gen !== myGen) return;
+    render();
+
+    // ---- phase B: fetch, newest month first, rendering as each completes
+    for (const m of [...plans.keys()]) {
+      if (gen !== myGen) return;
+      stats.cur = monthLabel(m);
+      const live = !sealed(m);
+      let ok = true;
+      const monthRows = [];
+      let queue = plans.get(m);
+      for (let qi = 0; qi < queue.length; qi++) {
+        const w = queue[qi];
+        w.live = live;
+        let r = await fetchWindow(w, PAGE_N);
+        if (r.status === "over-cap") {                 // re-plan this window finer
+          const sub = await planMonth(m);
+          queue = sub; qi = -1; monthRows.length = 0;
+          continue;
+        }
+        if (!windowComplete(w, r)) {
+          r = await fetchWindow(w, PAGE_FALLBACK);
+          if (!windowComplete(w, r)) { ok = false; break; }
+        }
+        monthRows.push(...r.rows);
+      }
+      if (gen !== myGen) return;
+      if (!ok) { state.partial.push(m); }
+      else {
+        state.rows.push(...monthRows);
+        if (sealed(m)) {
+          const mk = sh + "|" + m;
+          meta.months[mk] = { n: monthRows.length, complete: true, fetchedAt: new Date().toISOString() };
+          meta.tables = meta.tables || {};
+          meta.tables[sh] = { authors: state.authors, authorBot: state.authorBot.join(""), bases: state.bases };
+          meta.scopes = meta.scopes || {}; meta.scopes[sh] = state.scope;
+          if (cachePut(rowsKey(m), JSON.stringify(monthRows))) {
+            writeMeta(meta);
+            state.cacheMonths++;
+          }
+        }
+      }
+      state.fetchedAt = new Date().toISOString();
+      render();
+    }
+
+    // ---- right-edge fill: PRs approved recently but not merged yet are invisible
+    // to a `merged:` query, and we bucket by approval date, so without these the
+    // newest months would be under-counted.
+    if (gen !== myGen) return;
+    stats.cur = "open PRs";
+    await fetchOpenApproved();
+    if (gen !== myGen) return;
+
+    state.fetchedAt = new Date().toISOString();
+    render();
+    if (state.partial.length) {
+      $("warn").textContent = "Incomplete months (not cached, shown hatched): "
+        + state.partial.map(monthLabel).join(", ") + " — press Refresh to retry.";
+    }
+  } catch (e) {
+    if (!(abort && abort.signal.aborted)) $("err").textContent = "Could not load: " + e.message;
+  } finally {
+    if (gen === myGen) {
+      btn.disabled = false; btn.textContent = "Refresh";
+      $("prog").classList.add("hidden");
+      $("body").classList.remove("loading");
+    }
+  }
+}
+
+async function fetchOpenApproved() {
+  let after = null;
+  for (let page = 0; page < 12; page++) {
+    const d = await gql(FETCH_GQL, {
+      q: `${state.scope} is:pr is:open`, n: PAGE_N, after,
+    });
+    const s = d.search;
+    for (const nd of s.nodes) {
+      if (!nd || !nd.number) continue;
+      const r = distil(nd);
+      if (r[R_DA] == null) continue;        // only approved ones fill the edge
+      state.rows.push(r);
+    }
+    stats.prsDone += s.nodes.length; onProgress();
+    if (!s.pageInfo.hasNextPage) break;
+    after = s.pageInfo.endCursor;
+  }
+}
+
+/* ================================================================ tooltip = */
+const tip = $("tip");
+function showTip(e, html) {
+  tip.innerHTML = html;
+  tip.classList.add("on");
+  const r = tip.getBoundingClientRect();
+  const t = e.currentTarget.getBoundingClientRect();
+  const x = (e.clientX || t.left + t.width / 2) + 14;
+  const y = (e.clientY || t.top) + 14;
+  tip.style.left = Math.min(x, innerWidth - r.width - 8) + "px";
+  tip.style.top = Math.min(y, innerHeight - r.height - 8) + "px";
+}
+const hideTip = () => tip.classList.remove("on");
+addEventListener("scroll", hideTip, { passive: true });
+
+/* ================================================================ analysis = */
+function visible() {
+  return state.rows.filter((r) =>
+    (ui.bots || !isBotRow(r)) && (ui.open || !(r[R_FL] & F_OPEN)));
+}
+// Cycle time is only defined for PRs that got an approval, and only when the
+// approval came after the PR became reviewable. Both exclusions are surfaced on
+// the page rather than applied silently.
+const cycleOf = (r) => (r[R_DA] == null || r[R_DA] < 0 ? null : r[R_DA]);
+
+function pct(sorted, p) {
+  if (!sorted.length) return null;
+  return sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(p * (sorted.length - 1))))];
+}
+
+function byMonth(rows) {
+  const map = new Map();
+  for (const m of state.months) map.set(m, { m, all: [], cyc: [], noAppr: 0, neg: 0, open: 0 });
+  for (const r of rows) {
+    const a = apprMs(r);
+    const key = a == null ? null : monthOf(a);
+    const g = key && map.get(key);
+    if (!g) continue;
+    g.all.push(r);
+    if (r[R_FL] & F_OPEN) g.open++;
+    // Reaching here means the PR HAS an approval date (or apprMs would have been
+    // null and it would have been skipped), so a null cycle can only mean the
+    // approval landed before the PR was ready.
+    const c = cycleOf(r);
+    if (c == null) g.neg++;
+    else g.cyc.push(c);
+  }
+  // PRs with no approval never land in a bucket above (they have no approval
+  // date), so count them separately, by merge month, for the coverage panel.
+  for (const r of rows) {
+    if (r[R_DA] != null || r[R_DM] == null) continue;
+    const g = map.get(monthOf(readyMs(r) + r[R_DM] * 60000));
+    if (g) { g.noAppr++; g.all.push(r); }
+  }
+  for (const g of map.values()) g.cyc.sort((a, b) => a - b);
+  return state.months.map((m) => map.get(m));
+}
+
+/* ================================================================== charts = */
+function bandsOf(bs) {
+  return bs.map((b, i) => ({
+    lo: i === 0 ? 0 : bs[i - 1].m, hi: b.m,
+    label: i === 0 ? "&lt;" + b.label : bs[i - 1].label + "–" + b.label,
+  })).concat([{ lo: bs[bs.length - 1].m, hi: Infinity, label: "&gt;" + bs[bs.length - 1].label }]);
+}
+
+// y scale for the trend: log over minutes, floored so a 1-minute approval does
+// not stretch the axis over four useless decades.
+const Y_FLOOR = 15, Y_TOP = 20160;
+function yScale(maxV) {
+  const hi = Math.log2(Math.max(60, Math.min(Y_TOP, maxV * 1.35)));
+  const lo = Math.log2(Y_FLOOR);
+  return (v) => 1 - (Math.log2(Math.min(Math.max(v, Y_FLOOR), 2 ** hi)) - lo) / (hi - lo);
+}
+function yTicks(maxV) {
+  const y = yScale(maxV);
+  const cand = [{ m: 15, label: "15m" }, { m: 60, label: "1h" }, { m: 240, label: "4h" },
+                { m: 720, label: "12h" }, { m: 1440, label: "1d" }, { m: 2880, label: "2d" },
+                { m: 10080, label: "1w" }];
+  const out = [];
+  let last = 2;
+  for (const c of cand) {
+    const f = y(c.m);
+    if (f < -0.02 || f > 1.02) continue;
+    if (Math.abs(f - last) < 0.07) continue;
+    out.push({ ...c, f }); last = f;
+  }
+  return out;
+}
+
+const SERIES = [
+  { key: "p50", label: "median", cls: "", p: 0.5 },
+  { key: "p75", label: "p75", cls: "s2", p: 0.75 },
+  { key: "p90", label: "p90", cls: "s3", p: 0.9 },
+];
+
+function trendHTML(groups, key) {
+  const pts = groups.map((g) => ({
+    m: g.m, n: g.cyc.length,
+    p50: pct(g.cyc, 0.5), p75: pct(g.cyc, 0.75), p90: pct(g.cyc, 0.9),
+    noAppr: g.noAppr, neg: g.neg, total: g.all.length, partial: state.partial.includes(g.m),
+  }));
+  const withData = pts.filter((p) => p.n > 0);
+  if (!withData.length) return `<p class="empty">No approved PRs in this window.</p>`;
+  const maxV = Math.max(...withData.map((p) => p.p90 || 0));
+  const y = yScale(maxV);
+  const n = pts.length;
+  const xAt = (i) => (n === 1 ? 50 : (i / (n - 1)) * 100);
+
+  let grid = "";
+  for (const t of yTicks(maxV))
+    grid += `<span class="lgrid" style="top:${(t.f * 100).toFixed(2)}%"><b>${t.label}</b></span>`;
+
+  const eraIdx = pts.findIndex((p) => p.m === ERA_MONTH);
+  let era = "";
+  if (eraIdx >= 0) {
+    era = `<span class="era" style="left:${xAt(eraIdx).toFixed(2)}%"></span>`
+      + `<span class="eralab" style="left:${xAt(eraIdx).toFixed(2)}%">first agent PR</span>`;
+  }
+
+  let paths = "", marks = "";
+  const endCands = [];
+  for (const s of SERIES) {
+    const seg = [];
+    let run = [];
+    pts.forEach((p, i) => {
+      if (p[s.key] == null) { if (run.length) seg.push(run); run = []; return; }
+      run.push(`${xAt(i).toFixed(3)},${(y(p[s.key]) * 100).toFixed(3)}`);
+    });
+    if (run.length) seg.push(run);
+    for (const g of seg)
+      paths += `<polyline points="${g.join(" ")}" fill="none" stroke="var(--${s.cls === "" ? "series" : s.cls === "s2" ? "series2" : "series3"})"`
+        + ` stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"></polyline>`;
+    pts.forEach((p, i) => {
+      if (p[s.key] == null) return;
+      marks += `<span class="mk ${s.cls}" style="left:${xAt(i).toFixed(3)}%;top:${(y(p[s.key]) * 100).toFixed(3)}%"></span>`;
+    });
+    const lastI = [...pts.keys()].reverse().find((i) => pts[i][s.key] != null);
+    if (lastI != null)
+      endCands.push({ label: s.label, v: pts[lastI][s.key],
+                      f: y(pts[lastI][s.key]), x: xAt(lastI) });
+  }
+
+  // End labels: when two series converge they land on the same y and overprint
+  // into garbage. Spread them by a minimum gap, and drop any that would have to
+  // move so far it no longer points at its own line — the legend still carries
+  // identity, and the tooltip carries every value.
+  const GAP = 0.062, MAX_SHIFT = 0.075;     // fractions of the 250px plot
+  endCands.sort((a, b) => a.f - b.f);
+  let placed = -Infinity;
+  const ends = endCands.map((e) => {
+    const at = Math.max(e.f, placed + GAP);
+    if (at - e.f > MAX_SHIFT) return "";
+    placed = at;
+    // Anchored to its own line's last point, not to the right edge: with a short
+    // series the edge is far from the line and the label reads as detached.
+    const flip = e.x > 84;
+    return `<span class="endlab${flip ? " flip" : ""}"`
+      + ` style="left:${e.x.toFixed(3)}%;top:${(at * 100).toFixed(3)}%">`
+      + `${esc(e.label)} ${durMin(e.v)}</span>`;
+  }).join("");
+
+  const hits = pts.map((p, i) => {
+    const w = 100 / n;
+    return `<span class="hitcol" data-key="${key}" data-k="${i}" tabindex="0" role="button"`
+      + ` aria-label="${monthLabel(p.m)}: median ${durMin(p.p50)}, p75 ${durMin(p.p75)}, p90 ${durMin(p.p90)}, ${p.n} approved PRs"`
+      + ` style="left:${(xAt(i) - w / 2).toFixed(3)}%;width:${w.toFixed(3)}%"></span>`;
+  }).join("");
+
+  const axis = pts.map((p, i) => {
+    const show = n <= 14 || i % Math.ceil(n / 14) === 0 || i === n - 1;
+    return `<div>${show ? esc(monthLabel(p.m)) : ""}</div>`;
+  }).join("");
+
+  charts[key] = { kind: "trend", pts };
+  return `<div class="lcwrap"><div class="lc">${grid}`
+    + `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${paths}</svg>`
+    + `${era}${marks}${ends}${hits}</div><div class="lcaxis">${axis}</div></div>`;
+}
+
+function volumeHTML(groups, key) {
+  const counts = groups.map((g) => g.all.length);
+  const max = Math.max(1, ...counts);
+  const step = max <= 50 ? 10 : max <= 200 ? 50 : max <= 600 ? 100 : 250;
+  const top = Math.ceil(max / step) * step;
+  let grid = "";
+  for (let v = 0; v <= top; v += step)
+    grid += `<span class="hgrid" style="bottom:${(v / top * 100).toFixed(2)}%"><b>${fmt(v)}</b></span>`;
+  const peak = counts.indexOf(max);
+  const bars = groups.map((g, k) => {
+    const h = (counts[k] / top * 100).toFixed(2);
+    const part = state.partial.includes(g.m) || !sealed(g.m);
+    const label = k === peak && counts[k]
+      ? `<span class="cap" style="bottom:calc(${h}% + 4px)">${fmt(counts[k])}</span>` : "";
+    const noPct = g.all.length ? Math.round(100 * g.noAppr / g.all.length) : 0;
+    return `<div class="bin${part ? " part" : ""}${counts[k] ? " hit" : ""}${sel && sel.key === key && sel.i === k ? " on" : ""}"`
+      + ` data-key="${key}" data-k="${k}" tabindex="0" role="button"`
+      + ` aria-label="${monthLabel(g.m)}: ${counts[k]} PRs, ${noPct}% merged without approval">`
+      + `${label}<div class="bar" style="height:${h}%"></div></div>`;
+  }).join("");
+  const axis = groups.map((g, i) => {
+    const show = groups.length <= 14 || i % Math.ceil(groups.length / 14) === 0 || i === groups.length - 1;
+    return `<div>${show ? esc(monthLabel(g.m)) : ""}</div>`;
+  }).join("");
+  charts[key] = { kind: "volume", groups };
+  return `<div class="plotpad"><div class="hist">${grid}${bars}</div>`
+    + `<div class="histaxis">${axis}</div></div>`;
+}
+
+function coverageHTML(groups) {
+  const rows = groups.map((g) => ({
+    m: g.m, pctNo: g.all.length ? 100 * g.noAppr / g.all.length : 0, no: g.noAppr, all: g.all.length,
+  }));
+  const max = Math.max(5, ...rows.map((r) => r.pctNo));
+  const bars = rows.map((r) => {
+    const h = (r.pctNo / max * 100).toFixed(2);
+    return `<div class="bin" tabindex="-1" aria-label="${monthLabel(r.m)}: ${r.no} of ${r.all} merged without approval">`
+      + `<div class="bar" style="height:${h}%;background:var(--serious)"></div></div>`;
+  }).join("");
+  let grid = "";
+  for (const v of [0, max / 2, max])
+    grid += `<span class="hgrid" style="bottom:${(v / max * 100).toFixed(2)}%"><b>${Math.round(v)}%</b></span>`;
+  return `<div class="plotpad" style="margin-top:10px"><div class="hist" style="height:88px">${grid}${bars}</div></div>`;
+}
+
+function bandHTML(rows, key) {
+  const bands = bandsOf(CYCLE_BREAKS);
+  const members = bands.map((b) => rows.filter((r) => {
+    const c = cycleOf(r);
+    return c != null && c >= b.lo && c < b.hi;
+  }));
+  const counts = members.map((v) => v.length);
+  const max = Math.max(1, ...counts);
+  const step = max <= 20 ? 5 : max <= 100 ? 25 : max <= 500 ? 100 : max <= 2000 ? 500 : 1000;
+  const top = Math.ceil(max / step) * step;
+  const peak = counts.indexOf(max);
+  let grid = "";
+  for (let v = 0; v <= top; v += step)
+    grid += `<span class="hgrid" style="bottom:${(v / top * 100).toFixed(2)}%"><b>${fmt(v)}</b></span>`;
+  const bars = counts.map((c, k) => {
+    const h = (c / top * 100).toFixed(2);
+    const label = k === peak && c ? `<span class="cap" style="bottom:calc(${h}% + 4px)">${fmt(c)}</span>` : "";
+    const on = sel && sel.key === key && sel.i === k;
+    return `<div class="bin${on ? " on" : ""}${c ? " hit" : ""}" data-key="${key}" data-k="${k}"`
+      + ` tabindex="0" role="button" aria-label="${fmt(c)} PRs approved ${plainLabel(bands[k].label)}${c ? " — show them" : ""}">`
+      + `${label}<div class="bar" style="height:${h}%"></div></div>`;
+  }).join("");
+  const axis = bands.map((b) => `<div>${b.label}</div>`).join("");
+  charts[key] = { kind: "bands", bands, counts, members };
+  return `<div class="plotpad"><div class="hist">${grid}${bars}</div>`
+    + `<div class="histaxis">${axis}</div></div>`;
+}
+
+function cumHTML(rows, key) {
+  const cyc = rows.map(cycleOf).filter((c) => c != null);
+  const total = cyc.length || 1;
+  const out = CYCLE_BREAKS.map((b) => {
+    const members = rows.filter((r) => { const c = cycleOf(r); return c != null && c <= b.m; });
+    return { label: b.label, m: b.m, n: members.length, members };
+  });
+  charts[key] = { kind: "cum", rows: out, total };
+  return `<div class="cum">` + out.map((r, i) => {
+    const p = r.n / total * 100;
+    const on = sel && sel.key === key && sel.i === i;
+    return `<div class="crow${on ? " on" : ""}${r.n ? " hit" : ""}" data-key="${key}" data-k="${i}"`
+      + ` tabindex="0" role="button" aria-label="${fmt(r.n)} PRs approved within ${r.label}, ${Math.round(p)}% of ${fmt(total)}">`
+      + `<div class="clab">≤&thinsp;${r.label}</div>`
+      + `<div class="ctrack"><div class="cbar" style="width:${p.toFixed(2)}%"></div></div>`
+      + `<div class="cval">${fmt(r.n)}<span class="cpct">${pctText(p)}</span></div></div>`;
+  }).join("") + `</div>`;
+}
+
+function sizeHTML(rows, key) {
+  const groups = SIZE_BUCKETS.map((b, i) => {
+    const lo = i ? SIZE_BUCKETS[i - 1].hi : -1;
+    const members = rows.filter((r) => r[R_SZ] > lo && r[R_SZ] <= b.hi && cycleOf(r) != null);
+    const cyc = members.map(cycleOf).sort((a, b2) => a - b2);
+    return { label: b.label, members, cyc, p50: pct(cyc, 0.5), p90: pct(cyc, 0.9) };
+  });
+  const maxV = Math.max(1, ...groups.map((g) => g.p90 || 0));
+  const y = yScale(maxV);
+  let grid = "";
+  for (const t of yTicks(maxV))
+    grid += `<span class="hgrid" style="bottom:${((1 - t.f) * 100).toFixed(2)}%"><b>${t.label}</b></span>`;
+  const bars = groups.map((g, k) => {
+    if (!g.cyc.length) return `<div class="bin"><div class="bar" style="height:0"></div></div>`;
+    const h = ((1 - y(g.p50)) * 100).toFixed(2);
+    const hp90 = ((1 - y(g.p90)) * 100).toFixed(2);
+    const on = sel && sel.key === key && sel.i === k;
+    return `<div class="bin${on ? " on" : ""} hit" data-key="${key}" data-k="${k}" tabindex="0" role="button"`
+      + ` aria-label="${g.label} lines: median ${durMin(g.p50)}, p90 ${durMin(g.p90)}, ${fmt(g.cyc.length)} PRs — show them">`
+      + `<span class="cap" style="bottom:calc(${h}% + 4px)">${durMin(g.p50)}</span>`
+      + `<span class="mk s3" style="left:50%;bottom:${hp90}%;top:auto"></span>`
+      + `<div class="bar" style="height:${h}%"></div></div>`;
+  }).join("");
+  const axis = groups.map((g) => `<div>${g.label}</div>`).join("");
+  charts[key] = { kind: "size", groups };
+  return `<div class="plotpad"><div class="hist">${grid}${bars}</div>`
+    + `<div class="histaxis">${axis}</div></div>`;
+}
+
+/* ============================================================== drill-down = */
+function drillRows(key) {
+  const c = charts[key];
+  if (!c || !sel || sel.key !== key) return null;
+  if (c.kind === "bands") return { items: c.members[sel.i], label: "approved " + plainLabel(c.bands[sel.i].label) };
+  if (c.kind === "cum") return { items: c.rows[sel.i].members, label: "approved within " + c.rows[sel.i].label };
+  if (c.kind === "size") return { items: c.groups[sel.i].members, label: c.groups[sel.i].label + " changed lines" };
+  if (c.kind === "volume") {
+    const g = c.groups[sel.i];
+    return { items: g.all, label: "with an approval in " + monthLabel(g.m) };
+  }
+  return null;
+}
+
+function drillHTML(key) {
+  const d = drillRows(key);
+  if (!d || !d.items || !d.items.length) return "";
+  const nwo = (state.scope.match(/repo:([^\s]+)/) || [])[1] || "";
+  const rows = d.items.slice().sort((a, b) => (cycleOf(b) ?? -1) - (cycleOf(a) ?? -1))
+    .slice(0, 300).map((r) => {
+      const url = nwo ? `https://github.com/${nwo}/pull/${r[R_N]}` : null;
+      return `<tr><td class="n">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">#${r[R_N]}</a>` : "#" + r[R_N]}</td>`
+        + `<td>${esc(state.authors[r[R_A]] || "?")}${r[R_FL] & F_COPILOT ? ' <span class="sub">via Copilot</span>' : ""}</td>`
+        + `<td class="n">${durMin(cycleOf(r))}</td>`
+        + `<td class="n">${fmt(r[R_SZ])}</td>`
+        + `<td class="n">${r[R_FI]}</td>`
+        + `<td>${esc(state.bases[r[R_B]] || "")}</td>`
+        + `<td>${r[R_FL] & F_DRAFT ? "draft first" : "born ready"}${r[R_FL] & F_OPEN ? " · open" : ""}</td></tr>`;
+    }).join("");
+  const more = d.items.length > 300 ? ` (showing the 300 slowest of ${fmt(d.items.length)})` : "";
+  return `<div class="drill">
+    <div class="dhead"><strong>${fmt(d.items.length)}</strong> ${esc(d.label)}${more}
+      <button class="dclose" id="drillClose">Clear</button></div>
+    <div class="tscroll"><table><thead><tr><th class="n">PR</th><th>Author</th>
+      <th class="n">Cycle</th><th class="n">Lines</th><th class="n">Files</th><th>Base</th><th>Start</th>
+      </tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+
+/* ================================================================= render = */
+function render() {
+  const hasToken = !!localStorage.getItem(TOKEN_KEY);
+  $("tokenTitle").textContent = hasToken ? "Your GitHub token" : "One-time setup";
+  $("tokenHelp").classList.toggle("hidden", hasToken);
+  $("tokenAlt").classList.toggle("hidden", hasToken);
+  $("tokenClear").classList.toggle("hidden", !hasToken);
+  if (!hasToken) {
+    $("tokenPanel").classList.remove("hidden");
+    $("filters").classList.add("hidden");
+    $("body").innerHTML = ""; $("stamp").textContent = ""; $("foot").textContent = "";
+    return;
+  }
+  charts = {};
+
+  $("nBots").textContent = fmt(state.rows.filter(isBotRow).length);
+  $("nOpen").textContent = fmt(state.rows.filter((r) => r[R_FL] & F_OPEN).length);
+  $("fBots").setAttribute("aria-pressed", String(ui.bots));
+  $("fOpen").setAttribute("aria-pressed", String(ui.open));
+  $("fTable").setAttribute("aria-pressed", String(ui.table));
+  $("filters").classList.remove("hidden");
+
+  const rows = visible();
+  if (!rows.length) {
+    $("body").innerHTML = `<p class="empty">${state.rows.length
+      ? "Everything is filtered out — turn a chip back on."
+      : "No data yet."}</p>`;
+    return;
+  }
+
+  const groups = byMonth(rows);
+  const cyc = rows.map(cycleOf).filter((c) => c != null).sort((a, b) => a - b);
+  const noAppr = rows.filter((r) => r[R_DA] == null).length;
+  const neg = rows.filter((r) => r[R_DA] != null && r[R_DA] < 0).length;
+  const drafts = rows.filter((r) => r[R_FL] & F_DRAFT).length;
+
+  const tiles = [
+    ["PRs measured", fmt(cyc.length), ""],
+    ["Median cycle", durMin(pct(cyc, 0.5)), ""],
+    ["p75", durMin(pct(cyc, 0.75)), ""],
+    ["p90", durMin(pct(cyc, 0.9)), ""],
+    // pctText, not Math.round: a non-zero count must never print "0%".
+    ["Merged w/o approval", fmt(noAppr), rows.length ? pctText(100 * noAppr / rows.length) : ""],
+    ["Started as draft", fmt(drafts), rows.length ? pctText(100 * drafts / rows.length) : ""],
+  ].map(([k, v, s]) =>
+    // s is generated here (may contain an intentional &lt; entity), so it is not
+    // re-escaped; k and v are the escaped ones.
+    `<div class="tile"><div class="k">${esc(k)}</div><div class="v">${esc(String(v))}`
+    + (s ? ` <small>${s}</small>` : "") + `</div></div>`).join("");
+
+  const c1 = `<div class="card">
+    <h2>Cycle time by month — median, p75, p90</h2>
+    <p class="cap">Time from a PR becoming reviewable (its first ready-for-review, or creation
+      if it was never a draft) to its <strong>first approval</strong>, for PRs that merged.
+      Bucketed by the month of that approval. Log scale, UTC months. Hover a month for detail.
+      ${neg ? `${fmt(neg)} PR${neg === 1 ? " that was" : "s that were"} approved while still a
+      draft ${neg === 1 ? "is" : "are"} excluded. ` : ""}PRs that merged with no approval at
+      all are counted in the next card, not here.</p>
+    <div class="legend">
+      <span><i class="key line"></i>median</span>
+      <span><i class="key line s2"></i>p75</span>
+      <span><i class="key line s3"></i>p90</span>
+      ${state.months.includes(ERA_MONTH) ? '<span><i class="key era"></i>first Copilot-agent PR (Dec 2025)</span>' : ""}
+    </div>
+    ${trendHTML(groups, "trend")}
+  </div>`;
+
+  const c2 = `<div class="card">
+    <h2>Volume and review coverage by month</h2>
+    <p class="cap">Bars are PRs counted in each month. Below, the share that merged with
+      <strong>no approval</strong> — watch it alongside the trend above, because a month where
+      review lapsed would otherwise look faster. Hatched bars are months that are partial or
+      still open. <strong>Click a bar</strong> to list its PRs.</p>
+    ${volumeHTML(groups, "volume")}
+    ${coverageHTML(groups)}
+    ${drillHTML("volume")}
+  </div>`;
+
+  const c3 = `<div class="card">
+    <h2>Distribution of cycle time</h2>
+    <p class="cap">${fmt(cyc.length)} approved PRs by how long approval took. Bands are equal
+      width on screen but cover unequal spans of time, so read each bar as a count in its own
+      band, not as a distribution shape. <strong>Click a bar</strong> to list its PRs.</p>
+    ${bandHTML(rows, "bands")}
+    ${drillHTML("bands")}
+  </div>`;
+
+  const c4 = `<div class="card">
+    <h2>Share approved within each threshold</h2>
+    <p class="cap">Cumulative, so each bar includes every faster PR. The light track is all
+      ${fmt(cyc.length)} measured PRs. <strong>Click a bar</strong> to list its PRs.</p>
+    ${cumHTML(rows, "cum")}
+    ${drillHTML("cum")}
+  </div>`;
+
+  const c5 = `<div class="card">
+    <h2>Cycle time by PR size</h2>
+    <p class="cap">Bar height is the <strong>median</strong> for each size bucket (log scale);
+      the green dot is p90. Size is additions + deletions. <strong>Click a bar</strong> to list
+      its PRs.</p>
+    <div class="legend">
+      <span><i class="key"></i>median (bar)</span>
+      <span><i class="key s3"></i>p90 (dot)</span>
+    </div>
+    ${sizeHTML(rows, "size")}
+    ${drillHTML("size")}
+  </div>`;
+
+  $("body").innerHTML = `<div class="tiles">${tiles}</div>${c1}${c2}${c3}${c4}${c5}`
+    + (ui.table ? tableHTML(groups) : "");
+
+  wireCharts();
+  if ($("drillClose")) $("drillClose").onclick = () => { sel = null; render(); };
+  if ($("cacheClear")) $("cacheClear").onclick = clearCache;
+
+  const loading = stats.phase === "fetch" && stats.prsDone < stats.prsTotal;
+  $("stamp").textContent = `${fmt(cyc.length)} PRs measured · ${state.months.length} months`
+    + (loading ? ` · loading…` : "")
+    + (state.fetchedAt ? ` · updated ${new Date(state.fetchedAt).toLocaleTimeString()}` : "");
+  $("foot").innerHTML = `<code>${esc(state.scope)} is:pr is:merged</code>`
+    + ` · cycle = first ready-for-review → first approval`
+    + (state.cacheMonths ? ` · cache v${CACHE_V}: ${state.cacheMonths} months, ${Math.round(state.cacheBytes / 1024)} KB` : "")
+    + (state.cacheOn ? "" : " · caching disabled (storage full)")
+    + ` <button id="cacheClear">Clear cache</button>`
+    + ` · <a href="open-prs.html">open PRs</a> · <a href="index.html">my PR status</a>`;
+}
+
+function tableHTML(groups) {
+  const rows = groups.map((g) => {
+    const c = g.cyc;
+    return `<tr><td>${esc(monthLabel(g.m))} ${esc(g.m.slice(0, 4))}</td>`
+      + `<td class="n">${fmt(g.all.length)}</td><td class="n">${fmt(c.length)}</td>`
+      + `<td class="n">${durMin(pct(c, 0.5))}</td><td class="n">${durMin(pct(c, 0.75))}</td>`
+      + `<td class="n">${durMin(pct(c, 0.9))}</td>`
+      + `<td class="n">${fmt(g.noAppr)}</td><td class="n">${fmt(g.neg)}</td>`
+      + `<td>${state.partial.includes(g.m) ? "incomplete" : (sealed(g.m) ? "" : "in progress")}</td></tr>`;
+  }).join("");
+  return `<div class="card"><h2>The numbers</h2>
+    <p class="cap">Every value plotted above, so nothing is hover-only.</p>
+    <div class="tscroll"><table><thead><tr><th>Month</th><th class="n">PRs</th>
+      <th class="n">Measured</th><th class="n">Median</th><th class="n">p75</th><th class="n">p90</th>
+      <th class="n">No approval</th><th class="n">Appr. before ready</th><th>Note</th>
+      </tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+
+function wireCharts() {
+  for (const el of document.querySelectorAll(".hitcol")) {
+    const c = charts[el.dataset.key];
+    if (!c) continue;
+    const p = c.pts[+el.dataset.k];
+    const row = (s, v) => `<span class="tr"><i style="background:var(--${s})"></i>${v}</span>`;
+    const html = `<span class="tt">${monthLabel(p.m)} ${p.m.slice(0, 4)}</span>`
+      + (p.n ? row("series", "median " + durMin(p.p50)) + row("series2", "p75 " + durMin(p.p75))
+               + row("series3", "p90 " + durMin(p.p90))
+             : `<span class="tm">no approved PRs</span>`)
+      + `<span class="tm">${fmt(p.n)} measured of ${fmt(p.total)}`
+      + (p.noAppr ? ` · ${fmt(p.noAppr)} without approval` : "")
+      + (p.partial ? " · incomplete" : "") + `</span>`;
+    el.onmouseenter = (e) => { showTip(e, html); el.classList.add("on"); };
+    el.onmousemove = (e) => showTip(e, html);
+    el.onfocus = (e) => { showTip(e, html); el.classList.add("on"); };
+    el.onmouseleave = () => { hideTip(); el.classList.remove("on"); };
+    el.onblur = () => { hideTip(); el.classList.remove("on"); };
+  }
+
+  for (const el of document.querySelectorAll(".bin, .crow")) {
+    const c = charts[el.dataset.key];
+    if (!c) continue;
+    const k = +el.dataset.k;
+    let html = "";
+    if (c.kind === "bands") {
+      const n = c.counts[k];
+      html = `<span class="tt">${fmt(n)} ${n === 1 ? "PR" : "PRs"} approved ${plainLabel(c.bands[k].label)}</span>`
+        + `<span class="tm">${n ? "click to list them" : "nothing in this band"}</span>`;
+    } else if (c.kind === "cum") {
+      const r = c.rows[k];
+      html = `<span class="tt">${fmt(r.n)} approved within ${r.label}</span>`
+        + `<span class="tm">${Math.round(r.n / c.total * 100)}% of ${fmt(c.total)}${r.n ? " · click to list them" : ""}</span>`;
+    } else if (c.kind === "size") {
+      const g = c.groups[k];
+      html = `<span class="tt">${esc(g.label)} changed lines</span>`
+        + `<span class="tm">median ${durMin(g.p50)} · p90 ${durMin(g.p90)} · ${fmt(g.cyc.length)} PRs`
+        + `${g.cyc.length ? " · click to list them" : ""}</span>`;
+    } else if (c.kind === "volume") {
+      const g = c.groups[k];
+      const noPct = g.all.length ? Math.round(100 * g.noAppr / g.all.length) : 0;
+      html = `<span class="tt">${monthLabel(g.m)} ${g.m.slice(0, 4)}: ${fmt(g.all.length)} PRs</span>`
+        + `<span class="tm">${fmt(g.cyc.length)} measured · ${fmt(g.noAppr)} without approval (${noPct}%)`
+        + `${state.partial.includes(g.m) ? " · incomplete" : (sealed(g.m) ? "" : " · month in progress")}`
+        + `${g.all.length ? " · click to list them" : ""}</span>`;
+    }
+    el.onmouseenter = (e) => showTip(e, html);
+    el.onmousemove = (e) => showTip(e, html);
+    el.onfocus = (e) => showTip(e, html);
+    el.onmouseleave = hideTip;
+    el.onblur = hideTip;
+    if (!el.classList.contains("hit")) continue;
+    const pick = () => {
+      const same = sel && sel.key === el.dataset.key && sel.i === k;
+      sel = same ? null : { key: el.dataset.key, i: k };
+      hideTip(); render();
+    };
+    el.onclick = pick;
+    el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } };
+  }
+}
+
+/* ================================================================= wiring = */
+function clearCache() {
+  const drop = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith("prcycle_")) drop.push(k);
+  }
+  for (const k of drop) { try { localStorage.removeItem(k); } catch (e) {} }
+  state.cacheOn = true; state.cacheBytes = 0; state.cacheMonths = 0;
+  load();
+}
+const syncTokenState = () =>
+  ($("tokenState").textContent = localStorage.getItem(TOKEN_KEY) ? "saved in this browser" : "not set");
+
+function setScope(v, push) {
+  state.scope = (v || DEFAULT_SCOPE).trim();
+  $("scope").value = state.scope;
+  if (push) {
+    const u = new URL(location);
+    if (state.scope === DEFAULT_SCOPE) u.searchParams.delete("scope");
+    else u.searchParams.set("scope", state.scope);
+    history.replaceState(null, "", u);
+  }
+  load();
+}
+
+$("refresh").onclick = load;
+$("pcancel").onclick = () => { gen++; if (abort) abort.abort(); $("prog").classList.add("hidden"); $("body").classList.remove("loading"); $("refresh").disabled = false; $("refresh").textContent = "Refresh"; };
+$("tokenBtn").onclick = () => { $("tokenPanel").classList.toggle("hidden"); syncTokenState(); };
+$("tokenSave").onclick = () => {
+  const v = $("tokenInput").value.trim();
+  $("tokenInput").value = "";
+  if (!v) return;
+  localStorage.setItem(TOKEN_KEY, v);
+  syncTokenState();
+  $("tokenPanel").classList.add("hidden");
+  load();
+};
+$("tokenClear").onclick = () => {
+  localStorage.removeItem(TOKEN_KEY);
+  state.rows = []; state.fetchedAt = null;
+  syncTokenState(); render();
+};
+$("tokenInput").onkeydown = (e) => { if (e.key === "Enter") $("tokenSave").click(); };
+$("copyCmd").onclick = async (e) => {
+  try { await navigator.clipboard.writeText("gh auth token"); e.target.textContent = "Copied"; }
+  catch { e.target.textContent = "Copy failed"; }
+  setTimeout(() => { e.target.textContent = "Copy"; }, 1500);
+};
+$("scope").onchange = () => setScope($("scope").value, true);
+$("scope").onkeydown = (e) => { if (e.key === "Enter") setScope($("scope").value, true); };
+$("months").onchange = () => { ui.months = +$("months").value; sel = null; load(); };
+$("fBots").onclick = () => { ui.bots = !ui.bots; sel = null; render(); };
+$("fOpen").onclick = () => { ui.open = !ui.open; sel = null; render(); };
+$("fTable").onclick = () => { ui.table = !ui.table; render(); };
+
+ui.months = +$("months").value || ui.months;
+setScope(new URLSearchParams(location.search).get("scope") || DEFAULT_SCOPE, false);
+syncTokenState();
+</script>
+</body>
+</html>
