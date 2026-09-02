@@ -1,0 +1,16 @@
+[
+  {
+    "pr": 47382,
+    "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+    "title": "SWPBL-270745: Migrate parallel SOAP fan-out (RControlSocketTxn) to sonos-http MultiSession",
+    "author": "ronkupersonos",
+    "baseRef": "feature/libcurl_migration",
+    "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/47382",
+    "generated": "2026-09-02T00:00:00Z",
+    "steps": 16,
+    "page": "pr-47382.html",
+    "files": 25,
+    "additions": 4091,
+    "deletions": 873
+  }
+]

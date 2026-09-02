@@ -1,0 +1,794 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 47382,
+  "title": "SWPBL-270745: Migrate parallel SOAP fan-out (RControlSocketTxn) to sonos-http MultiSession",
+  "author": "ronkupersonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/47382",
+  "baseRef": "feature/libcurl_migration",
+  "headRef": "topic/swpbl-270745-parallel-soap-fan-out",
+  "baseSha": "abea90fb48c242a806563f10a29e3a0894f4ca9f",
+  "headSha": "0d14701427ed8599e1755a8a1b6e76a812eb8659",
+  "generated": "2026-09-02T00:00:00Z",
+  "steps": [
+    {
+      "id": "overview",
+      "title": "One HTTP stack on the group-control path",
+      "covers": "Phase 8a of the libcurl migration: what changes, and in what order to read it",
+      "body": [
+        "When a controller changes the volume of a group, the coordinator sends one SOAP command to every player in that group, at the same time. That is the **parallel SOAP fan-out**. Until this change it ran on its own HTTP implementation: a hand-written socket multiplexer with a `poll()` loop, an mbedTLS state machine, and a byte-at-a-time HTTP response parser.",
+        "This PR deletes that implementation. The fan-out now runs on `sonos::http::MultiSession`, which is libcurl. The player keeps one HTTP stack on this path instead of two.",
+        {
+          "svg": "<svg viewBox=\"0 0 900 330\" role=\"img\" aria-label=\"Before: a linked list of transactions driven by a poll loop and an mbedTLS state machine. After: a vector of transactions driven by one MultiSession over libcurl.\"><style>.pbox{fill:var(--surface);stroke:var(--rule)}.plab{fill:var(--ink);font:600 12px ui-sans-serif,system-ui}.psub{fill:var(--muted);font:11px ui-monospace,monospace}.phead{fill:var(--ink2);font:600 11px ui-sans-serif,system-ui;letter-spacing:.06em}.parr{stroke:var(--muted);fill:none}.pdel{fill:var(--del-bg);stroke:var(--del-ink)}.padd{fill:var(--add-bg);stroke:var(--add-ink)}.pdiv{stroke:var(--rule)}</style><text class=\"phead\" x=\"8\" y=\"16\">BEFORE</text><text class=\"phead\" x=\"470\" y=\"16\">AFTER</text><line class=\"pdiv\" x1=\"452\" y1=\"6\" x2=\"452\" y2=\"324\"/><g><rect class=\"pbox\" x=\"8\" y=\"30\" width=\"150\" height=\"26\" rx=\"5\"/><text class=\"plab\" x=\"16\" y=\"48\">RControlSocketTxn</text><rect class=\"pbox\" x=\"8\" y=\"62\" width=\"150\" height=\"26\" rx=\"5\"/><text class=\"plab\" x=\"16\" y=\"80\">RControlSocketTxn</text><rect class=\"pbox\" x=\"8\" y=\"94\" width=\"150\" height=\"26\" rx=\"5\"/><text class=\"plab\" x=\"16\" y=\"112\">RControlSocketTxn</text><text class=\"psub\" x=\"8\" y=\"137\">m_pSTNext linked list</text><path class=\"parr\" d=\"M162 75 h30\" marker-end=\"url(#pa)\"/><rect class=\"pdel\" x=\"196\" y=\"30\" width=\"240\" height=\"90\" rx=\"5\"/><text class=\"plab\" x=\"206\" y=\"50\">RSocketTxnManager::run()</text><text class=\"psub\" x=\"206\" y=\"70\">poll(pollfds[128])</text><text class=\"psub\" x=\"206\" y=\"88\">state machine per socket</text><text class=\"psub\" x=\"206\" y=\"106\">MAX_FDS drops the rest</text><rect class=\"pdel\" x=\"196\" y=\"150\" width=\"240\" height=\"72\" rx=\"5\"/><text class=\"plab\" x=\"206\" y=\"170\">writeCallback / readCallback</text><text class=\"psub\" x=\"206\" y=\"190\">snprintf into rgchReq[4096]</text><text class=\"psub\" x=\"206\" y=\"208\">mbedtls_ssl_write / ::send</text><rect class=\"pdel\" x=\"196\" y=\"236\" width=\"240\" height=\"72\" rx=\"5\"/><text class=\"plab\" x=\"206\" y=\"256\">processResponseData</text><text class=\"psub\" x=\"206\" y=\"276\">byte-at-a-time HTTP parser</text><text class=\"psub\" x=\"206\" y=\"294\">body into m_rgchRespData[1024]</text></g><g><rect class=\"pbox\" x=\"470\" y=\"30\" width=\"170\" height=\"26\" rx=\"5\"/><text class=\"plab\" x=\"478\" y=\"48\">prepareRequest()</text><rect class=\"pbox\" x=\"470\" y=\"62\" width=\"170\" height=\"26\" rx=\"5\"/><text class=\"plab\" x=\"478\" y=\"80\">prepareRequest()</text><rect class=\"pbox\" x=\"470\" y=\"94\" width=\"170\" height=\"26\" rx=\"5\"/><text class=\"plab\" x=\"478\" y=\"112\">prepareRequest()</text><text class=\"psub\" x=\"470\" y=\"137\">std::vector&lt;RControlSocketTxn*&gt;</text><path class=\"parr\" d=\"M644 75 h30\" marker-end=\"url(#pa)\"/><rect class=\"padd\" x=\"678\" y=\"30\" width=\"212\" height=\"90\" rx=\"5\"/><text class=\"plab\" x=\"688\" y=\"50\">MultiSession</text><text class=\"psub\" x=\"688\" y=\"70\">one CURLM handle</text><text class=\"psub\" x=\"688\" y=\"88\">curl_multi_poll, no fd cap</text><text class=\"psub\" x=\"688\" y=\"106\">cancelAll(), diagnostics()</text><path class=\"parr\" d=\"M784 124 v26\" marker-end=\"url(#pa)\"/><rect class=\"padd\" x=\"678\" y=\"150\" width=\"212\" height=\"54\" rx=\"5\"/><text class=\"plab\" x=\"688\" y=\"170\">libcurl</text><text class=\"psub\" x=\"688\" y=\"190\">TLS, HTTP, redirects</text><path class=\"parr\" d=\"M784 208 v28\" marker-end=\"url(#pa)\"/><rect class=\"pbox\" x=\"678\" y=\"236\" width=\"212\" height=\"72\" rx=\"5\"/><text class=\"plab\" x=\"688\" y=\"256\">completeRequest()</text><text class=\"psub\" x=\"688\" y=\"276\">response to UPNPRESULT</text><text class=\"psub\" x=\"688\" y=\"294\">one shared telemetry tail</text></g><defs><marker id=\"pa\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto\"><path d=\"M0 0 L10 5 L0 10 z\" style=\"fill:var(--muted)\"/></marker></defs></svg>"
+        },
+        "Three deleted bugs come with the deleted code. A response body over 1 KB could never satisfy the old content-length test, so the transaction hung until the deadline. A request header block over 4096 bytes overflowed a stack buffer and became a silent failure. And a fan-out wider than 128 sockets dropped the rest.",
+        {
+          "heading": "Read it in this order"
+        },
+        "Step 2 shows what the old engine did, because the rest of the change is easier to judge once you have seen it. Step 3 shows the new fan-out loop, which is the whole change in about 35 lines. Steps 4 to 12 are the parts that loop needs.",
+        {
+          "note": "Behaviour that must not change: the telemetry keys the group-control reports are built from, and the caller's timeout. Both are called out where they appear — step 10 for telemetry, step 3 and step 7 for the deadline."
+        },
+        {
+          "heading": "Terms used on this page"
+        },
+        {
+          "glossary": [
+            {
+              "term": "fan-out",
+              "def": "One SOAP command sent to every player in a group, at the same time."
+            },
+            {
+              "term": "MultiSession",
+              "def": "The `sonos-http` wrapper around a libcurl multi handle. It drives many requests on one thread."
+            },
+            {
+              "term": "easy handle",
+              "def": "libcurl's per-request handle. A multi handle drives many of them."
+            },
+            {
+              "term": "RControlSocketTxn",
+              "def": "One SOAP transaction to one peer. About 24 subclasses exist, and none of them changes in this PR."
+            },
+            {
+              "term": "RSocketTxnManager",
+              "def": "The object that holds the transactions of one fan-out and runs them."
+            },
+            {
+              "term": "split transaction API",
+              "def": "`prepareRequest()` and `completeRequest()`: build the request, hand it to a session, then interpret the response. The fan-out and the single request path share it."
+            },
+            {
+              "term": "device mTLS",
+              "def": "Mutual TLS between two Sonos players, using the household id and the account identity."
+            }
+          ]
+        },
+        {
+          "steplist": true
+        },
+        {
+          "heading": "Every file in this change"
+        },
+        {
+          "filemap": true
+        }
+      ],
+      "slices": []
+    },
+    {
+      "id": "the-old-engine",
+      "title": "What the old engine was, and what is now deleted",
+      "covers": "the socket multiplexer in common_client, and the I/O state machine in RControlSocketTxn",
+      "body": [
+        "`RSocketTxnManager::run()` was a parallel socket multiplexer. It held the transactions in an intrusive singly-linked list and walked that list four times.",
+        {
+          "list": [
+            "First pass: create a socket per transaction, and start TLS where the peer needed it.",
+            "Second pass: open each connection, and treat `E_WOULDBLOCK` as normal.",
+            "Then a loop until the deadline: build a `pollfd` array, derive each socket's event mask from that transaction's state, call `poll()`, then run a fall-through state machine over every transaction — verify, handshake, write, read.",
+            "Last pass: shut down each socket and report each result."
+          ]
+        },
+        "`RSocketTxn` carried the state for one socket in that machine. `SocketWaitMode` and the `R_SOCKETTRANS_*` constants described where a transaction had reached. All of it is deleted here.",
+        "The transaction half was just as manual. `writeCallback()` built the whole HTTP request with `snprintf` into a 4096-byte stack buffer, then wrote it with `mbedtls_ssl_write()` or `::send()`, and handled the TLS want-read and want-write cases itself. `readCallback()` and `processResponseData()` parsed the response one byte at a time, scraped `Content-Length` with `atoi`, and buffered the body into a 1024-byte member array.",
+        {
+          "note": "`SocketWaitMode` is the one piece that does not die. The eventing NOTIFY fan-out still uses it, so it moves into an anonymous namespace in `upnpeventing_source.cxx`. The comment there names SWPBL-270746, Phase 8b, as when it goes."
+        },
+        "The `RSslConnection` include and the `poll.h` include go with the engine. `common_client.h` gains a forward declaration of `RControlSocketTxn` and `<sonos/concurrency/mutex.h>`, which it used to get by accident through `ssl_connection.h`."
+      ],
+      "slices": [
+        {
+          "path": "all/oc/protocol/client/include/common_client.h",
+          "hunks": [
+            2
+          ],
+          "note": "the deletion: SocketWaitMode, the state constants, and the whole RSocketTxn base class"
+        },
+        {
+          "path": "all/oc/protocol/client/src/common_client.cxx",
+          "hunks": [
+            1
+          ],
+          "note": "RSocketTxn::reportFailure and ::shutdown go; add() becomes two lines"
+        },
+        {
+          "path": "all/oc/protocol/client/src/soap_client.cxx",
+          "hunks": [
+            8
+          ],
+          "focus": {
+            "side": "new",
+            "from": 565,
+            "to": 570
+          },
+          "note": "the transaction-side deletion: preTxn, writeCallback, readCallback, processResponseData, postTxn, reportFailure — and the four small methods that replace them"
+        },
+        {
+          "path": "all/oc/zone/common/upnpeventing_source.cxx",
+          "hunks": [
+            0
+          ],
+          "note": "SocketWaitMode re-homed next to its last user"
+        }
+      ]
+    },
+    {
+      "id": "the-new-loop",
+      "title": "The new fan-out loop is about 35 lines",
+      "covers": "all/oc/protocol/client/src/common_client.cxx — the heart of the change",
+      "body": [
+        "This is the whole engine now. It converts the caller's deadline to a duration, builds one `MultiSession`, adds one request per transaction, runs the session, and hands each result back to its transaction.",
+        "The timeout clamp above it does not change, so a caller's `setTimeoutOverride()` still applies. The remaining time is floored at 1 ms, which means a deadline already in the past still builds and dispatches the requests, and they then time out. The old loop would not have entered at all.",
+        "The iteration callback is the shutdown path. When `IsAnacapaShuttingDown()` becomes true, it calls `cancelAll()`, and `perform()` returns as soon as it polls the flag.",
+        {
+          "heading": "What to check here"
+        },
+        {
+          "list": [
+            "Result alignment rests on `assert(added == ix)`. Assertions compile out in a release build, and the `std::min` bound below guards the length but not the order.",
+            "`add()` used to push onto the head of a list, so the old code dispatched and reported in reverse add order. A vector walked forward reverses that. Check that nothing depended on it.",
+            "`prepareRequest()` now runs for every peer before any transfer starts, because the requests are added one at a time. Each request's start time is stamped in `prepareRequest()`, so the first peer's elapsed time now includes the setup cost of the others.",
+            "A `curl_multi_poll()` failure leaves the loop, so on that one event every peer still running fails together, and carries the multi-handle error rather than a timeout."
+          ]
+        }
+      ],
+      "slices": [
+        {
+          "path": "all/oc/protocol/client/src/common_client.cxx",
+          "hunks": [
+            3
+          ],
+          "note": "the replacement for about 180 lines of poll-driven state machine"
+        },
+        {
+          "path": "all/oc/protocol/client/src/common_client.cxx",
+          "hunks": [
+            0,
+            2
+          ],
+          "note": "the includes, and run() losing its list cursor"
+        },
+        {
+          "path": "all/oc/protocol/client/include/common_client.h",
+          "hunks": [
+            0,
+            1,
+            3
+          ],
+          "note": "the manager now holds a vector of transactions"
+        }
+      ]
+    },
+    {
+      "id": "the-interface",
+      "title": "MultiSession gains cancellation, diagnostics, and a stated contract",
+      "covers": "components/sonos-http/include/sonos/http/multi_session.h",
+      "body": [
+        "The loop in step 3 needs three things that `MultiSession` did not have. It must stop early when the application shuts down. It must learn why one peer failed. And it needs the session's own rules written down, because the caller drives libcurl through it.",
+        "This header adds all three.",
+        {
+          "list": [
+            "`struct RequestDiagnostics` records the outcome of one transfer: the status, the `CURLcode`, and the connect, TLS-handshake and total times.",
+            "`cancelAll()` stops the run. Requests that already finished keep their results. The rest report `USER_CANCELLED`.",
+            "`diagnostics(index)` returns the record for one request."
+          ]
+        },
+        "Two new paragraphs of class documentation matter as much as the methods. A session is **single-shot**, because `perform()` moves each response body out of its entry. A second run would return empty successes. And every method except `cancelAll()` reaches the shared multi handle, so the caller must build, run, and read results on one thread.",
+        {
+          "note": "The new `addRequest()` documentation removes an error channel. The call always returns a usable index. A setup failure becomes an entry that is already complete, with its status set. A caller therefore reads every outcome in one place, after `perform()`."
+        }
+      ],
+      "slices": [
+        {
+          "path": "components/sonos-http/include/sonos/http/multi_session.h",
+          "hunks": [
+            0
+          ],
+          "note": "the diagnostics record, and the threading and single-shot rules"
+        },
+        {
+          "path": "components/sonos-http/include/sonos/http/multi_session.h",
+          "hunks": [
+            1,
+            2,
+            3
+          ],
+          "note": "the addRequest contract, then the two new methods"
+        }
+      ]
+    },
+    {
+      "id": "dispatch",
+      "title": "A finished transfer now finds its own state in constant time",
+      "covers": "components/sonos-http/src/sonos/http/multi_session.cxx",
+      "body": [
+        "libcurl reports a finished transfer as a bare easy handle. The old loop searched every entry for that handle, once per completion. A household can hold up to 32 players, so a wide fan-out made that search quadratic.",
+        "The new code stores a pointer to the entry on the handle, with `CURLOPT_PRIVATE`, and reads it back with `CURLINFO_PRIVATE`.",
+        "The same loop fills in the diagnostics. It records the `CURLcode`, then reads three timing values from libcurl and converts each one to milliseconds.",
+        {
+          "heading": "What to check here"
+        },
+        "The private pointer is safe, but only because of two facts that live elsewhere. `m_entries` is a `std::deque`, so a later `addRequest()` cannot move an entry that already has a pointer stored. And a pooled easy handle is reset when it is released, which clears `CURLOPT_PRIVATE`, so a recycled handle cannot hand a stale pointer to its next user.",
+        "Neither fact is asserted or commented where the pointer is stored. A later change of `m_entries` to `std::vector` would corrupt every stored pointer, and it would compile.",
+        "The branch for a completion with no entry cannot run today. The only path that leaves `CURLOPT_PRIVATE` unset returns before the handle joins the multi handle."
+      ],
+      "slices": [
+        {
+          "path": "components/sonos-http/src/sonos/http/multi_session.cxx",
+          "hunks": [
+            2
+          ],
+          "note": "the diagnostics member, and the getTiming helper"
+        },
+        {
+          "path": "components/sonos-http/src/sonos/http/multi_session.cxx",
+          "hunks": [
+            4,
+            5
+          ],
+          "note": "every setup failure mirrors its status into diagnostics; then the CURLOPT_PRIVATE setopt"
+        },
+        {
+          "path": "components/sonos-http/src/sonos/http/multi_session.cxx",
+          "hunks": [
+            8
+          ],
+          "focus": {
+            "side": "new",
+            "from": 209,
+            "to": 246
+          },
+          "note": "the constant-time lookup, and the diagnostics fill"
+        }
+      ]
+    },
+    {
+      "id": "cancellation",
+      "title": "Cancellation is cooperative, and the loop polls for it",
+      "covers": "how cancelAll() reaches a running perform()",
+      "body": [
+        "`cancelAll()` sets one atomic flag. It does not abort a transfer that is in flight.",
+        "`perform()` polls that flag immediately after it calls the iteration callback. That is the path step 3 uses: the callback sees the shutdown, calls `cancelAll()`, and the loop leaves at once.",
+        "Requests that already completed keep their responses. Every request that did not complete reports `USER_CANCELLED`, with the message `Request cancelled.`",
+        {
+          "heading": "What to check here"
+        },
+        {
+          "list": [
+            "A cancel from another thread is not seen until `curl_multi_poll` returns, so it can wait up to 100 ms. `curl_multi_wakeup()` would remove that delay, and is not used. The one caller today calls from inside the callback, so this does not affect it.",
+            "The header allows a call from another thread, but `cancelAll()` dereferences the implementation pointer, and nothing orders that call against the destructor.",
+            "The results loop tests the cancel flag before it tests the loop error. A cancel that arrives just after `curl_multi_poll` failed will report `USER_CANCELLED`, and discard the more specific error that step 7 adds.",
+            "Behaviour on shutdown differs from the old path. The old loop left the poll loop and still reported every transaction. Now every incomplete peer reports `USER_CANCELLED`."
+          ]
+        }
+      ],
+      "slices": [
+        {
+          "path": "components/sonos-http/src/sonos/http/multi_session.cxx",
+          "hunks": [
+            0,
+            3
+          ],
+          "note": "the atomic flag, and the single-shot flag beside it"
+        },
+        {
+          "path": "components/sonos-http/src/sonos/http/multi_session.cxx",
+          "hunks": [
+            8
+          ],
+          "focus": {
+            "side": "new",
+            "from": 248,
+            "to": 262
+          },
+          "note": "the poll of the flag, straight after the iteration callback"
+        },
+        {
+          "path": "components/sonos-http/src/sonos/http/multi_session.cxx",
+          "hunks": [
+            10,
+            11
+          ],
+          "note": "the USER_CANCELLED result, then the two new method bodies"
+        }
+      ]
+    },
+    {
+      "id": "deadline",
+      "title": "The poll wait now respects the caller's deadline",
+      "covers": "why a 250 ms fan-out no longer runs to 350 ms",
+      "body": [
+        "The loop used to wait a flat 100 ms in `curl_multi_poll`. A fan-out with a 250 ms budget could therefore take 350 ms.",
+        "The new code computes the time left until the deadline, and waits for the smaller of that value and 100 ms. The 100 ms cap only keeps the iteration callback responsive. It is not a timeout.",
+        "Error attribution changed with it. A failure in `curl_multi_perform` or `curl_multi_poll` is recorded in `loopError`, and ends the loop instead of being retried. Requests that never completed are then mapped through `toClientStatus(loopError)`, so the caller learns the real reason instead of a default.",
+        {
+          "note": "`timevalGt` is a strict comparison, and the conversion to milliseconds truncates. In the last part of a millisecond before the deadline the loop takes a zero wait and spins. The spin is bounded in time, below one millisecond, but not in iteration count."
+        },
+        "One more guard sits at the top of `perform()`: an assertion that this session has not run before. That assertion is gone in a release build, and a second run returns successful, empty responses."
+      ],
+      "slices": [
+        {
+          "path": "components/sonos-http/src/sonos/http/multi_session.cxx",
+          "hunks": [
+            1
+          ],
+          "note": "the poll cap, named as a responsiveness cap and not a timeout"
+        },
+        {
+          "path": "components/sonos-http/src/sonos/http/multi_session.cxx",
+          "hunks": [
+            6,
+            7
+          ],
+          "note": "the single-shot assertion, and loopError"
+        },
+        {
+          "path": "components/sonos-http/src/sonos/http/multi_session.cxx",
+          "hunks": [
+            9
+          ],
+          "note": "the clamped wait, and the break on a poll failure"
+        }
+      ]
+    },
+    {
+      "id": "split-api",
+      "title": "RSoapClient splits into prepare and complete",
+      "covers": "all/oc/protocol/client/include/soap_client.h — the interface the fan-out calls",
+      "body": [
+        "The single request path and the fan-out path need the same SOAP request, built the same way, and the same telemetry afterwards. Before this change only `run()` existed, and it did both around a blocking call.",
+        "`RSoapClient` now exposes the two halves separately: `setTarget()`, `prepareRequest()`, and `completeRequest()`. `run()` becomes their composition, so both paths share one request builder and one telemetry tail. The tail itself is a new private method, `finishTransaction()`.",
+        "`addCustomHeader()` gains documentation rather than code. It appends, so a caller can add the same header twice. The headers `prepareRequest()` owns are written with `set()` and `remove()` instead, and they always win.",
+        "The class also loses its copy and move operations. That is not tidying: the object points into itself. Its envelope writer and reader hold pointers into its own service-type and method-name buffers, and the lambdas `prepareRequest()` stores capture the addresses of those members. A copy would leave both objects pointing at one of them."
+      ],
+      "slices": [
+        {
+          "path": "all/oc/protocol/client/include/soap_client.h",
+          "hunks": [
+            3
+          ],
+          "note": "the split transaction API"
+        },
+        {
+          "path": "all/oc/protocol/client/include/soap_client.h",
+          "hunks": [
+            1,
+            2
+          ],
+          "note": "why the class cannot be copied, and what addCustomHeader does not own"
+        },
+        {
+          "path": "all/oc/protocol/client/include/soap_client.h",
+          "hunks": [
+            0,
+            4
+          ],
+          "note": "the includes, and the shared telemetry tail"
+        }
+      ]
+    },
+    {
+      "id": "prepare-request",
+      "title": "Where the request is built",
+      "covers": "all/oc/protocol/client/src/soap_client.cxx, plus Request::clearDeviceTlsInfo()",
+      "body": [
+        "Almost all of `prepareRequest()` is lifted out of the old `run()`, unchanged. Three things about it are new, and each one matters.",
+        {
+          "heading": "Headers are set, not appended"
+        },
+        "Every header this method owns is written with `set()`, and removed with `remove()` when it does not apply. The old code appended. A second `prepareRequest()` on the same client therefore no longer duplicates the target UDN, the SOAP action, the correlation id or the loopback token.",
+        {
+          "heading": "The host is parsed once"
+        },
+        "`setTarget()` parses the control URI when the target is set, and caches whether this command is a loopback command. The old code parsed the URI again for every request.",
+        {
+          "note": "This narrows the loopback test. The old `writeCallback()` also compared the connected peer address against the local address. A control URI that names the local player by a non-loopback local address used to get a security token, and now does not. The PR argues that fan-out callers handle the local player separately, which is worth an independent check."
+        },
+        {
+          "heading": "Device identity can now be cleared"
+        },
+        "The fan-out reuses one `Request` across peers, and device mTLS identity is part of that request. Without a way to drop it, a request retargeted at a peer with no credentials would still carry the previous peer's household id and account. `Request::clearDeviceTlsInfo()` is the new one-line method that drops it, and this is the path that calls it.",
+        "Check the precedence here. `RSoapClient::prepareRequest()` sets device TLS from the static household id and the customer id. `RControlSocketTxn::prepareRequest()` then overrides it with the per-transaction values, but only when that transaction has mTLS enabled. If mTLS is off and the static ids are set, this request carries device mTLS where the old path would not have."
+      ],
+      "slices": [
+        {
+          "path": "all/oc/protocol/client/src/soap_client.cxx",
+          "hunks": [
+            2
+          ],
+          "note": "setTarget: copy the target, and parse the host once"
+        },
+        {
+          "path": "all/oc/protocol/client/src/soap_client.cxx",
+          "hunks": [
+            3,
+            4
+          ],
+          "note": "correlation headers move to set/remove; the constructor stops assembling the request"
+        },
+        {
+          "path": "all/oc/protocol/client/src/soap_client.cxx",
+          "hunks": [
+            5
+          ],
+          "note": "the body of prepareRequest — mostly moved code, with set/remove throughout"
+        },
+        {
+          "path": "all/oc/protocol/client/src/soap_client.cxx",
+          "hunks": [
+            0,
+            1
+          ],
+          "note": "the dataio and mbedTLS session-cache includes go"
+        },
+        {
+          "path": "components/sonos-http/include/sonos/http/request.h",
+          "hunks": [
+            0
+          ],
+          "note": "clearDeviceTlsInfo, and why a caller needs it"
+        },
+        {
+          "path": "components/sonos-http/src/sonos/http/request.cxx",
+          "hunks": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "id": "complete-and-telemetry",
+      "title": "Reading the response, and keeping the telemetry keys",
+      "covers": "completeRequest(), the collapsed run(), and finishTransaction()",
+      "body": [
+        "`completeRequest()` turns an `ExpectedResponse` into a `UPNPRESULT`. No response means `UPNP_RESULT_CANT_CONNECT`. A 401 with the refresh flag means a token refresh. Anything else goes to the SOAP reader for the real result.",
+        "`run()` is now four steps: prepare, short-circuit the synchronous-failure test hook, perform, complete.",
+        "`finishTransaction()` holds the telemetry tail that both paths share. This is the part to read closely, because the group-control reports are built from these keys.",
+        {
+          "list": [
+            "The target is reported twice, as the zone uuid and as the target UDN, so the `targetUDN` key that the volume and transport consumers read keeps the same value.",
+            "`secure` used to come from the mTLS flag and now comes from an `https://` test. Those agree, because mTLS is only enabled together with a secure control URI.",
+            "Correlation info is passed only when the client is configured to use it."
+          ]
+        },
+        {
+          "heading": "What to check here"
+        },
+        "A peer that connected and then stalled now reports `CANT_CONNECT`. The old path set `CANT_CONNECT` first, then upgraded it to `GENERAL_FAILURE` as soon as the socket became writable. The diagnostics record still tells timeout, cancel and transport failure apart, and `logFailure()` logs it, but that distinction is deliberately not carried into the `UPNPRESULT`. Confirm no consumer branches on the difference."
+      ],
+      "slices": [
+        {
+          "path": "all/oc/protocol/client/src/soap_client.cxx",
+          "hunks": [
+            6
+          ],
+          "note": "completeRequest, the collapsed run(), and the shared telemetry tail"
+        }
+      ]
+    },
+    {
+      "id": "txn-owns-client",
+      "title": "RControlSocketTxn stops doing I/O and owns a SOAP client instead",
+      "covers": "how about 24 subclasses keep compiling",
+      "body": [
+        "`RControlSocketTxn` is no longer a socket transaction. It does not derive from `RSocketTxn`, because that class is gone.",
+        "It now holds an `RSoapClient` by value, and its envelope writer and reader are **references** into that client's own writer and reader. That is what keeps the roughly 24 existing subclasses compiling without a change: they still write into `m_SEW` and read from `m_SER`.",
+        "The member order in the header is deliberate. The client is declared first, ahead of the protected block, because the references are bound to it in the constructor's initialiser list.",
+        "Everything the old state machine needed is deleted with it: the control URI and path buffers, the byte counters, the 1024-byte response buffer, the content-length and in-body flags, and the six virtual overrides.",
+        "Its own `prepareRequest()` sets the connect timeout to the caller's deadline, turns `Accept-Encoding` off for the fan-out, applies the per-transaction mTLS override, and then moves the request out of the client.",
+        {
+          "note": "The move leaves the client's request member empty. Only `assert(!m_bPrepared)` prevents a second prepare, and assertions compile out in a release build. The single-use claim also depends on `completeRequest()` and `finishTransaction()` never reading the request afterwards. That is worth verifying, together with the claim that no subclass re-runs a transaction."
+        }
+      ],
+      "slices": [
+        {
+          "path": "all/oc/protocol/client/include/soap_client.h",
+          "hunks": [
+            6,
+            7
+          ],
+          "note": "the class is standalone now, and the owned client comes first so the references can bind to it"
+        },
+        {
+          "path": "all/oc/protocol/client/include/soap_client.h",
+          "hunks": [
+            8,
+            5
+          ],
+          "note": "what the state machine took with it, and the correlation-info flag"
+        },
+        {
+          "path": "all/oc/protocol/client/src/soap_client.cxx",
+          "hunks": [
+            7
+          ],
+          "note": "the constructor binds the references; initRequest validates the URI"
+        },
+        {
+          "path": "all/oc/protocol/client/src/soap_client.cxx",
+          "hunks": [
+            8
+          ],
+          "note": "the four small methods that replace the six I/O overrides"
+        }
+      ]
+    },
+    {
+      "id": "initrequest-fails",
+      "title": "initRequest() can now fail, and one caller had to notice",
+      "covers": "all/oc/zone/common/topology/topology_base.cxx and its test",
+      "body": [
+        "`initRequest()` now validates the control URI: the scheme must be `http` or `https`, and the host must parse. It logs and returns false otherwise. The old code used the TLS layer's URI parser and did not report the outcome.",
+        "`initializeControlClient()` used to ignore that return value. It now returns false, so a peer that advertises an unusable control URI fails the lookup instead of producing a transaction that claimed success.",
+        "The new test drives the whole path: a known peer is accepted and its target UUID is set, and an unknown UUID is rejected with the UUID left empty.",
+        {
+          "heading": "What to check here"
+        },
+        "This changes a failure mode rather than fixing one. The bulk command is now not sent to that peer at all, and the caller learns about it through a boolean. Check that every caller of `initClient()` handles false, because `RSocketTxnManager::add()` relies on a false result meaning the transaction was never added."
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/common/topology/topology_base.cxx",
+          "hunks": [
+            0
+          ],
+          "note": "one line, and a real behaviour change"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/gunit/topology_gtest.cxx",
+          "hunks": [
+            0,
+            1
+          ],
+          "note": "the test that pins both outcomes"
+        }
+      ]
+    },
+    {
+      "id": "tests",
+      "title": "What the new tests pin down",
+      "covers": "the two gunit files, 534 lines of new tests",
+      "body": [
+        "The SOAP tests drive `RControlSocketTxn` and `RSocketTxnManager` end to end, through libcurl, against a canned HTTP server on loopback. They are the evidence that the fan-out still behaves.",
+        {
+          "list": [
+            "Two peers succeed at the same time, and one peer faults while the other succeeds.",
+            "A response larger than the old 1 KB buffer now works. That is one of the three deleted bugs, turned into a test.",
+            "A connect failure reports `CANT_CONNECT`, and an unusable or non-HTTP control URI is rejected.",
+            "Sequential transactions do not share request state, a second prepare does not duplicate headers, a second prepare removes headers that no longer apply, and a second prepare clears the device TLS identity.",
+            "Eight static assertions hold both classes non-copyable and non-movable, which is the invariant step 8 explains."
+          ]
+        },
+        "The MultiSession tests cover the new session behaviour: cancel from inside the iteration callback, cancel leaving a completed request intact, diagnostics on success, and diagnostics reporting the `CURLcode` of a transport failure.",
+        {
+          "note": "One test asserts `CURLE_COULDNT_CONNECT` against port 1 on loopback, and asserts a zero connect time for that failure. A build environment with a proxy configured would produce a different code. The fixture skips when loopback is unavailable, but not when a proxy is set."
+        }
+      ],
+      "slices": [
+        {
+          "path": "all/oc/protocol/client/gunit/soap_client_gtest.cxx",
+          "hunks": [
+            0,
+            1
+          ],
+          "note": "the fan-out tests, the re-prepare tests, and the copy and move assertions"
+        },
+        {
+          "path": "components/sonos-http/gunit/multi_session_gtest.cxx",
+          "hunks": [
+            0
+          ],
+          "note": "cancellation and diagnostics"
+        }
+      ]
+    },
+    {
+      "id": "perf-harness",
+      "title": "The latency harness: what it measures, and why size 1 matters",
+      "covers": "test/python/tests/src/pytest_automation/performance/upnp_fanout/ — about 2,700 new lines, none of it in the player image",
+      "body": [
+        "A migration of this path has to show that group control did not get slower. This harness is that measurement. It runs on a host, against **real players only**.",
+        "It drives the three UPnP actions whose player-side implementation fans a SOAP burst out to peers: `SetGroupVolume`, `SetGroupMute`, and `SetAVTransportURI` with an `x-rincon:` group URI on a bonded primary. The fan-out runs inside the action handler, so the coordinator's per-peer cost is visible from the host.",
+        {
+          "heading": "The design idea"
+        },
+        "Each test sweeps the group size, by default 1, 2 and 4. Size 1 is the same action with no peers. Subtract it and you separate the fixed host and local cost from the **per-peer slope**, which is the only quantity this migration can plausibly move.",
+        "Each scenario writes one NDJSON row: p50, p95, p99, minimum, mean, maximum, standard deviation, the sample and error counts, wall time, and the coordinator's per-thread CPU, sampled from `/proc/<anacapad>/task/*/stat` either side of the run. The row also records the coordinator's model, serial and build, so an A/B pair can be shown to differ only in firmware.",
+        "The pass condition is not a service level. It is: no failed actions, and p95 below the **player-side** fan-out deadline — 2000 ms for group control, 8000 ms for the bonded path, both taken from the C++ constants.",
+        {
+          "heading": "What to check here"
+        },
+        {
+          "list": [
+            "`timed_call()` only counts an error when the action raises. The framework's `SetGroupVolume` returns a bool, and the harness discards it. The clean-run guarantee therefore depends on the shim raising on a UPnP 803 rather than returning false. It does raise today, so this holds — but it is the one place where a wrong assumption would report a clean run instead of a failed one.",
+            "`fanout_players` mutates real hardware: it isolates every player, sets the volume to 5, and unmutes. The safety argument is that it prunes players it could not restore **before** it changes anything, and restores in a `finally` that also covers a partly-failed setup.",
+            "`--fanout-group-sizes` cannot narrow the sweep. The resolver always appends the full player count, so `1,2` on a six-player testbed still measures size 6. This is documented, and it is still surprising for an option.",
+            "`--fanout-coordinator` does not select the device under test for the bonded test — that is the bonded primary. Reflashing only the pinned coordinator makes that row identical on both sides of an A/B, and therefore meaningless. The README says so; the code does not guard it.",
+            "`verify_group()` reads group ids immediately after linking, with no settle allowance. That is fine while linking is synchronous."
+          ]
+        },
+        {
+          "note": "`docker-compose.yml` packages the runner image for a testbed job, with firmware-update and artifact flags. It provides no mock or simulated player. Nothing in this repo references those services, so it is scaffolding for a job that does not exist yet. Worth asking whether that job is coming in a separate change."
+        },
+        "The only sleep in the suite is deliberate: the volume test paces its 5→25→6 ramp at 100 ms, which is a real controller drag rate."
+      ],
+      "slices": [
+        {
+          "path": "test/python/tests/src/pytest_automation/performance/upnp_fanout/README.md",
+          "hunks": [
+            0
+          ],
+          "focus": {
+            "side": "new",
+            "from": 11,
+            "to": 33
+          },
+          "note": "read the first 30 lines and the slope argument near the end; the middle is generic framework setup that applies to every suite in test/python"
+        },
+        {
+          "path": "test/python/tests/src/pytest_automation/performance/upnp_fanout/test_group_control_latency.py",
+          "hunks": [
+            0
+          ],
+          "note": "the two group-control tests, and the drag pacing"
+        },
+        {
+          "path": "test/python/tests/src/pytest_automation/performance/upnp_fanout/test_bonded_forwarding_latency.py",
+          "hunks": [
+            0
+          ],
+          "note": "the mTLS path: a TLS handshake per peer, hence the 8000 ms deadline. Its untimed teardown can end a run with fewer samples than asked for, and that is not counted as an error"
+        },
+        {
+          "path": "test/python/tests/src/pytest_automation/performance/upnp_fanout/common.py",
+          "hunks": [
+            0
+          ],
+          "focus": {
+            "side": "new",
+            "from": 156,
+            "to": 178
+          },
+          "note": "all the shared logic: timing, percentiles, the /proc CPU sampling, grouping and restore, and the health guard"
+        },
+        {
+          "path": "test/python/tests/src/pytest_automation/performance/upnp_fanout/conftest.py",
+          "hunks": [
+            0
+          ],
+          "focus": {
+            "side": "new",
+            "from": 309,
+            "to": 417
+          },
+          "note": "the six options and the fixtures; fanout_players is the one that touches real speakers"
+        },
+        {
+          "path": "test/python/tests/src/pytest_automation/performance/upnp_fanout/docker-compose.yml",
+          "hunks": [
+            0
+          ],
+          "note": "runner packaging only, and currently unreferenced"
+        }
+      ]
+    },
+    {
+      "id": "perf-compare",
+      "title": "Comparing two runs, and the tests of the harness itself",
+      "covers": "compare_latency.py and the tests/ subdirectory",
+      "body": [
+        "`compare_latency.py` needs nothing but python3, so a reviewer with two capture directories can run it with no hardware.",
+        {
+          "list": [
+            "With `--a` alone it is a viewer. It prints the table, and the derived fixed cost, first-peer cost, marginal per-peer cost and CPU per peer.",
+            "With `--a` and `--b` it matches rows strictly on action and group size, with no averaging across sizes, and prints before, after and percentage for each metric.",
+            "It exits 1 when p95 regresses past `--threshold-pct`, which defaults to 15, **and also** when a scenario is missing from either side. A missing row cannot pass by being absent.",
+            "A delta smaller than the two runs' combined standard error is annotated as unresolved, rather than reported as a change."
+          ]
+        },
+        {
+          "heading": "One real defect"
+        },
+        "In viewer mode the fixed-cost line formats `base_p50` with no `None` guard, while the block immediately below it does guard the same value. A capture whose size-1 row has a null p50 — an all-error or zero-sample row, which the percentile helper returns `None` for — makes the viewer raise `TypeError`.",
+        {
+          "note": "`load_records()` lets a later file win when two captures hold the same action and group size. That is documented, but it means globbing a directory that holds an old and a new capture silently mixes two runs."
+        },
+        {
+          "heading": "The tests directory tests the harness, not a player"
+        },
+        "These are unit tests with fake zones and synthetic rows. No player is involved, and they run in milliseconds.",
+        "The split is well chosen. The two functions under test are the ones that decide whether live-household mode can give somebody their real speakers back, and a testbed run would never exercise that. One case even holds the group order stable, so that a pinned coordinator stays first — which the fixture relies on.",
+        "Coverage is partial on the comparison side: `compare()` is tested, and the viewer path is not — including the `None` crash above."
+      ],
+      "slices": [
+        {
+          "path": "test/python/tests/src/pytest_automation/performance/upnp_fanout/compare_latency.py",
+          "hunks": [
+            0
+          ],
+          "focus": {
+            "side": "new",
+            "from": 185,
+            "to": 200
+          },
+          "note": "the focus band is the unguarded format of a value that can be None"
+        },
+        {
+          "path": "test/python/tests/src/pytest_automation/performance/upnp_fanout/tests/test_group_snapshot.py",
+          "hunks": [
+            0
+          ],
+          "note": "eleven cases over the snapshot and restore logic — the highest-value tests in this PR"
+        },
+        {
+          "path": "test/python/tests/src/pytest_automation/performance/upnp_fanout/tests/test_compare_latency.py",
+          "hunks": [
+            0
+          ],
+          "note": "six cases over compare(), including a missing scenario and a null group size"
+        }
+      ]
+    },
+    {
+      "id": "the-rest",
+      "title": "The rest",
+      "covers": "three files that change no player behaviour",
+      "body": [
+        "Nothing here ships in the player image. It is listed so that this walkthrough covers the whole diff.",
+        {
+          "note": "The plan document is worth opening even though it is not load-bearing. Its new section is the only place the **deviations from the plan** are written down: why `preTxn()` and `postTxn()` were deleted rather than kept, why `SocketWaitMode` moved instead of dying, why `X-SONOS-BUILDTYPE` is additive while `Accept-Encoding` is not, and why the loopback token now comes from the URI host alone. It also gives the number behind step 9: about 200 malloc and free pairs saved per group volume command, because 32 transactions were built on the stack and only a few of them sent."
+        },
+        "Two nits in that document, for whoever updates it next. It now carries two `### Tests` headings in the same section, and the older one is still in the future tense. And it names `RCannedHttpServer` where the tests use `RCannedResponseHttpServer`.",
+        "The plan's own verification section still does not point at the latency harness in step 14, which is exactly the baseline comparison it asks for."
+      ],
+      "slices": [
+        {
+          "path": "plans/dataio-refactor-plan.md",
+          "hunks": [
+            2
+          ],
+          "note": "what landed, and the deviations from the plan"
+        },
+        {
+          "path": "plans/dataio-refactor-plan.md",
+          "hunks": [
+            0,
+            1
+          ],
+          "note": "the branch name, and the phase marked done"
+        },
+        {
+          "path": "test/python/tests/src/pytest_automation/performance/upnp_fanout/__init__.py",
+          "hunks": "all",
+          "note": "empty package marker; the modules are imported by absolute package path"
+        },
+        {
+          "path": "test/python/tests/src/pytest_automation/performance/upnp_fanout/tests/__init__.py",
+          "hunks": "all",
+          "note": "empty package marker"
+        }
+      ]
+    }
+  ]
+}
