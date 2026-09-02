@@ -820,6 +820,7 @@ function render() {
   $("foot").innerHTML = `<code>${esc(state.scope)} is:pr is:open</code>`
     + (state.truncated ? ` · GitHub search returned the first ${state.prs.length} of ${state.issueCount}` : "")
     + (via ? ` · ${via} Copilot PR${via === 1 ? "" : "s"} attributed to the assigned human` : "")
+    + ` · <a href="cycle-time.html">cycle time</a>`
     + ` · <a href="index.html">my PR status dashboard</a>`;
 }
 
