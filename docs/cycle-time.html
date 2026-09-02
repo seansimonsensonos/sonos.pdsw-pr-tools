@@ -305,14 +305,16 @@ const DEFAULT_SCOPE = "repo:Sonos-Inc/pdsw-sonos-controller-player-s2"; // set a
 const API = "https://api.github.com/graphql";
 const CAP = 1000;            // GitHub search hard cap per query
 const SPLIT_ABOVE = 900;     // bisect above this: margin for drift while paging
-// Measured over a full 914-PR month, walking to the end at each size:
-//   first=100 -> completes, but took 13 retries across 10 pages (flaky)
-//   first=75  -> completes, 13 pages, ZERO retries
-//   first=50  -> completes, 19 pages, zero retries
-// So 75 is the sweet spot: 32% fewer requests than 50 at no reliability cost.
-// Testing only page 1 is misleading — 100 looks fine there and fails deeper in.
-const PAGE_N = 75;
-const PAGE_FALLBACK = 25;
+// Page size is a RELIABILITY choice, not a throughput one. Measured over 24
+// distinct windows, 3-way concurrent:
+//   n=75 -> 25% of requests 502, median 6.21s
+//   n=50 ->  8% 502, median 5.43s
+//   n=25 ->  4% 502, median 2.49s
+// Cost is per-PR, so total time is roughly the same at any size — but at 75 a
+// quarter of requests fail, and each failure costs a retry ladder. That is what
+// stalled a 36-month load. Smaller pages are strictly better here.
+const PAGE_N = 25;
+const PAGE_FALLBACK = 10;
 const EPOCH0 = Date.UTC(2023, 0, 1);
 const CACHE_V = 1;
 const SEAL_GRACE_MS = 2 * 3600e3;   // covers search-index lag and clock skew
@@ -512,13 +514,16 @@ const jitter = (ms) => ms * (0.7 + 0.4 * Math.random());
 // caps throughput at ~2.5 req/s, and anything larger turns a handful of 403s
 // into a load that never finishes.
 const SPACING_OK = 90, SPACING_MAX = 1200;
-let spacing = SPACING_OK, nextSlot = 0, pauseUntil = 0, throttled = 0;
+let spacing = SPACING_OK, nextSlot = 0, pauseUntil = 0, throttled = 0, softFails = 0;
 async function slot() {
   const now = Date.now();
   const t = Math.max(now, pauseUntil, nextSlot);
   nextSlot = t + spacing;
   if (t > now) await sleep(t - now);
 }
+// Only for genuine THROTTLING (403/429). A 502 is a server-side timeout, not a
+// "you are going too fast" signal — widening the spacing for it made a 25%
+// failure rate balloon the spacing to its cap and starve the whole load.
 function backOffHard(waitMs) {
   throttled++;
   spacing = Math.min(SPACING_MAX, Math.max(spacing * 2, 250));
@@ -543,7 +548,13 @@ async function gql(query, variables) {
   for (let a = 0; ; a++) {
     await slot();
     if (abort && abort.signal.aborted) throw new Error("cancelled");
-    const wait = () => jitter(Math.min(1200 * 2 ** a, 45000));
+    // Two very different failure modes, so two very different ladders:
+    //   server/network (502, dropped connection) — fails fast and is usually
+    //     transient, so retry quickly and cap low. Escalating to 38s here is
+    //     what turned a flaky patch into a stall.
+    //   throttle (403/429) — must actually wait, so the long ladder applies.
+    const waitSoft = () => jitter(Math.min(500 * 2 ** a, 6000));
+    const waitHard = () => jitter(Math.min(1500 * 2 ** a, 45000));
     let r;
     try {
       r = await fetch(API, {
@@ -553,8 +564,9 @@ async function gql(query, variables) {
       });
     } catch (e) {
       // Network-level failure, which is also how a CORS-header-less 502 arrives.
+      // NOT a throttle signal: retry fast, leave the pacing alone.
       if ((abort && abort.signal.aborted) || a >= MAX_TRIES - 1) throw e;
-      stats.retries++; backOffHard(2000); await sleep(wait()); continue;
+      stats.retries++; softFails++; onProgress(); await sleep(waitSoft()); continue;
     }
     if (r.status === 401) throw new Error("token rejected (401) — it may be expired or revoked. Open “Token…” and paste a fresh one.");
     if (RETRYABLE.has(r.status)) {
@@ -567,14 +579,19 @@ async function gql(query, variables) {
       // Retry-After is only readable if CORS exposes it; fall back to backoff.
       const ra = parseInt(r.headers.get("retry-after") || "", 10);
       const isThrottle = r.status === 403 || r.status === 429;
-      backOffHard(isThrottle ? (ra ? ra * 1000 : 6000) : 1500);
-      await sleep(ra ? jitter(ra * 1000) : wait());
+      if (isThrottle) {
+        backOffHard(ra ? ra * 1000 : 6000);
+        await sleep(ra ? jitter(ra * 1000) : waitHard());
+      } else {
+        softFails++; onProgress();          // 5xx: a timeout, not a throttle
+        await sleep(waitSoft());
+      }
       continue;
     }
     const j = await r.json().catch(() => null);
     if (!j) {
       if (a >= MAX_TRIES - 1) throw new Error("unreadable response from GitHub");
-      stats.retries++; await sleep(wait()); continue;
+      stats.retries++; await sleep(waitSoft()); continue;
     }
     if (!r.ok) throw new Error(j.message || ("HTTP " + r.status));
     if (j.errors) {
@@ -582,7 +599,7 @@ async function gql(query, variables) {
       if (a < MAX_TRIES - 1 && /rate limit|timeout|something went wrong|internal|secondary/i.test(msg)) {
         stats.retries++;
         if (/rate limit|secondary/i.test(msg)) backOffHard(6000);
-        await sleep(wait()); continue;
+        await sleep(waitHard()); continue;
       }
       throw new Error(msg);
     }
@@ -759,7 +776,7 @@ async function load() {
             reqs: 0, retries: 0, cur: "", t0: Date.now() };
   // Pacing is per-load: a Refresh after a throttled run should start at full
   // speed again rather than inheriting the crawl.
-  spacing = SPACING_OK; nextSlot = 0; pauseUntil = 0; throttled = 0; okStreak = 0;
+  spacing = SPACING_OK; nextSlot = 0; pauseUntil = 0; throttled = 0; okStreak = 0; softFails = 0;
 
   // A scope or window change invalidates the in-memory dataset, not the cache.
   state.rows = []; state.authors = []; state.aIdx = new Map(); state.authorBot = [];
@@ -884,7 +901,7 @@ async function load() {
     stats.cur = "open PRs";
     // Isolated too: losing the right-edge fill must not discard 36 months of work.
     let openFailed = false;
-    try { await fetchOpenApproved(); } catch (e) { openFailed = true; }
+    try { openFailed = !(await fetchOpenApproved()); } catch (e) { openFailed = true; }
     if (gen !== myGen) return;
 
     state.fetchedAt = new Date().toISOString();
@@ -894,10 +911,14 @@ async function load() {
       notes.push("Incomplete months (not cached, shown hatched): "
         + state.partial.map(monthLabel).join(", "));
     }
-    if (openFailed) notes.push("could not load open approved PRs, so the newest month is thin");
+    if (openFailed) notes.push("open approved PRs are incomplete, so the newest month is thin");
     if (throttled) {
       notes.push(`GitHub rate-limited this load ${throttled} time${throttled === 1 ? "" : "s"}`
         + " — requests were slowed down automatically");
+    }
+    if (softFails) {
+      notes.push(`${softFails} request${softFails === 1 ? "" : "s"} failed with a server`
+        + " error (502) and were retried");
     }
     if (notes.length) $("warn").textContent = notes.join(" · ") + " · press Refresh to retry.";
   } catch (e) {
@@ -911,15 +932,22 @@ async function load() {
   }
 }
 
+// Returns false if the walk was truncated. The page bound is derived from the
+// reported count, never a constant: it was hard-coded at 12 pages, which was
+// silently fine at 75/page (900 PRs) and silently LOST ~30 approved PRs the
+// moment the page size dropped to 25 (300 PRs against ~470 open). It exited with
+// hasNextPage still true and raised nothing.
 async function fetchOpenApproved() {
-  let after = null;
-  for (let page = 0; page < 12; page++) {
+  let after = null, count = null, seen = 0;
+  for (let page = 0; ; page++) {
     const d = await gql(FETCH_GQL, {
       q: `${state.scope} is:pr is:open`, n: PAGE_N, after,
     });
     const s = d.search;
+    if (count === null) count = s.issueCount;
     for (const nd of s.nodes) {
       if (!nd || !nd.number) continue;
+      seen++;
       const r = distil(nd);
       if (r[R_DA] == null) continue;        // only approved ones fill the edge
       state.rows.push(r);
@@ -927,7 +955,9 @@ async function fetchOpenApproved() {
     stats.prsDone += s.nodes.length; onProgress();
     if (!s.pageInfo.hasNextPage) break;
     after = s.pageInfo.endCursor;
+    if (page + 2 > Math.ceil(Math.min(count, CAP) / PAGE_N) + 2) return false;
   }
+  return seen >= Math.min(count, CAP);
 }
 
 /* ================================================================ tooltip = */
