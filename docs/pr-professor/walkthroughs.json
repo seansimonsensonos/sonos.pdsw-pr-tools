@@ -1,5 +1,19 @@
 [
   {
+    "pr": 568,
+    "repo": "Sonos-Inc/player-connect-swift",
+    "title": "PMA-33903: MuseTransport service entries for cloud-only systems",
+    "author": "PeterVacekSonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/568",
+    "generated": "2026-09-02T19:29:45Z",
+    "steps": 14,
+    "page": "player-connect-swift/pr-568.html",
+    "files": 11,
+    "additions": 925,
+    "deletions": 16
+  },
+  {
     "pr": 48404,
     "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
     "title": "SWPBL-271597 Continue HH update for devices that succeed BeginSoftwareUpdate",

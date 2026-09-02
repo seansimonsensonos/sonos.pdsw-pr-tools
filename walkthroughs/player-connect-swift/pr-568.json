@@ -1,0 +1,490 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/player-connect-swift",
+  "pr": 568,
+  "title": "PMA-33903: MuseTransport service entries for cloud-only systems",
+  "author": "PeterVacekSonos",
+  "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/568",
+  "baseRef": "main",
+  "headRef": "topic/PMA-33903-cloud-4-cloudsystems",
+  "baseSha": "803215612311cfa03ebf477ca599830deeba3592",
+  "headSha": "e6304c9f7626ca747513a816c8938545b3c11834",
+  "changedFiles": 11,
+  "generated": "2026-09-02T19:29:45Z",
+  "steps": [
+    {
+      "id": "overview",
+      "title": "Cloud-only players get service-table entries, so existing lookups can find them",
+      "covers": "the problem, the shape of the change, and the order to read it in",
+      "body": [
+        "Cloud-only systems already reach the picker. Two earlier pull requests did that work. `CloudSystemsMonitor` polls the cloud device list per household. `SystemsInfo` then merges cloud-only systems in, and LAN wins on a conflict.",
+        "MuseTransport never heard about those systems. Its `ServiceTable` held only LAN-derived entries. The two sources were `.discovery` from LAN discovery and `.topology` from a connected player's topology event. A command to a cloud-only player found no service and failed as unreachable.",
+        "This change adds one handover. SonosCore maps the device list into `CloudSystem` values and hands them to MuseTransport. MuseTransport turns each player into a `LanService` and writes it into the `ServiceTable` under a new `.cloud` source. Every existing target and connection lookup then resolves cloud players without changing its own code.",
+        {
+          "svg": "<svg viewBox=\"0 0 700 356\" role=\"img\" aria-label=\"The cloud device list flows from SonosCore into the MuseTransport service table\"><defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto-start-reverse\"><path class=\"d-head\" d=\"M0,0 L10,5 L0,10 z\"/></marker></defs><text class=\"d-cap\" x=\"20\" y=\"20\">SONOSCORE</text><text class=\"d-cap\" x=\"390\" y=\"20\">MUSETRANSPORT</text><rect class=\"d-box\" x=\"20\" y=\"32\" width=\"280\" height=\"52\" rx=\"6\"/><text class=\"d-label\" x=\"160\" y=\"54\" text-anchor=\"middle\">CloudSystemsMonitor</text><text class=\"d-sub\" x=\"160\" y=\"71\" text-anchor=\"middle\">device list per household</text><line class=\"d-arrow\" x1=\"160\" y1=\"84\" x2=\"160\" y2=\"116\" marker-end=\"url(#ah)\"/><rect class=\"d-add\" x=\"20\" y=\"118\" width=\"280\" height=\"52\" rx=\"6\"/><text class=\"d-label\" x=\"160\" y=\"140\" text-anchor=\"middle\">TransportUpdater</text><text class=\"d-sub\" x=\"160\" y=\"157\" text-anchor=\"middle\">keeps cloud-only systems</text><line class=\"d-arrow\" x1=\"300\" y1=\"144\" x2=\"388\" y2=\"144\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"344\" y=\"136\" text-anchor=\"middle\">[CloudSystem]</text><rect class=\"d-add\" x=\"390\" y=\"118\" width=\"290\" height=\"52\" rx=\"6\"/><text class=\"d-label\" x=\"535\" y=\"140\" text-anchor=\"middle\">Client.setCloudSystems</text><text class=\"d-sub\" x=\"535\" y=\"157\" text-anchor=\"middle\">flag re-check, LAN precedence</text><line class=\"d-arrow\" x1=\"535\" y1=\"170\" x2=\"535\" y2=\"202\" marker-end=\"url(#ah)\"/><rect class=\"d-box\" x=\"390\" y=\"204\" width=\"290\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"535\" y=\"226\" text-anchor=\"middle\">ServiceTable</text><text class=\"d-sub\" x=\"535\" y=\"243\" text-anchor=\"middle\">.cloud entries + cloud coordinator map</text><text class=\"d-sub\" x=\"535\" y=\"257\" text-anchor=\"middle\">snapshot per source</text><line class=\"d-arrow\" x1=\"535\" y1=\"264\" x2=\"535\" y2=\"296\" marker-end=\"url(#ah)\"/><rect class=\"d-box\" x=\"390\" y=\"298\" width=\"290\" height=\"46\" rx=\"6\"/><text class=\"d-label\" x=\"535\" y=\"318\" text-anchor=\"middle\">connections and subscriptions</text><text class=\"d-sub\" x=\"535\" y=\"334\" text-anchor=\"middle\">unchanged code, now resolves cloud targets</text><line class=\"d-rule\" x1=\"345\" y1=\"32\" x2=\"345\" y2=\"344\" stroke-dasharray=\"4 4\"/></svg>"
+        },
+        {
+          "note": "The `.cloudControl` feature flag gates all of it. With the flag off, seven of the eight source files hold no reachable code, because the only entry point is the flag-gated branch that builds the monitor. `ServiceTable.swift` does run, and it does nothing, because no entry ever carries the `.cloud` source. The pull-request body has a per-file table for this."
+        },
+        {
+          "glossary": [
+            {
+              "term": "ServiceTable",
+              "def": "MuseTransport's map from player id to a reachable service. Every target lookup goes through it."
+            },
+            {
+              "term": "LanService",
+              "def": "One reachable endpoint for one player: ids, socket URL, Muse API versions, firmware version and a quality set. The name is older than cloud support; a later pull request renames it to PlayerService."
+            },
+            {
+              "term": "ServiceSource",
+              "def": "Who vouches for an entry. Before this change: .discovery, .topology, .wearablesSession. This change adds .cloud."
+            },
+            {
+              "term": "CloudSystem",
+              "def": "The new handover value. One household id and the players MuseTransport can address in it."
+            },
+            {
+              "term": "CloudSystemsUpdating",
+              "def": "The new public protocol MuseTransport.Client conforms to. It holds one method, setCloudSystems."
+            },
+            {
+              "term": "TransportUpdater",
+              "def": "The new SonosCore type that watches the device list and calls setCloudSystems. Nested in CloudSystemsMonitor."
+            },
+            {
+              "term": "CloudSystemsMonitor",
+              "def": "The existing device-list poller from pull request 544. It polls every 300 seconds."
+            },
+            {
+              "term": "MFE",
+              "def": "Muse Front End, the cloud control API. Cloud services point at its websocket host, never at a player's LAN address."
+            },
+            {
+              "term": "coordinator",
+              "def": "The player that answers for a group. A group target resolves to its coordinator's entry."
+            },
+            {
+              "term": "cloud-only system",
+              "def": "A household the cloud device list reports and LAN discovery does not see. A household on both is controlled over the LAN."
+            }
+          ]
+        },
+        {
+          "heading": "How to read the diff"
+        },
+        "The steps follow the data. First the handover type, then the SonosCore side that produces it, then the MuseTransport side that consumes it, then the service table changes that make the entries behave, then the tests.",
+        {
+          "steplist": true
+        },
+        {
+          "filemap": true
+        }
+      ],
+      "slices": []
+    },
+    {
+      "id": "handover-contract",
+      "title": "CloudSystem is the whole contract between the two modules",
+      "covers": "one new file, model types and a protocol, no behaviour",
+      "body": [
+        "SonosCore cannot hand MuseTransport its own device-list types, because MuseTransport does not import them. So this file declares a small value type in MuseTransport, and SonosCore maps into it.",
+        "`CloudSystem` holds a household id and a list of players. Each player carries an id, its Muse API versions, its firmware version, its group id and whether it coordinates that group. Every field except the id has a default, which keeps the test call sites short.",
+        "`CloudSystemsUpdating` is in the neighbouring file, `Client+CloudSystemsUpdating.swift`, and holds only `setCloudSystems`. SonosCore depends on that protocol, not on `MuseTransport.Client`. The next step shows why that matters for testing.",
+        "Both types are `public` because SonosCore is a separate module. Both are `Hashable` and `Sendable`, so a snapshot can cross the actor boundary and a test can compare two snapshots directly."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/CloudControl/CloudSystem.swift",
+          "hunks": [
+            0
+          ],
+          "note": "a new file; the whole thing is declarations"
+        }
+      ]
+    },
+    {
+      "id": "transport-updater",
+      "title": "TransportUpdater turns two publishers into one ordered stream of handovers",
+      "covers": "the task, the buffer, and the ordering guarantee that stop() needs",
+      "body": [
+        "The updater combines two publishers: LAN `SystemsInfo`, and the monitor's devices by household. On each emission it re-runs `CloudSystemsMonitor.merged`, takes the resulting cloud-only ids, and hands over only those systems. A household that LAN discovery can see is controlled over the LAN, so it is excluded here.",
+        "Two details in the task body are deliberate, and both are worth a close look.",
+        {
+          "list": [
+            "`.buffer(size: 1, prefetch: .byRequest, whenFull: .dropOldest)` keeps the newest snapshot. A slow loop body drops an intermediate snapshot rather than the latest one.",
+            "`currentTaskId` retires an in-flight update. `stop()` sets it to nil, so an update that is already past its `await` returns without writing."
+          ]
+        },
+        "That second point is the reason `stop()` reads the way it does. It cancels the task, clears the task id, then writes the empty snapshot. Cancellation alone would not be enough, because a suspended loop body could resume and write a stale non-empty snapshot after the clear. The task id closes that window, so the clear is always the last write. Two tests pin this, and the tests step names them.",
+        "The whole class is `@MuseTransportActor`-bound at the points that matter: the task body, and `stop()`. So the ordering argument holds without a lock.",
+        {
+          "note": "`task` is declared `Task<Void, Never>!` and assigned at the end of `init`. `stop()` therefore force-unwraps it. That is safe as written, because `init` always assigns it. It is also the kind of implicit unwrap that a later edit can break, and it exists only because the task body captures `self`."
+        },
+        "`transportUpdater(for:lan:)` is the factory. It casts the transport to `CloudSystemsUpdating` and returns nil when the cast fails. A test can therefore pass a spy transport, and a transport that does not accept cloud systems produces no updater at all."
+      ],
+      "slices": [
+        {
+          "path": "Sources/SonosCore/CloudSystems/CloudSystemsRouting.swift",
+          "hunks": [
+            0
+          ],
+          "focus": {
+            "side": "new",
+            "from": 22,
+            "to": 65
+          },
+          "note": "a new file; this step is the updater and its factory, the next step is the mapping below it"
+        }
+      ]
+    },
+    {
+      "id": "device-list-mapping",
+      "title": "The device list maps to CloudSystem, and three filters drop players it cannot address",
+      "covers": "the same new file, lower half",
+      "body": [
+        "`CloudHouseholdDevices.cloudSystem` is the mapping. It keeps a device only when all three of these hold.",
+        {
+          "list": [
+            "`isCloudConnected` is true, so the cloud can reach it.",
+            "`isCompatibleWithSDK` is true, so this SDK version can talk to it.",
+            "`device.info` is non-nil, because the player id lives there."
+          ]
+        },
+        "Group membership comes from the same device list. `groupId` and `isCoordinator` are copied straight across, and a missing `isCoordinator` reads as false. That is what lets a group target resolve before any topology event arrives.",
+        "The firmware version goes through `SonosVersion(rawValue:)`, which returns nil on a string it cannot parse. So a device with an unparseable version is still handed over, with no firmware version. Check whether the quality set that MuseTransport builds from it behaves the way you expect in that case; the next-but-one step shows where the version is used.",
+        "`cloudSystems(limitedTo:)` applies the cloud-only filter, and it is a one-line `filter` plus `map`. The set it filters against comes from `merged`, so the LAN-wins rule lives in one place and is not restated here."
+      ],
+      "slices": [
+        {
+          "path": "Sources/SonosCore/CloudSystems/CloudSystemsRouting.swift",
+          "hunks": [
+            0
+          ],
+          "focus": {
+            "side": "new",
+            "from": 66,
+            "to": 92
+          },
+          "note": "the same hunk; the mapping extensions at the bottom of the file"
+        }
+      ]
+    },
+    {
+      "id": "client-wiring",
+      "title": "SonosCore.Client owns the updater for exactly as long as it owns the monitor",
+      "covers": "three of five hunks; the other two only delete stale comments",
+      "body": [
+        "The updater is created one line after `monitor.start()`, inside the branch that already exists behind the `.cloudControl` flag. So the flag gate is the one from pull request 544, and this change adds no second gate on the SonosCore side.",
+        "`clearCloudSystemsState` tears it down, and the order there is the point. It awaits `cloudTransportUpdater?.stop()` before it stops the monitor. `stop()` writes the empty snapshot, so MuseTransport loses its cloud entries before the device list stops arriving. Pause therefore cannot leave cloud services behind in the service table.",
+        "With the flag off there is no updater, so `cloudTransportUpdater?.stop()` is a nil no-op. That is the only line in this file that runs at all with the flag off.",
+        "The remaining two hunks delete four `[cloud-control seam]` comments that earlier pull requests left on `mergedSystemsInfoSubject` and two `systemsInfoPublisher` arguments. Use the reveal button on the file if you want to see them; nothing else in them changed."
+      ],
+      "slices": [
+        {
+          "path": "Sources/SonosCore/Client.swift",
+          "hunks": [
+            0,
+            2,
+            3
+          ],
+          "focus": {
+            "side": "new",
+            "from": 511,
+            "to": 512
+          },
+          "note": "the marked lines are the teardown; the property and the construction are in the hunks above"
+        }
+      ]
+    },
+    {
+      "id": "flag-recheck",
+      "title": "MuseTransport.Client reads the flag itself instead of trusting its caller",
+      "covers": "an injected closure and its two default arguments",
+      "body": [
+        "`Client` gains one stored property, a `@Sendable () -> Bool` closure. Its default reads `PlayerConnectFeatureManager.shared.isEnabled(.cloudControl)` and treats nil as false, so an unreadable flag counts as disabled.",
+        "The closure is injected rather than read inline for one reason: a test needs to flip the flag between two calls. The flag-flip test in `CloudSystemsTests` does exactly that, with a small mutable box.",
+        "Both initialisers get the parameter with the same default. The internal convenience initialiser forwards it, which is how the test target reaches it.",
+        "This is a backstop, not the gate. Nothing calls `setCloudSystems` with the flag off, because no updater exists. The check means a future direct caller still cannot register cloud services."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/Client.swift",
+          "hunks": [
+            0,
+            1,
+            2
+          ],
+          "focus": {
+            "side": "new",
+            "from": 95,
+            "to": 96
+          }
+        }
+      ]
+    },
+    {
+      "id": "set-cloud-systems",
+      "title": "setCloudSystems builds the entries, and LAN precedence decides what it skips",
+      "covers": "the receiving side; the top half of one new file",
+      "body": [
+        "This is where the handover lands. Read it in four parts.",
+        {
+          "list": [
+            "The flag re-check. With the flag off the method substitutes an empty array, so it clears rather than returns. A stale set can therefore never survive a flag flip.",
+            "LAN precedence. For each player it reads the current table and subtracts `.cloud` from that entry's sources. A non-empty remainder means another source vouches for the player, so it is skipped and logged.",
+            "The coordinator map. It reduces every player with `isCoordinator` and a group id into a group-to-player dictionary.",
+            "The write. It sets the coordinator map, sets the services under `.cloud`, and calls `updateConnectionsAndSubscriptions` when either returned true."
+          ]
+        },
+        "The `servicesChanged || coordinatorsChanged` condition matters. A snapshot can leave the entries identical and still remap a group, after a regroup with the same members. Reconnecting only on an entry change would miss that, so the coordinator result is part of the condition.",
+        "The LAN-precedence read uses `services.table` outside the write, so it sees the table as it was before this snapshot. Two cloud players in the same snapshot are judged against the same pre-snapshot table, which is what makes the decision independent of ordering within the snapshot.",
+        {
+          "note": "`subtracting([.cloud]).isEmpty ?? true` reads as: no entry, or an entry only the cloud vouches for. Both cases allow the cloud registration. Anything else blocks it."
+        }
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/CloudControl/Client+CloudSystemsUpdating.swift",
+          "hunks": [
+            0
+          ],
+          "focus": {
+            "side": "new",
+            "from": 28,
+            "to": 58
+          },
+          "note": "a new file; this step is setCloudSystems, the next step is the two helpers below it"
+        }
+      ]
+    },
+    {
+      "id": "cloud-service-shape",
+      "title": "A cloud service points at the MFE websocket and asserts its own quality set",
+      "covers": "the same new file, lower half",
+      "body": [
+        "`cloudService(householdId:)` builds the `LanService`. The socket URL is `CloudWebsocketEnvironment.websocketUrl()`, never the player's LAN address, so a cloud entry cannot route to an address the app cannot reach.",
+        "The quality set is written as a literal list of seven flags. It claims the player is registered, not quarantined, operationally compatible, a viable candidate, at least an accessory, at least a satellite, and that it supports topology. On the LAN path these come from what discovery observed. Here they are asserted, because the cloud device list is the only evidence available.",
+        "This is the part of the change most worth a second read. If the cloud device list can report a device that fails one of those seven, the entry states something the code did not check. The upstream filters in the mapping step cover cloud reachability and SDK compatibility, and they do not cover quarantine or registration. Worth confirming that the MFE device list cannot report a quarantined or unregistered device before this ships past staging.",
+        "The Muse versions are read out of `apiVersions` by subscript, so a missing key gives nil and `hasVersionsArray` reflects whether the dictionary was empty at all.",
+        "`CloudWebsocketEnvironment` takes the active cloud environment's control-API host and rewrites the scheme to `wss`. Two oddities are Sonar rules, and the comments say so: the empty `path` and the `endpoint` parameter both exist to keep a URL literal out of the type. A bad URL hits `preconditionFailure`, which is a crash on a misconfigured environment rather than a silent fallback."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/CloudControl/Client+CloudSystemsUpdating.swift",
+          "hunks": [
+            0
+          ],
+          "focus": {
+            "side": "new",
+            "from": 62,
+            "to": 95
+          },
+          "note": "the same hunk; the service builder and the websocket environment"
+        }
+      ]
+    },
+    {
+      "id": "service-source-cloud",
+      "title": "ServiceSource gains a fourth case",
+      "covers": "a two-hunk enum change",
+      "body": [
+        "One new case, `.cloud`, plus its `description` string and an updated comment on the enum. The description feeds the log lines the pull-request body quotes from staging.",
+        "The enum has no `default` anywhere it is switched over, so the compiler names every place that has to handle the new case. Those places are the next three steps.",
+        "The `// [cloud-control seam]` marker on the case is the convention this stack of pull requests uses to mark cloud-control touch points in otherwise shared code."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/ServiceTable+Entry.swift",
+          "hunks": [
+            0,
+            1
+          ],
+          "focus": {
+            "side": "new",
+            "from": 23,
+            "to": 24
+          }
+        }
+      ]
+    },
+    {
+      "id": "snapshot-semantics",
+      "title": "The .cloud snapshot only manages .cloud entries, and the existing removal path is what guarantees it",
+      "covers": "the new case in ServiceTable.set",
+      "body": [
+        "`set(_:serviceSource:)` treats its argument as a full snapshot for one source. The new `.cloud` case computes the entries to strip the source from, and it looks broader than it is:",
+        {
+          "code": "let cloudPlayerIds = Set(services.map(\\.musePlayerId))\nentriesToRemoveServiceSourceFrom = table.filter { !cloudPlayerIds.contains($0.key) }"
+        },
+        "That filter selects every entry not in the new cloud list, LAN entries included. The safety comes from `removeServiceSourceAndUpdateTable`, which is unchanged. It calls `entry.removedFrom(serviceSource: .cloud)` on each one. A LAN-only entry does not carry `.cloud`, so the set-removal is a no-op, the entry comes back unchanged, and it is merged into the new table.",
+        "So the effect is exactly the comment's claim. A cloud player that drops out of the snapshot loses `.cloud`, and loses its entry if that was its only source. A LAN entry passes through untouched. This is worth tracing once yourself, because the guarantee lives in a function this diff does not show, and a reader who stops at the filter will read it as too broad.",
+        "One consequence is worth naming. Because these entries flow through the same removal path, a dropped cloud player is logged as removed and torn down by the same lost-service code that handles a LAN player. No new teardown path exists.",
+        {
+          "note": "The `.discovery` and `.topology` cases keep their own removal logic, and neither changed. Compare the four cases side by side while you are here; they are the whole per-source policy in one switch."
+        }
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/ServiceTable.swift",
+          "hunks": [
+            2
+          ],
+          "focus": {
+            "side": "new",
+            "from": 241,
+            "to": 245
+          }
+        }
+      ]
+    },
+    {
+      "id": "discovery-eviction",
+      "title": "LAN discovery no longer evicts a player it was never going to see",
+      "covers": "one hunk in handleDiscovery; the subtlest change in the diff",
+      "body": [
+        "`handleDiscovery` had a household rule. If a discovery snapshot reported no players for a household, it treated that household as gone and dropped its entries outright, rather than only stripping `.discovery` from them.",
+        "A cloud-only household breaks that rule's assumption. LAN discovery never sees it, so every discovery snapshot would look like proof the household disappeared, and every discovery snapshot would delete the cloud entries this change just wrote.",
+        "The new early return fixes it. An entry carrying `.cloud` returns `!containedInServices`, which skips the household branch entirely. So discovery can still strip `.discovery` from such an entry, and it can no longer drop the entry.",
+        "Note the condition is `contains(.cloud)`, not `== [.cloud]`. A player on both LAN and cloud takes this branch too. That is deliberate: for a mixed entry the household branch is also wrong, because the cloud is still vouching for the player.",
+        "There is a test for this exact case, `discoverySnapshotKeepsCloudEntries`. Without this hunk the cloud entries would survive their own snapshot and then vanish on the next discovery tick, which is the kind of bug that only shows up as an intermittent unreachable player."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/ServiceTable.swift",
+          "hunks": [
+            3
+          ],
+          "focus": {
+            "side": "new",
+            "from": 367,
+            "to": 369
+          }
+        }
+      ]
+    },
+    {
+      "id": "group-resolution",
+      "title": "Cloud coordinators live in a separate map that can only ever be a fallback",
+      "covers": "four hunks in ServiceTable plus one new extension file",
+      "body": [
+        "A group target resolves through `entryFor(groupId:)`, which reads a group-to-player map. The change does not write cloud coordinators into that map. It adds a second map, `cloudGroupCoordinatorsLock`, and only `setCloudGroupCoordinators` ever writes it.",
+        "Resolution order is what makes that separation useful:",
+        {
+          "code": "groupServiceIds[groupId].flatMap { table[$0] }\n    ?? cloudGroupCoordinatorsLock.withLock { $0[groupId] }.flatMap { table[$0] }"
+        },
+        "The LAN map is tried first, and the cloud map answers only when the LAN map yields no entry. So a group id present in both resolves to the LAN coordinator, and the cloud can neither override nor leak into a LAN group mapping. Note the `flatMap { table[$0] }` on the LAN branch: a LAN mapping that points at a player no longer in the table falls through to the cloud map rather than resolving to nil. A test covers each of those three orderings.",
+        {
+          "heading": "The rest of the mechanism"
+        },
+        {
+          "list": [
+            "`setCloudGroupCoordinators` replaces the map wholesale and returns whether it changed. Replacement is what drops a mapping for a group that regrouped or vanished.",
+            "`removeAll` now clears the cloud map with the table, so the mappings cannot outlive the entries they resolve against.",
+            "The subscript is split into a new `entry(for:)` that returns the whole `Entry` rather than its service. The subscript keeps its behaviour and calls it.",
+            "`isCloudSourced` answers whether a target resolves to a cloud-only entry. Nothing in this pull request calls it; the REST-routing pull request does."
+          ]
+        },
+        "`cloudCoordinatorPlayerId(for:)` is a test accessor, and its doc comment says so. Both it and `isCloudSourced` are dead in this diff, which is worth knowing before you look for their call sites."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/ServiceTable.swift",
+          "hunks": [
+            5
+          ],
+          "focus": {
+            "side": "new",
+            "from": 521,
+            "to": 523
+          },
+          "note": "resolution order: LAN first, cloud as fallback"
+        },
+        {
+          "path": "Sources/MuseTransport/CloudControl/ServiceTable+CloudControl.swift",
+          "hunks": [
+            0
+          ],
+          "focus": {
+            "side": "new",
+            "from": 21,
+            "to": 27
+          },
+          "note": "a new file; the snapshot write and two accessors"
+        },
+        {
+          "path": "Sources/MuseTransport/ServiceTable.swift",
+          "hunks": [
+            0,
+            1,
+            4
+          ],
+          "note": "the second map, the entry(for:) split, and the reset in removeAll"
+        }
+      ]
+    },
+    {
+      "id": "tests-transport",
+      "title": "The MuseTransport tests pin precedence, snapshot behaviour and group resolution",
+      "covers": "one new test file, eleven cases",
+      "body": [
+        "`CloudSystemsTests` drives `setCloudSystems` against a real `Client` and reads the resulting table. The cases map onto the steps above, and three groups are worth checking against the code you just read.",
+        {
+          "list": [
+            "Entries and precedence: `setCloudSystemsCreatesEntries` checks that player, household and group targets all resolve. `lanPrecedence` checks the skip.",
+            "Snapshot behaviour: `snapshotSemantics` checks that a dropped system loses its entries and LAN entries survive. `discoverySnapshotKeepsCloudEntries` covers the eviction hunk.",
+            "Group resolution: four cases cover coordinator demotion, a vanished group, a LAN mapping winning a collision, and a dead LAN mapping falling through to the cloud map."
+          ]
+        },
+        "`flagOffIgnoresCloudSystems` and `flagFlipClearsCloudEntriesOnNextUpdate` cover the backstop. The second one uses a small mutable `Flag` class as the injected closure, which is the reason the closure is injected at all.",
+        "The one thing these tests do not assert is the quality set. Check whether that matters to you, given the seven asserted flags in the service-shape step."
+      ],
+      "slices": [
+        {
+          "path": "Tests/MuseTransportTests/CloudSystemsTests.swift",
+          "hunks": [
+            0
+          ],
+          "note": "a new file; Swift Testing, one struct, eleven cases"
+        }
+      ]
+    },
+    {
+      "id": "tests-core",
+      "title": "The SonosCore tests pin the mapping filters and the stop ordering",
+      "covers": "one new test file and four hunks in an existing one",
+      "body": [
+        "`CloudTransportUpdaterTests` tests the updater against a spy that records every snapshot it receives. Recording the sequence, not just the last value, is what lets the ordering cases work.",
+        {
+          "list": [
+            "`handoff` checks that only cloud-only systems go over, that player fields map across, and that nothing is handed over until both publishers have emitted.",
+            "`lanAppearanceRemovesHandedOverHousehold` checks the reverse direction: a household that turns up on the LAN is withdrawn.",
+            "`incompleteDevicesFiltered` and `incompatibleDevicesFiltered` cover the three mapping filters.",
+            "Four cases cover `stop`: that it clears, that the clear is the final snapshot after an update ran, that a retired task's update is dropped, and that the task id is retired before the clear is written."
+          ]
+        },
+        "Those last four are the tests for the ordering argument in the updater step. `stopAfterEmissionEndsCleared` is the one that would fail if the task id were removed and cancellation were relied on alone.",
+        "In `ClientCloudMergeTests` the new work is a spy transport that conforms to both `TransportClient` and `CloudSystemsUpdating`. Most of its added lines forward the transport protocol to a base instance, which is boilerplate rather than logic. The one new case, `transportHandoverWiring`, checks the wiring end to end: with the flag on the transport receives the handover, and pause clears it."
+      ],
+      "slices": [
+        {
+          "path": "Tests/SonosCoreUnitTests/CloudTransportUpdaterTests.swift",
+          "hunks": [
+            0
+          ],
+          "note": "a new file; the spy transport and eight cases"
+        },
+        {
+          "path": "Tests/SonosCoreUnitTests/ClientCloudMergeTests.swift",
+          "hunks": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "note": "the spy conformance and one new wiring case"
+        }
+      ]
+    }
+  ]
+}
