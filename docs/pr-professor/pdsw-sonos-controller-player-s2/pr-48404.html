@@ -1,0 +1,1085 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>PR Professor</title>
+<style>
+:root {
+  --surface: #fcfcfb;
+  --plane: #f9f9f7;
+  --ink: #0b0b0b;
+  --ink2: #52514e;
+  --muted: #898781;
+  --rule: #e4e3de;
+  --grid: #e1e0d9;
+  --good: #0ca30c;
+  --warning: #fab219;
+  --serious: #ec835a;
+  --critical: #d03b3b;
+  --serious-ink: #a4451c;
+  --critical-ink: #a52a2a;
+  --accent: #2563a8;
+  --add-bg: #e6ffec;
+  --add-gutter: #ccffd8;
+  --add-ink: #0a5c1f;
+  --del-bg: #ffebe9;
+  --del-gutter: #ffd7d5;
+  --del-ink: #82071e;
+  --hunk-bg: #eef3f9;
+  --hunk-ink: #52514e;
+  --focus-bar: #d9a300;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --surface: #1a1a19;
+    --plane: #0d0d0d;
+    --ink: #ffffff;
+    --ink2: #c3c2b7;
+    --muted: #898781;
+    --rule: #302f2c;
+    --grid: #2c2c2a;
+    --serious-ink: #ec835a;
+    --critical-ink: #f07575;
+    --accent: #7fb0e8;
+    --add-bg: #12261c;
+    --add-gutter: #1b4523;
+    --add-ink: #7ee787;
+    --del-bg: #2b1416;
+    --del-gutter: #5a1d21;
+    --del-ink: #ff9b95;
+    --hunk-bg: #1d2430;
+    --hunk-ink: #a9a8a2;
+    --focus-bar: #b08800;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--plane);
+  color: var(--ink);
+  font: 14px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); }
+code, .mono, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.hidden { display: none !important; }
+
+/* ---------------------------------------------------------------- chrome */
+.top {
+  position: sticky; top: 0; z-index: 30;
+  background: var(--surface);
+  border-bottom: 1px solid var(--rule);
+  padding: 10px 20px;
+}
+.topline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; max-width: 1400px; margin: 0 auto; }
+h1 { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+h1 .prno { color: var(--muted); font-weight: 400; }
+.sub { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.spacer { flex: 1 1 auto; }
+button, select, input {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 6px; padding: 3px 9px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid var(--rule); border-radius: 999px; padding: 1px 9px;
+  font-size: 12px; color: var(--ink2); background: var(--surface); white-space: nowrap;
+}
+.chip.add { color: var(--add-ink); }
+.chip.del { color: var(--del-ink); }
+.bar { height: 3px; background: var(--grid); border-radius: 2px; overflow: hidden; max-width: 1400px; margin: 8px auto 0; }
+.bar > i { display: block; height: 100%; background: var(--good); width: 0; transition: width 0.2s; }
+
+/* ---------------------------------------------------------------- layout */
+.shell { display: grid; grid-template-columns: 268px minmax(0, 1fr); gap: 28px; max-width: 1400px; margin: 0 auto; padding: 20px; }
+@media (max-width: 900px) { .shell { grid-template-columns: minmax(0, 1fr); gap: 12px; } .rail { position: static !important; max-height: none !important; } .card > .fh { position: static; } }
+
+.rail { position: sticky; top: calc(var(--topH, 62px) + 14px); align-self: start; max-height: calc(100vh - var(--topH, 62px) - 34px); overflow: auto; font-size: 13px; }
+.rail h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+.rail ol { list-style: none; margin: 0 0 16px; padding: 0; counter-reset: step; }
+.rail li { counter-increment: step; }
+.rail a.st {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px;
+  padding: 5px 8px; border-radius: 6px; color: var(--ink2); text-decoration: none; border-left: 2px solid transparent;
+}
+.rail a.st:hover { background: var(--surface); }
+.rail a.st.on { background: var(--surface); border-left-color: var(--accent); color: var(--ink); font-weight: 500; }
+.rail a.st .n { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.rail a.st.done .n::after { content: "✓"; color: var(--good); }
+.rail a.st.done .n i { display: none; }
+.rail .files { color: var(--muted); font-size: 11.5px; margin: 1px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jump { width: 100%; margin-bottom: 14px; }
+
+/* ---------------------------------------------------------------- panels */
+.panel, .card { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
+.panel { padding: 14px 16px; margin-bottom: 14px; }
+.panel h2 { font-size: 14px; margin: 0 0 8px; }
+.note { border-left: 3px solid var(--accent); padding: 8px 12px; background: var(--surface); border-radius: 0 6px 6px 0; color: var(--ink2); margin: 12px 0; }
+.err { border-left-color: var(--critical); color: var(--critical-ink); }
+.warn { border-left-color: var(--warning); }
+.foot { color: var(--muted); font-size: 12px; border-top: 1px solid var(--rule); margin-top: 24px; padding: 12px 0 40px; }
+pre.cmd { position: relative; background: var(--plane); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; margin: 8px 0; overflow-x: auto; }
+pre.cmd button { position: absolute; right: 6px; top: 6px; }
+
+/* ---------------------------------------------------------------- step */
+.stephead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.stepno { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+h2.title { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; margin: 2px 0 0; }
+.covers { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+.prose p, .prose ul, .prose h3, .prose > .note, .prose pre { max-width: 76ch; }
+.prose p { margin: 12px 0; }
+.prose ul { margin: 12px 0; padding-left: 22px; }
+.prose li { margin: 4px 0; }
+.prose h3 { font-size: 14.5px; margin: 20px 0 6px; }
+.prose pre { background: var(--plane); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; overflow-x: auto; font-size: 12.5px; }
+.prose code { background: var(--plane); border: 1px solid var(--rule); border-radius: 4px; padding: 0 3px; font-size: 12.5px; }
+.prose pre code { background: none; border: 0; padding: 0; }
+dl.gloss { margin: 12px 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; max-width: 76ch; }
+dl.gloss dt { font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+dl.gloss dd { margin: 0; color: var(--ink2); }
+.diagram { margin: 16px 0; overflow-x: auto; }
+.diagram svg { max-width: 100%; height: auto; }
+.diagram .d-box { fill: var(--surface); stroke: var(--rule); }
+.diagram .d-add { fill: var(--add-bg); stroke: var(--add-ink); }
+.diagram .d-del { fill: var(--del-bg); stroke: var(--del-ink); }
+.diagram .d-rule { stroke: var(--rule); fill: none; }
+.diagram .d-arrow { stroke: var(--muted); fill: none; }
+.diagram .d-head { fill: var(--ink2); }
+.diagram .d-label { fill: var(--ink); font: 600 12px ui-sans-serif, system-ui, sans-serif; }
+.diagram .d-sub { fill: var(--muted); font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.diagram .d-cap { fill: var(--ink2); font: 600 11px ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.06em; }
+.nav { display: flex; gap: 8px; align-items: center; margin: 18px 0 0; flex-wrap: wrap; }
+table.map { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 12px 0; }
+table.map th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--rule); padding: 4px 8px 4px 0; }
+table.map td { padding: 3px 8px 3px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+table.map td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.map td code { overflow-wrap: anywhere; }
+table.map td.step { min-width: 190px; }
+table.map .sub { white-space: normal; }
+
+/* ---------------------------------------------------------------- diff */
+.card { margin: 18px 0; overflow: hidden; overflow: clip; }
+.card > .fh {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 7px 10px; background: var(--plane); border-bottom: 1px solid var(--rule);
+  position: sticky; top: calc(var(--topH, 62px) + 2px); z-index: 5;
+}
+.fh .path { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; min-width: 0; overflow-wrap: anywhere; }
+.fh .path .dir { color: var(--muted); }
+.fh .path b { font-weight: 600; }
+.fh details { position: relative; }
+.fh summary { list-style: none; cursor: pointer; border: 1px solid var(--rule); border-radius: 6px; padding: 1px 8px; font-size: 13px; background: var(--surface); color: var(--ink2); }
+.fh summary::-webkit-details-marker { display: none; }
+.fh details[open] > .menu { display: block; }
+.fh .menu {
+  display: none; position: absolute; right: 0; top: 26px; z-index: 20; min-width: 232px;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 5px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+.fh .menu a, .fh .menu button {
+  display: block; width: 100%; text-align: left; padding: 5px 8px; font-size: 13px;
+  color: var(--ink); text-decoration: none; border: 0; background: none; border-radius: 5px;
+}
+.fh .menu a:hover, .fh .menu button:hover { background: var(--plane); }
+.fh .menu hr { border: 0; border-top: 1px solid var(--rule); margin: 4px 2px; }
+.slicenote { padding: 8px 10px; color: var(--ink2); font-size: 13px; border-bottom: 1px solid var(--rule); background: var(--surface); }
+
+table.diff { width: 100%; border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; }
+table.diff td { padding: 0; vertical-align: top; }
+td.ln {
+  width: 1%; min-width: 44px; text-align: right; padding: 0 8px; user-select: none;
+  color: var(--muted); background: var(--plane); border-right: 1px solid var(--grid);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+td.ln a { color: inherit; text-decoration: none; display: block; }
+td.ln a:hover { color: var(--accent); text-decoration: underline; }
+td.tx { padding: 0 10px 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid transparent; }
+tr.add td.tx { background: var(--add-bg); }
+tr.add td.ln { background: var(--add-gutter); color: var(--add-ink); }
+tr.del td.tx { background: var(--del-bg); }
+tr.del td.ln { background: var(--del-gutter); color: var(--del-ink); }
+tr.focus td.tx { border-left-color: var(--focus-bar); }
+tr.hunk td { background: var(--hunk-bg); color: var(--hunk-ink); font-size: 11.5px; padding: 2px 10px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+tr.hunk .sect { color: var(--muted); }
+tr.gap td { background: var(--plane); border-top: 1px solid var(--grid); border-bottom: 1px solid var(--grid); }
+tr.gap button { border: 0; background: none; color: var(--accent); font-size: 11.5px; padding: 2px 10px; width: 100%; text-align: left; font-family: inherit; }
+tr.nonl td { color: var(--muted); font-style: italic; font-size: 11px; padding: 1px 10px; }
+tr.omit td { color: var(--muted); font-size: 11.5px; padding: 2px 10px; background: var(--plane); }
+.pane { padding: 14px 12px; color: var(--ink2); font-size: 13px; }
+.pane .why { color: var(--muted); font-size: 12px; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="topline">
+    <h1><span id="hTitle">PR Professor</span> <span class="prno" id="hPr"></span></h1>
+    <div class="spacer"></div>
+    <span class="chip hidden" id="cState"></span>
+    <span class="chip hidden" id="cChurn"></span>
+    <a class="chip hidden" id="cRepo" target="_blank" rel="noopener"></a>
+    <button id="tokenBtn">Token…</button>
+    <a class="chip" href="../index.html">All walkthroughs</a>
+  </div>
+  <div class="bar"><i id="progBar"></i></div>
+</div>
+
+<div class="shell">
+  <nav class="rail" id="rail"></nav>
+
+  <main id="main">
+    <div class="panel hidden" id="drift"></div>
+    <div class="panel hidden" id="err"></div>
+
+    <div class="panel hidden" id="tokenPanel">
+      <h2>One-time setup</h2>
+      <p>
+        This page reads the GitHub API directly from your browser, so it needs a token of
+        your own. Nothing is stored on a server — the token stays in this browser's
+        <code>localStorage</code>, and the page can only ever show you what you can already
+        see on GitHub. It is the same token the PR dashboards use.
+      </p>
+      <p>If you have the <code>gh</code> CLI set up, this is the whole thing — run it, then paste the output below:</p>
+      <pre class="cmd"><code>gh auth token</code><button id="copyCmd">Copy</button></pre>
+      <p class="sub">A classic token needs the <code>repo</code> scope. A fine-grained token needs this repository granted, with Contents and Pull requests set to Read.</p>
+      <div class="nav">
+        <input type="password" id="tokenInput" placeholder="ghp_… / github_pat_…" autocomplete="off" spellcheck="false" style="width:min(340px,100%)">
+        <button id="tokenSave" class="primary">Save</button>
+        <button id="tokenClear">Clear</button>
+        <span class="sub" id="tokenState"></span>
+      </div>
+    </div>
+
+    <div id="step"></div>
+    <div class="foot" id="foot"></div>
+  </main>
+</div>
+
+<script>
+"use strict";
+
+/* The walkthrough is injected at publish time by scripts/inject.py. */
+const WALKTHROUGH = {"schema":1,"repo":"Sonos-Inc/pdsw-sonos-controller-player-s2","pr":48404,"title":"SWPBL-271597 Continue HH update for devices that succeed BeginSoftwareUpdate","author":"zacharykeyessonos","url":"https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/48404","baseRef":"main","headRef":"topic/SWPBL-271597_update_all_devices_that_succeed_BSU","baseSha":"90978bd16bc741c49a1319db827431062c6bcf25","headSha":"4d50d2f0979d9a3904368e6c127162db8338f84d","generated":"2026-09-02T17:57:22Z","changedFiles":11,"steps":[{"id":"overview","title":"What this change is for","covers":"the problem, the two mechanisms, and the reading order","body":["This PR changes how a user-initiated household update handles a `BeginSoftwareUpdate` failure. Before, one failure aborted the whole update: `launchUpdate()` returned `BSU_FAILED` before it spawned `upgrade_mgr`, so devices whose call had already succeeded never updated either.","The change carries two mechanisms. First, the user scheduler now continues when at least one device accepts `BeginSoftwareUpdate`. It records the devices that failed and hands them to `upgrade_mgr` through new `BSUFail` lines in the info file, so `upgrade_mgr` marks them errored instead of waiting for them. Second, a shared atomic slot stops the user scheduler and the auto scheduler from running updates at the same time. Auto-update behavior is unchanged: any failure still aborts the attempt.",{"svg":"<svg viewBox=\"0 0 760 340\"><defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto-start-reverse\"><path class=\"d-head\" d=\"M0,0 L10,5 L0,10 z\"/><\/marker><\/defs><text class=\"d-cap\" x=\"16\" y=\"24\">CONTINUE PAST PARTIAL BSU FAILURE (USER UPDATES)<\/text><rect class=\"d-box\" x=\"16\" y=\"38\" width=\"240\" height=\"56\" rx=\"6\"/><text class=\"d-label\" x=\"32\" y=\"62\">launchUpdate()<\/text><text class=\"d-sub\" x=\"32\" y=\"80\">BeginSoftwareUpdate per device<\/text><rect class=\"d-del\" x=\"16\" y=\"130\" width=\"240\" height=\"44\" rx=\"6\"/><text class=\"d-label\" x=\"32\" y=\"150\">0 successes<\/text><text class=\"d-sub\" x=\"32\" y=\"166\">BSU_FAILED, nothing spawns<\/text><rect class=\"d-add\" x=\"16\" y=\"200\" width=\"240\" height=\"56\" rx=\"6\"/><text class=\"d-label\" x=\"32\" y=\"222\">&#8805;1 success<\/text><text class=\"d-sub\" x=\"32\" y=\"240\">append BSUFail: [serial]<\/text><line class=\"d-arrow\" x1=\"100\" y1=\"94\" x2=\"100\" y2=\"130\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"180\" y1=\"94\" x2=\"180\" y2=\"200\" marker-end=\"url(#ah)\"/><rect class=\"d-box\" x=\"300\" y=\"186\" width=\"170\" height=\"84\" rx=\"6\"/><text class=\"d-label\" x=\"316\" y=\"210\">info file<\/text><text class=\"d-sub\" x=\"316\" y=\"228\">ZP: [...] &#215; N<\/text><text class=\"d-sub\" x=\"316\" y=\"246\">BSUFail: [serial]<\/text><line class=\"d-arrow\" x1=\"256\" y1=\"228\" x2=\"300\" y2=\"228\" marker-end=\"url(#ah)\"/><rect class=\"d-box\" x=\"514\" y=\"186\" width=\"230\" height=\"84\" rx=\"6\"/><text class=\"d-label\" x=\"530\" y=\"210\">upgrade_mgr<\/text><text class=\"d-sub\" x=\"530\" y=\"228\">BSUFail client &#8594; UPD_ST_ERROR<\/text><text class=\"d-sub\" x=\"530\" y=\"246\">skipped by UpgradeMgrStart()<\/text><line class=\"d-arrow\" x1=\"470\" y1=\"228\" x2=\"514\" y2=\"228\" marker-end=\"url(#ah)\"/><text class=\"d-cap\" x=\"514\" y=\"24\">ONE UPDATE AT A TIME<\/text><rect class=\"d-box\" x=\"514\" y=\"38\" width=\"230\" height=\"44\" rx=\"6\"/><text class=\"d-label\" x=\"530\" y=\"58\">s_inProgressUpdateSchedulerId<\/text><text class=\"d-sub\" x=\"530\" y=\"74\">atomic: NONE | USER | AUTO<\/text><rect class=\"d-box\" x=\"514\" y=\"112\" width=\"104\" height=\"36\" rx=\"6\"/><text class=\"d-sub\" x=\"528\" y=\"134\">user sched<\/text><rect class=\"d-box\" x=\"640\" y=\"112\" width=\"104\" height=\"36\" rx=\"6\"/><text class=\"d-sub\" x=\"654\" y=\"134\">auto sched<\/text><line class=\"d-arrow\" x1=\"566\" y1=\"112\" x2=\"586\" y2=\"82\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"692\" y1=\"112\" x2=\"672\" y2=\"82\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"594\" y=\"104\">acquire (CAS)<\/text><\/svg>"},{"glossary":[{"term":"BeginSoftwareUpdate (BSU)","def":"The UPnP action the coordinating device sends to each player to start that player's update. Success means the player accepted the request, not that it finished updating."},{"term":"upgrade_mgr","def":"A separate process that monitors every updating player over the Sonos Update Control Protocol (port 4444) and writes the final report the scheduler consumes."},{"term":"info file","def":"upgrade_mgr's input file at UPGRADE_MGR_INFO_FILENAME. The scheduler writes one ZP line per device, then spawns upgrade_mgr with the file path. Both schedulers use the same path."},{"term":"DD","def":"The device that coordinates the household update. It runs the schedulers and spawns upgrade_mgr."},{"term":"UserUpdateScheduler / AutoUpdateScheduler","def":"Two singletons derived from RUpdateSchedulerBase. The user one serves the beginHouseholdSoftwareUpdate MUSE command; the auto one runs on the nightly schedule."},{"term":"update-session slot","def":"The new static atomic SchedulerId on the base class. Holds NONE, USER, or AUTO. Only the holder may run an update."}]},"Three files also carry a one-line copyright-format touch-up as their first hunk. The steps below do not show those hunks; the reveal button on each file does.",{"steplist":true},{"filemap":true}],"slices":[]},{"id":"base-hooks","title":"launchUpdate() gains two override points","covers":"the base-class seam that lets one scheduler change failure policy without touching the other","body":["`launchUpdate()` does the same work as before: it calls `BeginSoftwareUpdate` on every remote device, then on the local device, then spawns `upgrade_mgr`. The change moves its two decision points into virtual hooks.",{"list":["`beginSoftwareUpdateResultHook(res, device)` runs after each `BeginSoftwareUpdate` call. The base version keeps the old policy: it logs the failure and returns false, and `launchUpdate()` then returns `BSU_FAILED`. The auto scheduler inherits this, so auto updates still abort on any failure.","`launchUpdateCompleteHook()` runs after every call succeeds or is tolerated, and before the spawn. The base version returns true."]},"`m_upgradeMgrInfoFilename` moves from private to protected so the user override in the next step can append to the info file. The static atomic added in the same hunk belongs to the update-session slot; step 5 covers it.",{"note":"The `launchUpdateCompleteHook()` call sits in the `#else` branch of `SONOS_ARCH_ATTR_USES_ANDROID_LINUX`. On AOSP products, `runanacapa.sh` spawns `upgrade_mgr` and the hook never runs: a partial failure writes no `BSUFail` lines, and the zero-success check does not run either. The diff leaves this open. Check whether an AOSP DD can serve a user-initiated household update."}],"slices":[{"path":"all/oc/zone/common/update_scheduler_base.h","hunks":[2,3,4],"note":"the hook declarations, and the member move to protected"},{"path":"all/oc/zone/common/update_scheduler_base.cxx","hunks":[2,3,4,5],"note":"base implementations, the two call sites, and the pre-spawn hook call"}]},{"id":"user-overrides","title":"The user scheduler records failures and keeps going","covers":"the overrides that turn one-failure-aborts into continue-if-any-succeeds","body":["`UserUpdateScheduler` overrides both hooks.","The result hook calls the base version for its log line, then always returns true, so `launchUpdate()` never aborts mid-loop. On a failure it formats the device serial and appends it to `m_launchUpdateStatus.failedDeviceSerials`. On a success it increments `m_launchUpdateStatus.successes`.","The complete hook applies the new policy. Zero successes: it logs and returns false, so `launchUpdate()` returns `BSU_FAILED` and the client sees the same `BSU_FAILED` status as before. At least one success with some failures: it appends one `BSUFail: [serial]` line per failed device to the info file. If the `fopen` fails, it returns true anyway; the affected clients then time out inside `upgrade_mgr`, which matches the old behavior for an unreachable device.","`prepareUpdate()` seeds `m_launchUpdateStatus` immediately before calling `launchUpdate()`: the serial list is a stack vector, and the member holds a pointer to it.",{"note":"`failedDeviceSerials` is a raw pointer to a stack vector in `prepareUpdate()`. The hooks run only inside the synchronous `launchUpdate()` call, so the lifetime holds today. But the pointer is uninitialized before the first `prepareUpdate()` and dangles after it returns. Any future caller of `launchUpdate()` on this class must seed `m_launchUpdateStatus` first, and nothing enforces that."}],"slices":[{"path":"all/oc/zone/zoneplayer/user_update_scheduler.h","hunks":[0,1],"note":"the override declarations and the m_launchUpdateStatus struct; setState() belongs to step 6"},{"path":"all/oc/zone/zoneplayer/user_update_scheduler.cxx","hunks":[0,2,5],"note":"the two overrides, and prepareUpdate() seeding the status before launchUpdate()"}]},{"id":"upgrade-mgr","title":"upgrade_mgr marks failed devices instead of waiting for them","covers":"the consumer side of the BSUFail handshake","body":["`upgrade_mgr` parses its info file line by line with `sonosSettingsFileLoad`. The parser gains a `BSUFail` key. For each one it finds the matching client by serial with the new `UpgradeMgrFindClientBySerial()`, sets `m_systemResult` to `UPGRADE_LCL_BEGIN_UPDATE_FAILED`, and calls `UpgradeClientMarkBeginUpdateFailed()`. That new function puts the client straight into `UPD_ST_ERROR` with result `UPGRADE_LCL_BEGIN_UPDATE_FAILED`. An unknown serial logs an error and parsing continues.","`UpgradeMgrStart()` then skips any client already in `UPD_ST_ERROR`, so `upgrade_mgr` does not sit in its connect timeout for a device that never received a working `BeginSoftwareUpdate`.","Two properties to check hold. Ordering: the parser needs the client to exist before its `BSUFail` line arrives. The scheduler appends `BSUFail` lines after `writeScheduledZPInfoToFile()` wrote every ZP line, and the loader processes lines in file order, so it holds. Result semantics: any `BSUFail` sets the system result to `BEGIN_UPDATE_FAILED` (1002), so a mixed update reports an error at the household level while each device entry carries its own result. The PR body shows the resulting `householdUpdateStatus` payloads; this is intentional."],"slices":[{"path":"all/cc/upgrade/upgrade_mgr/upgrade_mgr.c","hunks":[1,2,3,4],"note":"the BSUFail parse, the serial lookup, and the skip in UpgradeMgrStart()"},{"path":"all/cc/upgrade/upgrade_mgr/upgrade_client.c","hunks":[0],"note":"the new mark-failed helper"},{"path":"all/cc/upgrade/upgrade_mgr/upgrade_client.h","hunks":[1],"note":"its declaration"}]},{"id":"session-slot","title":"One atomic slot serializes the two schedulers","covers":"the primitive; the next two steps show each scheduler adopting it","body":["`s_inProgressUpdateSchedulerId` is a static `std::atomic<SchedulerId>` on the base class, holding `NONE`, `USER`, or `AUTO`. It is static because the two schedulers are separate singleton instances of different derived classes; an instance member would give each its own copy and no exclusion.",{"list":["`acquireUpdateSession(id)` is one `compare_exchange_strong` from `NONE` to `id`. When the CAS fails, it still returns true if the current holder is `id` itself. Acquire is therefore reentrant per scheduler — the auto scheduler acquires once in `runUpdateScheduler()` and again in `startUpdateAttempt()` within one session, and the second call must not fail.","`releaseUpdateSession(id)` is a CAS from `id` to `NONE`. A scheduler that does not hold the slot cannot free it. This guard is what makes the blind release calls in the next two steps safe.","`isUpdateInProgress()` is a plain load. It serves soft pre-checks only; the acquire CAS is the real exclusion."]},"The slot itself protects no other data structure. The one shared resource behind it is the info file path, which step 7's stash/restore handles."],"slices":[{"path":"all/oc/zone/common/update_scheduler_base.h","hunks":[0,1],"note":"the enum and the three static functions"},{"path":"all/oc/zone/common/update_scheduler_base.cxx","hunks":[1],"note":"the definitions"}]},{"id":"user-session","title":"The user scheduler claims the slot for its whole state machine","covers":"acquire in the MUSE handler, release funneled through setState()","body":["A new private `setState()` wraps every write to `m_state`. Setting `INACTIVE` also releases the slot with id `USER`; the other states just store. Hunks 3, 4, 6, 7, 8, 9 and 11 are the mechanical swap of each direct `m_state =` write to `setState()`, so every path back to `INACTIVE` — early failures, report consumed, report timeout, schedule failure — releases exactly once.","The `beginHouseholdSoftwareUpdate` handler acquires the slot right after the existing `INACTIVE` to `UPDATING` state CAS. If the auto scheduler holds the slot, the handler calls `setState(State::INACTIVE)` and returns `ERROR_UPDATE_IN_PROGRESS`. That failure path releases with id `USER` while `AUTO` holds the slot; the id guard from step 5 makes it a no-op rather than a theft.","One asymmetry to look at: acquire lives only in the handler, but `update()` still has a fall-through that moves `INACTIVE` to `UPDATING` without an acquire. That fall-through existed before this change, and the handler's state CAS should make it unreachable. If a stale timed job could ever fire while `INACTIVE`, it would run an update without holding the slot."],"slices":[{"path":"all/oc/zone/zoneplayer/user_update_scheduler.cxx","hunks":[1,10],"note":"the setState() funnel and the acquire in the handler"},{"path":"all/oc/zone/zoneplayer/user_update_scheduler.cxx","hunks":[3,4,6,7,8,9,11],"note":"the mechanical m_state-to-setState() swaps"}]},{"id":"auto-session","title":"The auto scheduler checks, claims, and yields the slot","covers":"the soft pre-check, the two acquire points, and the info-file stash between retries","body":["`checkAutoUpdate()` gains a soft pre-check: if `isUpdateInProgress()` is true it returns `UPDATE_BLOCKED` with `m_updateBlockedReason` set to \"User Update In Progress\". The code comment says what it is: a pre-check for a clean log line and status, not the exclusion itself.","The real acquire happens at both places a session attempt can start: the `ST_SESSION_ACTIVE`/`ST_SESSION_REPORT` arm of `runUpdateScheduler()`, and `startUpdateAttempt()`. A failed acquire logs and reschedules the check after `UPDATE_SCHEDULER_ACTIVE_RETRY_INTERVAL_SECS`. The reentrant acquire from step 5 is what lets both call sites run in one session.","Release happens in two places. When the session ends — the state returns to `ST_SCHEDULED` — the scheduler releases before it sends the session status. And when `launchUpdate()` fails, the scheduler releases while it waits out the retry interval, so a user-initiated update can run in that window instead of being blocked for up to ten minutes.","That between-attempts release creates the file conflict this step's last piece handles. Both schedulers write the same info file path. So before releasing, the auto scheduler stashes its info file by renaming it to `<path>.auto_bak`; a user update in the gap writes its own file at the shared path. On reacquire, `restoreUpdateInfoFile()` renames the backup over the shared path — `rename()` replaces whatever sits there, which is correct once auto holds the slot again. A failed restore logs and unlinks the stale backup, and the next attempt regenerates the file."],"slices":[{"path":"all/oc/zone/zoneplayer/auto_update_scheduler.cxx","hunks":[1,2,3,4,5,6],"note":"acquire/release at each site, the stash/restore pair, and the soft pre-check"},{"path":"all/oc/zone/zoneplayer/auto_update_scheduler.h","hunks":[1],"note":"the three stash/restore declarations"}]},{"id":"tests","title":"The tests pin the slot rules and the BSUFail handshake","covers":"what the new gunit coverage actually asserts","body":["`AutoUpdateBlockedByUserUpdateSession` pins the slot semantics: a held `USER` session blocks `checkAutoUpdate()` with the expected reason string, a release from `AUTO` does not free a slot it does not hold, and a release from `USER` does. The fixture teardown releases both ids so a failed test cannot leak a held slot into the next test.","Two new `UserUpdateSchedulerTest` cases exercise `launchUpdate()` directly. `addDeviceToUpdate()` builds an `RScheduledZPInfo` with a null zone-group topology, which makes its `BeginSoftwareUpdate` return `UPNP_RESULT_CANT_CONNECT`; the local device instead goes through the new `FakeTopology::BeginSoftwareUpdate` mock, which the test controls.",{"list":["All devices fail: `launchUpdate()` returns `BSU_FAILED`, zero successes, both serials recorded, and no `BSUFail` lines written — the complete hook returned before writing.","One fails, the local device succeeds: the run reaches the spawn, which fails in gunit because `UPGRADE_MGR_EXE` does not exist, so the expected result is `SPAWN_FAILED`. The assertion that matters comes first: the complete hook already wrote exactly one `BSUFail` line for the failed serial, which the test reads back through the same settings-file parser the real `upgrade_mgr` uses."]},"The remaining hunks are fixture plumbing: static wrappers so `TEST_F` bodies can reach the protected slot functions, and a `BSUFail` key added to the info-file capture context."],"slices":[{"path":"all/oc/zone/zoneplayer/gunit/update_scheduler_gtest.cxx","hunks":[2,6],"note":"the session test and the two launchUpdate tests"},{"path":"all/oc/zone/zoneplayer/gunit/update_scheduler_gtest.cxx","hunks":[0,3],"note":"teardown releases, and the fixture helpers the tests use"},{"path":"all/oc/zone/zoneplayer/gunit/fake_topology.h","hunks":[0],"note":"the BeginSoftwareUpdate mock the local-device path needs"}]}],"files":[{"filename":"all/cc/upgrade/upgrade_mgr/upgrade_client.c","status":"modified","additions":6,"deletions":0},{"filename":"all/cc/upgrade/upgrade_mgr/upgrade_client.h","status":"modified","additions":5,"deletions":1},{"filename":"all/cc/upgrade/upgrade_mgr/upgrade_mgr.c","status":"modified","additions":31,"deletions":1},{"filename":"all/oc/zone/common/update_scheduler_base.cxx","status":"modified","additions":55,"deletions":12},{"filename":"all/oc/zone/common/update_scheduler_base.h","status":"modified","additions":37,"deletions":2},{"filename":"all/oc/zone/zoneplayer/auto_update_scheduler.cxx","status":"modified","additions":72,"deletions":0},{"filename":"all/oc/zone/zoneplayer/auto_update_scheduler.h","status":"modified","additions":16,"deletions":0},{"filename":"all/oc/zone/zoneplayer/gunit/fake_topology.h","status":"modified","additions":1,"deletions":0},{"filename":"all/oc/zone/zoneplayer/gunit/update_scheduler_gtest.cxx","status":"modified","additions":164,"deletions":1},{"filename":"all/oc/zone/zoneplayer/user_update_scheduler.cxx","status":"modified","additions":92,"deletions":12},{"filename":"all/oc/zone/zoneplayer/user_update_scheduler.h","status":"modified","additions":17,"deletions":0}]};
+
+const TOKEN_KEY = "prdash_token";       /* shared with index.html and open-prs.html */
+const API = "https://api.github.com";
+const GAP_CHUNK = 20;                   /* lines a gap expander reveals per click */
+
+const W = WALKTHROUGH;
+const PROG_KEY = "prprof_done_" + W.repo + "#" + W.pr;
+
+const state = {
+  cmp: null,          /* the pinned compare payload */
+  prLive: null,       /* live PR metadata, for drift detection */
+  stepIdx: 0,
+  files: new Map(),   /* path -> compare file entry */
+  blobs: new Map(),   /* path -> array of whole-file lines */
+  expand: new Map(),  /* "stepId|path|gapIdx" -> lines revealed */
+  whole: new Set(),   /* "stepId|path" showing the whole file */
+  done: new Set(),
+  loading: false,
+};
+
+const $ = (id) => document.getElementById(id);
+const tok = () => localStorage.getItem(TOKEN_KEY);
+
+/* ------------------------------------------------------------------ text */
+function esc(s) {
+  return String(s === null || s === undefined ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/* Inline formatting only: `code`, **bold**, *italic*, [text](url). Escape first, so
+   the walkthrough can never inject markup into the page. */
+function inline(s) {
+  let out = esc(s);
+  out = out.replace(/`([^`]+)`/g, (_m, c) => "<code>" + c + "</code>");
+  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  out = out.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,
+    (_m, t, u) => '<a href="' + u + '" target="_blank" rel="noopener">' + t + "</a>");
+  return out;
+}
+
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+
+/* ------------------------------------------------------------ svg diagrams */
+/* A walkthrough's diagram is authored markup, and a walkthrough is written from
+   pull-request content, which an attacker can influence. So the diagram is never
+   handed to innerHTML. It is parsed, then rebuilt element by element against a
+   fixed allowlist: anything not named here — every event handler, every href,
+   every unknown element — is dropped rather than escaped, and no node from the
+   parsed document is ever adopted into this one. */
+const SVG_NS = "http://www.w3.org/2000/svg";
+const SVG_TAGS = new Set([
+  "svg", "g", "defs", "marker", "title", "desc",
+  "rect", "circle", "ellipse", "line", "polyline", "polygon", "path",
+  "text", "tspan",
+]);
+const SVG_ATTRS = new Set([
+  "viewbox", "width", "height", "x", "y", "dx", "dy", "rx", "ry",
+  "cx", "cy", "r", "d", "points", "x1", "y1", "x2", "y2", "transform",
+  "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-dasharray",
+  "stroke-linecap", "stroke-linejoin", "stroke-opacity", "opacity",
+  "font-family", "font-size", "font-weight", "font-style", "letter-spacing",
+  "text-anchor", "dominant-baseline", "marker-end", "marker-start", "marker-mid",
+  "refx", "refy", "markerwidth", "markerheight", "orient", "markerunits",
+  "preserveaspectratio", "role", "aria-label", "id", "class",
+]);
+const SVG_ATTR_CASE = {
+  viewbox: "viewBox",
+  refx: "refX",
+  refy: "refY",
+  markerwidth: "markerWidth",
+  markerheight: "markerHeight",
+  markerunits: "markerUnits",
+  preserveaspectratio: "preserveAspectRatio",
+};
+/* Only these may carry a url(#id) reference, and only to a local fragment. */
+const SVG_REF_ATTRS = new Set(["marker-end", "marker-start", "marker-mid", "fill", "stroke"]);
+
+function safeAttrValue(name, value) {
+  const v = String(value);
+  if (/[<>]/.test(v)) return null;
+  if (/url\s*\(/i.test(v)) {
+    /* A local fragment reference is the only url() a diagram needs. */
+    if (!SVG_REF_ATTRS.has(name) || !/^url\(#[A-Za-z0-9_:.-]+\)$/.test(v.trim())) return null;
+  }
+  if (/(^|[^a-z])(javascript|vbscript)\s*:/i.test(v)) return null;
+  return v;
+}
+
+function rebuildSvg(src, out) {
+  for (const node of src.childNodes) {
+    if (node.nodeType === 3) { out.appendChild(document.createTextNode(node.nodeValue)); continue; }
+    if (node.nodeType !== 1) continue;                    /* comments, CDATA, PIs */
+    const tag = node.localName ? node.localName.toLowerCase() : "";
+    if (!SVG_TAGS.has(tag)) continue;                     /* script, style, use, image, foreignObject … */
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const attr of node.attributes) {
+      const name = attr.localName ? attr.localName.toLowerCase() : "";
+      if (name.startsWith("on") || !SVG_ATTRS.has(name)) continue;   /* href, xlink:href included */
+      const value = safeAttrValue(name, attr.value);
+      if (value !== null) el.setAttribute(SVG_ATTR_CASE[name] || name, value);
+    }
+    rebuildSvg(node, el);
+    out.appendChild(el);
+  }
+}
+
+function renderDiagrams(root) {
+  for (const holder of root.querySelectorAll(".diagram[data-svg]")) {
+    const markup = holder.dataset.svg;
+    holder.removeAttribute("data-svg");
+    holder.textContent = "";
+    let doc = null;
+    try {
+      doc = new DOMParser().parseFromString(markup, "image/svg+xml");
+    } catch (_e) {
+      doc = null;
+    }
+    const src = doc && doc.documentElement;
+    if (!src || src.localName !== "svg" || doc.getElementsByTagName("parsererror").length) {
+      holder.className = "diagram sub";
+      holder.textContent = "(the diagram could not be parsed)";
+      continue;
+    }
+    const svg = document.createElementNS(SVG_NS, "svg");
+    for (const attr of src.attributes) {
+      const name = attr.localName ? attr.localName.toLowerCase() : "";
+      if (name.startsWith("on") || !SVG_ATTRS.has(name)) continue;
+      const value = safeAttrValue(name, attr.value);
+      if (value !== null) svg.setAttribute(SVG_ATTR_CASE[name] || name, value);
+    }
+    rebuildSvg(src, svg);
+    holder.appendChild(svg);
+  }
+}
+/* ---------------------------------------------------------------- sha256 */
+/* GitHub's per-file diff anchor is "diff-" + hex sha256 of the file path, so the page
+   needs a hash. This is synchronous on purpose: crypto.subtle is async and the anchors
+   are needed while rendering. */
+const SHA_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+const rotr = (x, n) => ((x >>> n) | (x << (32 - n))) >>> 0;
+
+function sha256hex(str) {
+  const msg = new TextEncoder().encode(str);
+  const total = ((msg.length + 9 + 63) >> 6) << 6;   /* 0x80 + zeros + 8-byte length */
+  const buf = new Uint8Array(total);
+  buf.set(msg);
+  buf[msg.length] = 0x80;
+  const dv = new DataView(buf.buffer);
+  const bits = msg.length * 8;
+  dv.setUint32(total - 8, Math.floor(bits / 4294967296));
+  dv.setUint32(total - 4, bits >>> 0);
+
+  const h = new Uint32Array([
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+  ]);
+  const w = new Uint32Array(64);
+
+  for (let off = 0; off < total; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const a15 = w[i - 15], a2 = w[i - 2];
+      const s0 = (rotr(a15, 7) ^ rotr(a15, 18) ^ (a15 >>> 3)) >>> 0;
+      const s1 = (rotr(a2, 17) ^ rotr(a2, 19) ^ (a2 >>> 10)) >>> 0;
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+    for (let i = 0; i < 64; i++) {
+      const S1 = (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) >>> 0;
+      const ch = ((e & f) ^ (~e & g)) >>> 0;
+      const t1 = (hh + S1 + ch + SHA_K[i] + w[i]) >>> 0;
+      const S0 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) >>> 0;
+      const mj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+      const t2 = (S0 + mj) >>> 0;
+      hh = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h[0] = (h[0] + a) >>> 0; h[1] = (h[1] + b) >>> 0; h[2] = (h[2] + c) >>> 0; h[3] = (h[3] + d) >>> 0;
+    h[4] = (h[4] + e) >>> 0; h[5] = (h[5] + f) >>> 0; h[6] = (h[6] + g) >>> 0; h[7] = (h[7] + hh) >>> 0;
+  }
+  let out = "";
+  for (let i = 0; i < 8; i++) out += h[i].toString(16).padStart(8, "0");
+  return out;
+}
+
+const anchorCache = new Map();
+function fileAnchor(path) {
+  if (!anchorCache.has(path)) anchorCache.set(path, "diff-" + sha256hex(path));
+  return anchorCache.get(path);
+}
+
+/* --------------------------------------------------------------- gh links */
+const ghBase = () => "https://github.com/" + W.repo;
+
+/* The pinned Files-changed view: its line numbers match what this walkthrough
+   describes, whatever commits the PR gains later. */
+function lineUrl(path, side, n) {
+  return ghBase() + "/pull/" + W.pr + "/files/" + W.headSha +
+    "#" + fileAnchor(path) + (side === "old" ? "L" : "R") + n;
+}
+const latestFileUrl = (path) => ghBase() + "/pull/" + W.pr + "/files#" + fileAnchor(path);
+const blobUrl = (path) => ghBase() + "/blob/" + W.headSha + "/" + path;
+const blameUrl = (path) => ghBase() + "/blame/" + W.headSha + "/" + path;
+const historyUrl = (path) => ghBase() + "/commits/" + W.headSha + "/" + path;
+
+/* ------------------------------------------------------------ diff parsing */
+const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: ?(.*))?$/;
+
+/* A GitHub `patch` is hunks only: no `diff --git`, no ---/+++ headers, and no
+   trailing newline.
+
+   Parsing is memoised per file: a step can hold several slices of one file, and
+   navigation and gap expansion re-render, so an un-cached parse would walk the same
+   patch repeatedly. The pinned compare is immutable, so the cache never goes stale. */
+const patchCache = new Map();
+function parsePatchCached(path, patch) {
+  if (!patchCache.has(path)) patchCache.set(path, parsePatch(patch));
+  return patchCache.get(path);
+}
+
+function parsePatch(patch) {
+  const hunks = [];
+  let cur = null;
+  for (const line of String(patch || "").split("\n")) {
+    const m = HUNK_RE.exec(line);
+    if (m) {
+      cur = {
+        oldStart: +m[1], oldCount: m[2] === undefined ? 1 : +m[2],
+        newStart: +m[3], newCount: m[4] === undefined ? 1 : +m[4],
+        heading: m[5] || "", rows: [],
+      };
+      cur.oldNo = cur.oldStart;
+      cur.newNo = cur.newStart;
+      hunks.push(cur);
+      continue;
+    }
+    if (!cur) continue;                       /* nothing before the first @@ */
+    const c = line.charAt(0);
+    if (c === "\\") {                          /* "\ No newline at end of file" */
+      const prev = cur.rows[cur.rows.length - 1];
+      if (prev) prev.noNewline = true;
+      continue;
+    }
+    if (c === "+") cur.rows.push({ kind: "add", old: null, new: cur.newNo++, text: line.slice(1) });
+    else if (c === "-") cur.rows.push({ kind: "del", old: cur.oldNo++, new: null, text: line.slice(1) });
+    else cur.rows.push({ kind: "ctx", old: cur.oldNo++, new: cur.newNo++, text: line.slice(1) });
+  }
+  for (const h of hunks) {
+    h.oldEnd = h.oldStart + h.oldCount - 1;
+    h.newEnd = h.newStart + h.newCount - 1;
+  }
+  return hunks;
+}
+
+function whyNoPatch(f) {
+  if (f.changes === 0 && f.additions === 0 && f.deletions === 0) return "This file is empty — there is nothing to diff.";
+  if (/\.(png|jpe?g|gif|zip|gz|tgz|bin|so|a|o|pdf|ico|woff2?|ttf|mp3|wav|upd)$/i.test(f.filename)) return "GitHub reports no text diff for this file, so it is binary.";
+  return "GitHub returned no patch for this file — it is probably too large to diff in the API.";
+}
+
+/* ------------------------------------------------------------------ fetch */
+async function api(path, accept) {
+  const t = tok();
+  const headers = { Accept: accept || "application/vnd.github+json" };
+  if (t) headers.Authorization = "Bearer " + t;
+  const r = await fetch(API + path, { headers });
+  if (!r.ok) {
+    let msg = "";
+    try { msg = (await r.json()).message || ""; } catch (_e) { msg = ""; }
+    const e = new Error(msg || r.statusText || ("HTTP " + r.status));
+    e.status = r.status;
+    e.remaining = r.headers.get("x-ratelimit-remaining");
+    e.reset = r.headers.get("x-ratelimit-reset");
+    throw e;
+  }
+  return accept === "application/vnd.github.raw" ? r.text() : r.json();
+}
+
+function classify(e) {
+  if (e.status === 401) return "GitHub rejected the token (401 Bad credentials). It may be expired or revoked — open Token… and paste a fresh one.";
+  if (e.status === 403 && e.remaining === "0") {
+    const at = e.reset ? new Date(+e.reset * 1000).toLocaleTimeString() : "shortly";
+    return "GitHub rate limit reached. It resets at " + at + ".";
+  }
+  if (e.status === 403) return "GitHub refused the request (403). Your token may lack the repository grant it needs.";
+  if (e.status === 404) {
+    return "Your token cannot reach " + W.repo + " (404 — GitHub hides repositories a token cannot read). " +
+      "A classic token needs the repo scope; a fine-grained token needs this repository granted, with Contents and Pull requests set to Read.";
+  }
+  return e.message || "The request failed.";
+}
+
+const cacheKey = () => "prprof:" + W.repo + ":" + W.pr + ":" + W.baseSha + "..." + W.headSha;
+
+async function loadCompare() {
+  try {
+    const hit = sessionStorage.getItem(cacheKey());
+    if (hit) return JSON.parse(hit);
+  } catch (_e) { /* private mode, or a full quota — fetch instead */ }
+  const data = await api("/repos/" + W.repo + "/compare/" + W.baseSha + "..." + W.headSha + "?per_page=100");
+  try { sessionStorage.setItem(cacheKey(), JSON.stringify(data)); } catch (_e) { /* fine */ }
+  return data;
+}
+
+async function load() {
+  if (!tok() || state.loading) return;
+  state.loading = true;
+  $("err").classList.add("hidden");
+  try {
+    /* The PR call is the auth canary and the drift check; the compare call is the
+       diff, and it is immutable so it is cached for the session. They do not depend
+       on each other, so they go out together rather than one after the other. */
+    const [prLive, cmp] = await Promise.all([
+      api("/repos/" + W.repo + "/pulls/" + W.pr),
+      loadCompare(),
+    ]);
+    state.prLive = prLive;
+    state.cmp = cmp;
+    state.files = new Map((state.cmp.files || []).map((f) => [f.filename, f]));
+  } catch (e) {
+    const extra = e.status === 404 && state.prLive
+      ? " The commit this walkthrough was written against (" + W.headSha.slice(0, 7) +
+        ") may no longer exist — the branch was force-pushed or rebased. The text below " +
+        "still describes that commit; the code shown on GitHub may have moved."
+      : "";
+    $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + esc(extra) + "</div>";
+    $("err").classList.remove("hidden");
+  } finally {
+    state.loading = false;
+    render();
+  }
+}
+
+async function loadBlob(path) {
+  if (state.blobs.has(path)) return state.blobs.get(path);
+  const f = state.files.get(path);
+  if (!f || !f.sha) throw new Error("no blob id for " + path);
+  /* By blob id, not by path: no path escaping, and it is immune to renames. */
+  const text = await api("/repos/" + W.repo + "/git/blobs/" + f.sha, "application/vnd.github.raw");
+  const lines = text.split("\n");
+  if (lines.length && lines[lines.length - 1] === "") lines.pop();
+  state.blobs.set(path, lines);
+  return lines;
+}
+
+/* ------------------------------------------------------------------ render */
+function stepFiles(step) {
+  const out = [];
+  for (const s of step.slices || []) if (!out.includes(s.path)) out.push(s.path);
+  return out;
+}
+
+function renderRail() {
+  const rail = [];
+  rail.push('<input class="jump" id="jump" list="paths" placeholder="Jump to a file…" spellcheck="false">');
+  rail.push('<datalist id="paths">');
+  for (const p of coveredPaths()) rail.push("<option>" + esc(p) + "</option>");
+  rail.push("</datalist>");
+  rail.push("<h2>Steps</h2><ol>");
+  W.steps.forEach((s, i) => {
+    const files = stepFiles(s);
+    const cls = "st" + (i === state.stepIdx ? " on" : "") + (state.done.has(s.id) ? " done" : "");
+    rail.push(
+      '<li><a class="' + cls + '" href="#' + esc(s.id) + '">' +
+      '<span class="n"><i>' + (i + 1) + "</i></span><span><span>" + esc(s.title) + "</span>" +
+      (files.length ? '<div class="files">' + esc(files.length === 1 ? files[0].split("/").pop() : plural(files.length, "file", "files")) + "</div>" : "") +
+      "</span></a></li>"
+    );
+  });
+  rail.push("</ol>");
+  rail.push('<h2>The pull request</h2><div class="sub">');
+  rail.push('<a href="' + esc(W.url || (ghBase() + "/pull/" + W.pr)) + '" target="_blank" rel="noopener">Open PR #' + W.pr + " on GitHub</a><br>");
+  rail.push('<a href="' + esc(ghBase() + "/pull/" + W.pr + "/files/" + W.headSha) + '" target="_blank" rel="noopener">Files changed, pinned to ' + esc(W.headSha.slice(0, 7)) + "</a><br>");
+  if (W.baseRef) rail.push("base <code>" + esc(W.baseRef) + "</code><br>");
+  rail.push("</div>");
+  $("rail").innerHTML = rail.join("");
+
+  const jump = $("jump");
+  jump.onchange = () => {
+    const p = jump.value.trim();
+    const idx = W.steps.findIndex((s) => stepFiles(s).includes(p));
+    if (idx >= 0) go(idx);
+    jump.value = "";
+  };
+}
+
+function coveredPaths() {
+  const set = [];
+  for (const s of W.steps) for (const p of stepFiles(s)) if (!set.includes(p)) set.push(p);
+  return set.sort();
+}
+
+function blocks(list) {
+  const out = [];
+  for (const b of list || []) {
+    if (typeof b === "string") { out.push("<p>" + inline(b) + "</p>"); continue; }
+    if (b.heading) { out.push("<h3>" + inline(b.heading) + "</h3>"); continue; }
+    if (b.list) { out.push("<ul>" + b.list.map((x) => "<li>" + inline(x) + "</li>").join("") + "</ul>"); continue; }
+    if (b.note) { out.push('<div class="note">' + inline(b.note) + "</div>"); continue; }
+    if (b.code) { out.push("<pre><code>" + esc(b.code) + "</code></pre>"); continue; }
+    if (b.glossary) {
+      out.push('<dl class="gloss">' + b.glossary.map((g) =>
+        "<dt>" + esc(g.term) + "</dt><dd>" + inline(g.def) + "</dd>").join("") + "</dl>");
+      continue;
+    }
+    if (b.svg) { out.push('<div class="diagram" data-svg="' + esc(b.svg) + '"></div>'); continue; }
+    if (b.steplist) { out.push(stepListHtml()); continue; }
+    if (b.filemap) { out.push(fileMapHtml()); continue; }
+  }
+  return out.join("");
+}
+
+function stepListHtml() {
+  const rows = W.steps.slice(1).map((s, i) =>
+    '<tr><td class="n">' + (i + 2) + '</td><td><a href="#' + esc(s.id) + '">' + esc(s.title) + "</a>" +
+    (s.covers ? '<div class="sub">' + esc(s.covers) + "</div>" : "") + "</td></tr>"
+  );
+  return '<table class="map"><thead><tr><th></th><th>Step</th></tr></thead><tbody>' + rows.join("") + "</tbody></table>";
+}
+
+function fileMapHtml() {
+  /* Prefers the live compare payload, and falls back to the file list baked in at
+     publish time. Filenames and churn counts are not code, and every path is already
+     on the page as a slice, so baking them costs nothing and lets the overview render
+     in full without a token. */
+  const files = (state.cmp && state.cmp.files) || W.files || [];
+  if (!files.length) {
+    return '<div class="note">The file map is not available for this walkthrough.</div>';
+  }
+  const owner = new Map();
+  W.steps.forEach((s, i) => { for (const p of stepFiles(s)) if (!owner.has(p)) owner.set(p, i); });
+  const rows = files.map((f) => {
+    const i = owner.get(f.filename);
+    const step = i === undefined ? '<span class="sub">not covered</span>'
+      : '<a href="#' + esc(W.steps[i].id) + '">' + (i + 1) + ". " + esc(W.steps[i].title) + "</a>";
+    return "<tr><td><code>" + esc(f.filename) + "</code></td>" +
+      '<td class="n"><span class="chip add">+' + f.additions + '</span> <span class="chip del">−' + f.deletions + "</span></td>" +
+      '<td class="step">' + step + "</td></tr>";
+  });
+  return '<table class="map"><thead><tr><th>File</th><th class="n">Churn</th><th>Step</th></tr></thead><tbody>' +
+    rows.join("") + "</tbody></table>";
+}
+
+/* ------------------------------------------------------------- diff cards */
+function menuHtml(path) {
+  return '<details><summary>⋯</summary><div class="menu">' +
+    '<a href="' + esc(lineUrl(path, "new", 1)) + '" target="_blank" rel="noopener">Open in the PR (pinned)</a>' +
+    '<a href="' + esc(latestFileUrl(path)) + '" target="_blank" rel="noopener">Open in the PR (latest)</a>' +
+    '<a href="' + esc(blobUrl(path)) + '" target="_blank" rel="noopener">View whole file on GitHub</a>' +
+    '<a href="' + esc(historyUrl(path)) + '" target="_blank" rel="noopener">View file history</a>' +
+    '<a href="' + esc(blameUrl(path)) + '" target="_blank" rel="noopener">View blame</a><hr>' +
+    '<button data-act="whole" data-path="' + esc(path) + '">Show whole file here</button>' +
+    '<button data-act="copypath" data-path="' + esc(path) + '">Copy path</button>' +
+    '<button data-act="copyperma" data-path="' + esc(path) + '">Copy permalink</button>' +
+    "</div></details>";
+}
+
+function pathHtml(path) {
+  const i = path.lastIndexOf("/");
+  return i < 0 ? "<b>" + esc(path) + "</b>"
+    : '<span class="dir">' + esc(path.slice(0, i + 1)) + "</span><b>" + esc(path.slice(i + 1)) + "</b>";
+}
+
+function rowHtml(path, r, focus) {
+  /* focus.side selects which gutter the range is measured against, so a
+     deletions-only region can be highlighted too. */
+  const fLine = focus && focus.side === "old" ? r.old : r.new;
+  const foc = focus && fLine !== null && fLine >= focus.from && fLine <= focus.to ? " focus" : "";
+  const oldCell = r.old === null ? '<td class="ln"></td>'
+    : '<td class="ln"><a href="' + esc(lineUrl(path, "old", r.old)) + '" target="_blank" rel="noopener" title="Comment on this line in the PR">' + r.old + "</a></td>";
+  const newCell = r.new === null ? '<td class="ln"></td>'
+    : '<td class="ln"><a href="' + esc(lineUrl(path, "new", r.new)) + '" target="_blank" rel="noopener" title="Comment on this line in the PR">' + r.new + "</a></td>";
+  const sign = r.kind === "add" ? "+" : r.kind === "del" ? "-" : " ";
+  return '<tr class="' + r.kind + foc + '">' + oldCell + newCell +
+    '<td class="tx">' + esc(sign + r.text) + "</td></tr>" +
+    (r.noNewline ? '<tr class="nonl"><td></td><td></td><td>\\ No newline at end of file</td></tr>' : "");
+}
+
+function gapRow(key, from, to, lines) {
+  const n = to - from + 1;
+  if (n <= 0) return "";
+  if (!lines) {
+    return '<tr class="gap"><td colspan="3"><button data-act="gap" data-key="' + esc(key) +
+      '">Expand ' + plural(n, "line", "lines") + "</button></td></tr>";
+  }
+  return '<tr class="gap"><td colspan="3"><button data-act="gap" data-key="' + esc(key) +
+    '">Expand ' + plural(Math.min(GAP_CHUNK, n), "line", "lines") + " of " + n + "</button></td></tr>";
+}
+
+function contextRows(path, from, to, lines) {
+  /* Whole-file lines are new-side content, so both gutters cannot be known here.
+     Only the new-side number is real; the old gutter stays blank. */
+  const out = [];
+  for (let n = from; n <= to; n++) {
+    const text = lines[n - 1];
+    if (text === undefined) break;
+    out.push(rowHtml(path, { kind: "ctx", old: null, new: n, text: text }, null));
+  }
+  return out.join("");
+}
+
+function diffCard(step, slice) {
+  const path = slice.path;
+  const f = state.files.get(path);
+  const head = [];
+  head.push('<div class="card" data-path="' + esc(path) + '">');
+  head.push('<div class="fh"><span class="path">' + pathHtml(path) + "</span>");
+  if (f) {
+    head.push('<span class="chip">' + esc(f.status) + "</span>");
+    head.push('<span class="chip add">+' + f.additions + "</span>");
+    head.push('<span class="chip del">−' + f.deletions + "</span>");
+  }
+  head.push('<span class="spacer"></span>' + menuHtml(path) + "</div>");
+  if (slice.note) head.push('<div class="slicenote">' + inline(slice.note) + "</div>");
+
+  if (!tok()) {
+    head.push('<div class="pane">The diff loads from the GitHub API in your browser. ' +
+      '<button data-act="token">Add a token</button> to show it, or ' +
+      '<a href="' + esc(lineUrl(path, "new", 1)) + '" target="_blank" rel="noopener">read this file in the PR</a>.' +
+      '<div class="why">Everything else on this page — the explanation, the steps, every link — works without one.</div></div>');
+    return head.join("") + "</div>";
+  }
+  if (!state.cmp) {
+    head.push('<div class="pane">Loading the diff…</div>');
+    return head.join("") + "</div>";
+  }
+  if (!f) {
+    head.push('<div class="pane">This file is not in the pinned diff. ' +
+      '<a href="' + esc(latestFileUrl(path)) + '" target="_blank" rel="noopener">Open it in the PR</a>.</div>');
+    return head.join("") + "</div>";
+  }
+  if (!f.patch) {
+    head.push('<div class="pane">' + esc(whyNoPatch(f)) +
+      ' <a href="' + esc(blobUrl(path)) + '" target="_blank" rel="noopener">View it at ' + esc(W.headSha.slice(0, 7)) + "</a>.</div>");
+    return head.join("") + "</div>";
+  }
+
+  const wholeKey = step.id + "|" + path;
+  if (state.whole.has(wholeKey)) {
+    const lines = state.blobs.get(path);
+    if (!lines) {
+      head.push('<div class="pane">Loading the whole file…</div>');
+      return head.join("") + "</div>";
+    }
+    const added = new Set();
+    for (const h of parsePatchCached(path, f.patch)) for (const r of h.rows) if (r.kind === "add") added.add(r.new);
+    const rows = lines.map((text, i) => rowHtml(path, { kind: added.has(i + 1) ? "add" : "ctx", old: null, new: i + 1, text: text }, slice.focus));
+    head.push('<table class="diff"><tbody>');
+    head.push('<tr class="hunk"><td colspan="3">whole file at ' + esc(W.headSha.slice(0, 7)) +
+      " — " + plural(lines.length, "line", "lines") + ", " + plural(added.size, "added line", "added lines") + " highlighted" +
+      ' <button data-act="unwhole" data-path="' + esc(path) + '" data-step="' + esc(step.id) + '">back to the diff</button></td></tr>');
+    head.push(rows.join(""));
+    head.push("</tbody></table>");
+    return head.join("") + "</div>";
+  }
+
+  const hunks = parsePatchCached(path, f.patch);
+  const want = slice.hunks === undefined || slice.hunks === "all"
+    ? hunks.map((_h, i) => i)
+    : slice.hunks.filter((i) => i >= 0 && i < hunks.length);
+  const lines = state.blobs.get(path);
+  const body = [];
+
+  if (slice.hunks !== undefined && slice.hunks !== "all" && want.length < hunks.length) {
+    body.push('<tr class="omit"><td colspan="3">' +
+      plural(hunks.length - want.length, "other hunk", "other hunks") + " in this file " +
+      (hunks.length - want.length === 1 ? "is" : "are") + " shown in another step. " +
+      '<button data-act="allhunks" data-path="' + esc(path) + '" data-step="' + esc(step.id) + '">Show them all here</button></td></tr>');
+  }
+
+  want.forEach((hi, n) => {
+    const h = hunks[hi];
+    const prev = n === 0 ? null : hunks[want[n - 1]];
+    const gapKey = step.id + "|" + path + "|" + hi;
+    const revealed = state.expand.get(gapKey) || 0;
+    const gapFrom = prev ? prev.newEnd + 1 : 1;
+    const gapTo = h.newStart - 1;
+    if (gapTo >= gapFrom) {
+      const shownFrom = Math.max(gapFrom, gapTo - revealed + 1);
+      if (revealed && lines) body.push(contextRows(path, shownFrom, gapTo, lines));
+      if (shownFrom > gapFrom) body.push(gapRow(gapKey, gapFrom, shownFrom - 1, lines));
+    }
+    body.push('<tr class="hunk"><td colspan="3">@@ -' + h.oldStart + "," + h.oldCount +
+      " +" + h.newStart + "," + h.newCount + " @@" +
+      (h.heading ? ' <span class="sect">' + esc(h.heading) + "</span>" : "") + "</td></tr>");
+    for (const r of h.rows) body.push(rowHtml(path, r, slice.focus));
+  });
+
+  head.push('<table class="diff"><tbody>' + body.join("") + "</tbody></table>");
+  return head.join("") + "</div>";
+}
+
+/* ------------------------------------------------------------------- step */
+function renderStep() {
+  const step = W.steps[state.stepIdx];
+  const out = [];
+  out.push('<div class="stephead"><div>');
+  out.push('<div class="stepno">Step ' + (state.stepIdx + 1) + " of " + W.steps.length + "</div>");
+  out.push('<h2 class="title">' + esc(step.title) + "</h2>");
+  if (step.covers) out.push('<p class="covers">' + inline(step.covers) + "</p>");
+  out.push("</div></div>");
+  out.push('<div class="prose">' + blocks(step.body) + "</div>");
+  for (const slice of step.slices || []) out.push(diffCard(step, slice));
+  out.push('<div class="nav">');
+  out.push('<button id="prev"' + (state.stepIdx === 0 ? " disabled" : "") + ">← Previous</button>");
+  out.push('<button id="next"' + (state.stepIdx === W.steps.length - 1 ? " disabled" : "") + ">Next →</button>");
+  out.push('<button id="mark">' + (state.done.has(step.id) ? "✓ Reviewed" : "Mark reviewed") + "</button>");
+  out.push('<span class="spacer"></span><span class="sub">' + plural(state.done.size, "step", "steps") + " of " + W.steps.length + " reviewed</span>");
+  out.push("</div>");
+  out.push('<span class="hidden" id="PROBE">steps=' + W.steps.length +
+    ";slices=" + (step.slices || []).length +
+    ";files=" + (state.cmp ? (state.cmp.files || []).length : 0) +
+    ";covered=" + coveredPaths().length +
+    ";token=" + (tok() ? "1" : "0") + "</span>");
+  $("step").innerHTML = out.join("");
+  renderDiagrams($("step"));
+
+  $("prev").onclick = () => go(state.stepIdx - 1);
+  $("next").onclick = () => go(state.stepIdx + 1);
+  $("mark").onclick = () => {
+    if (state.done.has(step.id)) state.done.delete(step.id); else state.done.add(step.id);
+    try { localStorage.setItem(PROG_KEY, JSON.stringify([...state.done])); } catch (_e) { /* fine */ }
+    render();
+  };
+}
+
+function renderChrome() {
+  $("hTitle").textContent = W.title || "PR Professor";
+  $("hPr").textContent = "#" + W.pr;
+  document.title = "PR #" + W.pr + " — " + (W.title || "walkthrough");
+
+  const repo = $("cRepo");
+  repo.textContent = W.repo.split("/")[1] || W.repo;
+  repo.href = W.url || (ghBase() + "/pull/" + W.pr);
+  repo.classList.remove("hidden");
+
+  if (state.cmp) {
+    const files = state.cmp.files || [];
+    let a = 0, d = 0;
+    for (const f of files) { a += f.additions || 0; d += f.deletions || 0; }
+    $("cChurn").innerHTML = plural(files.length, "file", "files") +
+      ' <span class="add">+' + a + '</span> <span class="del">−' + d + "</span>";
+    $("cChurn").classList.remove("hidden");
+  }
+  if (state.prLive) {
+    const s = state.prLive.merged_at ? "merged" : state.prLive.state;
+    $("cState").textContent = s;
+    $("cState").classList.remove("hidden");
+  }
+  $("progBar").style.width = (W.steps.length ? (state.done.size / W.steps.length) * 100 : 0) + "%";
+  $("tokenState").textContent = tok() ? "saved in this browser" : "not set";
+
+  /* Drift: the text describes the pinned commit, so say so plainly rather than
+     quietly rendering a diff the words no longer match. */
+  const live = state.prLive && state.prLive.head && state.prLive.head.sha;
+  if (live && live !== W.headSha) {
+    $("drift").innerHTML = '<div class="note warn">This walkthrough describes commit <code>' +
+      esc(W.headSha.slice(0, 7)) + "</code>. The PR now points at <code>" + esc(live.slice(0, 7)) +
+      "</code>. The diff below is the pinned one, so it still matches the text. " +
+      '<a href="' + esc(ghBase() + "/pull/" + W.pr + "/files/" + W.headSha + ".." + live) +
+      '" target="_blank" rel="noopener">See what changed since</a>.</div>';
+    $("drift").classList.remove("hidden");
+  } else {
+    $("drift").classList.add("hidden");
+  }
+
+  const when = W.generated ? new Date(W.generated).toLocaleString() : "";
+  $("foot").innerHTML = "Written for " + esc(W.repo) + " PR #" + W.pr +
+    (W.author ? ", by " + esc(W.author) : "") + (when ? ", on " + esc(when) : "") +
+    ". Pinned to <code>" + esc(W.baseSha.slice(0, 7)) + "…" + esc(W.headSha.slice(0, 7)) +
+    "</code>. The diff is fetched in your browser with your own token; this page stores nothing on a server.";
+}
+
+function syncTopHeight() {
+  const h = document.querySelector(".top").getBoundingClientRect().height;
+  document.documentElement.style.setProperty("--topH", Math.round(h) + "px");
+}
+
+function render() {
+  renderChrome();
+  renderRail();
+  renderStep();
+  syncTopHeight();
+  $("tokenPanel").classList.toggle("hidden", !!tok() && !$("tokenPanel").dataset.pinned);
+}
+
+function go(i) {
+  if (i < 0 || i >= W.steps.length) return;
+  state.stepIdx = i;
+  history.replaceState(null, "", "#" + W.steps[i].id);
+  render();
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function fromHash() {
+  const id = decodeURIComponent(location.hash.replace(/^#/, ""));
+  const i = W.steps.findIndex((s) => s.id === id);
+  state.stepIdx = i >= 0 ? i : 0;
+}
+
+/* ----------------------------------------------------------------- wiring */
+document.addEventListener("click", async (ev) => {
+  const el = ev.target.closest("[data-act]");
+  if (!el) return;
+  const act = el.dataset.act;
+  const path = el.dataset.path;
+
+  if (act === "token") {
+    $("tokenPanel").dataset.pinned = "1";
+    $("tokenPanel").classList.remove("hidden");
+    $("tokenInput").focus();
+    return;
+  }
+  if (act === "copypath" || act === "copyperma") {
+    const text = act === "copypath" ? path : blobUrl(path);
+    try { await navigator.clipboard.writeText(text); el.textContent = "Copied"; }
+    catch (_e) { el.textContent = "Copy failed"; }
+    setTimeout(() => { el.textContent = act === "copypath" ? "Copy path" : "Copy permalink"; }, 1400);
+    return;
+  }
+  if (act === "whole") {
+    const step = W.steps[state.stepIdx];
+    state.whole.add(step.id + "|" + path);
+    render();
+    try { await loadBlob(path); } catch (e) { $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + "</div>"; $("err").classList.remove("hidden"); }
+    render();
+    return;
+  }
+  if (act === "unwhole") {
+    state.whole.delete(el.dataset.step + "|" + path);
+    render();
+    return;
+  }
+  if (act === "allhunks") {
+    const step = W.steps.find((s) => s.id === el.dataset.step);
+    for (const s of step.slices || []) if (s.path === path) s.hunks = "all";
+    render();
+    return;
+  }
+  if (act === "gap") {
+    const key = el.dataset.key;
+    const p = key.split("|")[1];
+    state.expand.set(key, (state.expand.get(key) || 0) + GAP_CHUNK);
+    if (!state.blobs.has(p)) {
+      el.textContent = "Loading…";
+      try { await loadBlob(p); }
+      catch (e) {
+        state.expand.delete(key);
+        $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + "</div>";
+        $("err").classList.remove("hidden");
+      }
+    }
+    render();
+  }
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  const t = ev.target.tagName;
+  if (t === "INPUT" || t === "TEXTAREA" || t === "SELECT") return;
+  if (ev.key === "j" || ev.key === "ArrowRight") go(state.stepIdx + 1);
+  else if (ev.key === "k" || ev.key === "ArrowLeft") go(state.stepIdx - 1);
+});
+
+window.addEventListener("hashchange", () => { fromHash(); render(); });
+window.addEventListener("resize", syncTopHeight);
+
+$("tokenBtn").onclick = () => {
+  const p = $("tokenPanel");
+  const show = p.classList.contains("hidden");
+  p.classList.toggle("hidden", !show);
+  if (show) p.dataset.pinned = "1"; else delete p.dataset.pinned;
+  $("tokenState").textContent = tok() ? "saved in this browser" : "not set";
+};
+$("tokenSave").onclick = () => {
+  const v = $("tokenInput").value.trim();
+  $("tokenInput").value = "";
+  if (!v) return;
+  localStorage.setItem(TOKEN_KEY, v);
+  delete $("tokenPanel").dataset.pinned;
+  $("tokenPanel").classList.add("hidden");
+  load();
+};
+$("tokenClear").onclick = () => {
+  localStorage.removeItem(TOKEN_KEY);
+  state.cmp = null; state.prLive = null; state.files = new Map(); state.blobs = new Map();
+  try { sessionStorage.removeItem(cacheKey()); } catch (_e) { /* fine */ }
+  render();
+};
+$("tokenInput").onkeydown = (e) => { if (e.key === "Enter") $("tokenSave").click(); };
+$("copyCmd").onclick = async (e) => {
+  try { await navigator.clipboard.writeText("gh auth token"); e.target.textContent = "Copied"; }
+  catch (_e) { e.target.textContent = "Copy failed"; }
+  setTimeout(() => { e.target.textContent = "Copy"; }, 1500);
+};
+
+try {
+  const saved = JSON.parse(localStorage.getItem(PROG_KEY) || "[]");
+  if (Array.isArray(saved)) state.done = new Set(saved.filter((id) => W.steps.some((s) => s.id === id)));
+} catch (_e) { /* fine */ }
+
+fromHash();
+render();
+load();
+</script>
+</body>
+</html>

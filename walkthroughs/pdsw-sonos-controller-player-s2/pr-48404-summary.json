@@ -1,0 +1,106 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 48404,
+  "title": "SWPBL-271597 Continue HH update for devices that succeed BeginSoftwareUpdate",
+  "author": "zacharykeyessonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/48404",
+  "baseRef": "main",
+  "headRef": "topic/SWPBL-271597_update_all_devices_that_succeed_BSU",
+  "baseSha": "90978bd16bc741c49a1319db827431062c6bcf25",
+  "headSha": "4d50d2f0979d9a3904368e6c127162db8338f84d",
+  "changedFiles": 11,
+  "fetchedFiles": 11,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "all/cc/upgrade/upgrade_mgr/upgrade_client.c",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/cc/upgrade/upgrade_mgr/upgrade_client.h",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/cc/upgrade/upgrade_mgr/upgrade_mgr.c",
+      "status": "modified",
+      "additions": 31,
+      "deletions": 1,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/update_scheduler_base.cxx",
+      "status": "modified",
+      "additions": 55,
+      "deletions": 12,
+      "hunks": 6,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/update_scheduler_base.h",
+      "status": "modified",
+      "additions": 37,
+      "deletions": 2,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/auto_update_scheduler.cxx",
+      "status": "modified",
+      "additions": 72,
+      "deletions": 0,
+      "hunks": 7,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/auto_update_scheduler.h",
+      "status": "modified",
+      "additions": 16,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gunit/fake_topology.h",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gunit/update_scheduler_gtest.cxx",
+      "status": "modified",
+      "additions": 164,
+      "deletions": 1,
+      "hunks": 7,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/user_update_scheduler.cxx",
+      "status": "modified",
+      "additions": 92,
+      "deletions": 12,
+      "hunks": 12,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/user_update_scheduler.h",
+      "status": "modified",
+      "additions": 17,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    }
+  ]
+}

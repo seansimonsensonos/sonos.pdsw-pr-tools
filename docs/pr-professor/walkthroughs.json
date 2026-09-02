@@ -1,5 +1,19 @@
 [
   {
+    "pr": 48404,
+    "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+    "title": "SWPBL-271597 Continue HH update for devices that succeed BeginSoftwareUpdate",
+    "author": "zacharykeyessonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/48404",
+    "generated": "2026-09-02T17:57:22Z",
+    "steps": 8,
+    "page": "pdsw-sonos-controller-player-s2/pr-48404.html",
+    "files": 11,
+    "additions": 496,
+    "deletions": 29
+  },
+  {
     "pr": 47799,
     "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
     "title": "SWPBL-271775: Add soapbench, a standalone legacy-vs-libcurl SOAP transport benchmark",
