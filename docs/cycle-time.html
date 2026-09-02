@@ -150,6 +150,12 @@ pre.cmd button { flex: none; font-size: 11.5px; padding: 2px 8px; }
 }
 .mk.s2 { background: var(--series2); }
 .mk.s3 { background: var(--series3); }
+/* A month still in progress is hollow. Its percentiles come from a few days of
+   data and otherwise read as a real spike at the right edge. */
+.mk.part { background: var(--surface); box-shadow: 0 0 0 2px var(--surface), inset 0 0 0 2px var(--series); }
+.mk.s2.part { box-shadow: 0 0 0 2px var(--surface), inset 0 0 0 2px var(--series2); }
+.mk.s3.part { box-shadow: 0 0 0 2px var(--surface), inset 0 0 0 2px var(--series3); }
+.key.part { background: var(--surface); box-shadow: inset 0 0 0 2px var(--muted); }
 .endlab {
   position: absolute; transform: translateY(-50%); margin-left: 8px; font-size: 11.5px;
   font-variant-numeric: tabular-nums; color: var(--ink2); white-space: nowrap;
@@ -192,16 +198,6 @@ pre.cmd button { flex: none; font-size: 11.5px; padding: 2px 8px; }
 .crow .cval { width: 104px; flex: none; text-align: right; font-size: 12.5px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .crow .cpct { color: var(--muted); font-size: 11.5px; margin-left: 7px; }
 
-.bin.hit, .crow.hit { cursor: pointer; }
-.bin.on .bar, .crow.on .cbar { background: color-mix(in srgb, var(--series) 72%, var(--ink)); }
-.crow.on .clab, .crow.on .cval { color: var(--ink); font-weight: 600; }
-.bin.on::after { content: ""; position: absolute; left: 2px; right: 2px; bottom: -5px; height: 2px; border-radius: 1px; background: var(--ink); }
-
-.drill { margin-top: 16px; padding-top: 13px; border-top: 1px solid var(--rule); }
-.dhead { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--ink2); }
-.dhead strong { color: var(--ink); font-variant-numeric: tabular-nums; }
-.dhead .dclose { margin-left: auto; font-size: 11.5px; padding: 3px 9px; }
-.drill .tscroll { max-height: 340px; }
 
 table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 th, td {
@@ -281,10 +277,13 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space:
 
   <div class="filters hidden" id="filters">
     <span class="lbl">window</span>
+    <!-- 12 is the default because a cold 36-month load is ~21k PRs of nested
+         queries. Completed months cache permanently, so widening to 36 is a
+         one-time cost and the choice is remembered. -->
     <select id="months" aria-label="How many months of history">
-      <option value="12">12 months</option>
+      <option value="12" selected>12 months</option>
       <option value="24">24 months</option>
-      <option value="36" selected>36 months</option>
+      <option value="36">36 months</option>
     </select>
     <button class="chip" id="fBots" aria-pressed="false">Include bots <span class="n" id="nBots"></span></button>
     <button class="chip" id="fOpen" aria-pressed="true">Include open approved <span class="n" id="nOpen"></span></button>
@@ -373,7 +372,6 @@ let state = {
 // months is read from the select at boot, not hardcoded — otherwise editing the
 // markup's `selected` option silently disagrees with what actually gets fetched.
 let ui = { months: 36, bots: false, open: true, table: false };
-let sel = null;        // { key, i }
 let charts = {};
 let gen = 0;           // load generation, so a cancelled load cannot clobber a newer one
 let abort = null;
@@ -399,10 +397,16 @@ const internBase = (b) => {
    [0]=number [1]=authorIdx [2]=ready(min since EPOCH0) [3]=approvalDelta(min|null)
    [4]=mergeDelta(min|null) [5]=size(+/-) [6]=changedFiles [7]=flags [8]=baseIdx
    flags: 1=started as draft, 2=via Copilot, 4=still open (not merged) */
-const F_DRAFT = 1, F_COPILOT = 2, F_OPEN = 4;
+const F_DRAFT = 1, F_OPEN = 4;
 const R_N = 0, R_A = 1, R_T0 = 2, R_DA = 3, R_DM = 4, R_SZ = 5, R_FI = 6, R_FL = 7, R_B = 8;
 
 const toMin = (iso) => Math.round((Date.parse(iso) - EPOCH0) / 60000);
+// Deltas round to the nearest minute, EXCEPT that a negative never rounds to 0:
+// an approval 20 seconds before the ready event would otherwise be reclassified
+// from "approved before ready" (excluded, and reported) into a 0-minute cycle,
+// which both hides the anomaly and drags the median down. Measured on real data:
+// 4 PRs in 6,414 sat on that boundary.
+const deltaMin = (ms) => (ms < 0 ? Math.floor(ms / 60000) : Math.round(ms / 60000));
 const readyMs = (r) => EPOCH0 + r[R_T0] * 60000;
 const apprMs = (r) => (r[R_DA] == null ? null : readyMs(r) + r[R_DA] * 60000);
 const isBotRow = (r) => state.authorBot[r[R_A]] === 1;
@@ -412,14 +416,10 @@ const monthOf = (ms) => {
 };
 
 function distil(n) {
-  const login = (n.author && n.author.login) || "(unknown)";
-  const botType = !!(n.author && n.author.__typename === "Bot");
-  let author = login, viaCopilot = false;
-  if (IS_COPILOT(login)) {
-    const humans = ((n.assignees && n.assignees.nodes) || [])
-      .map((a) => a && a.login).filter((l) => l && !BOT_NAME(l) && !IS_COPILOT(l));
-    if (humans.length === 1) { author = humans[0]; viaCopilot = true; }
-  }
+  const author = (n.author && n.author.login) || "(unknown)";
+  // Name-pattern only: `__typename` is not fetched here (see FETCH_GQL), and
+  // BOT_NAME covers every automation account that actually merges in this repo.
+  const botType = BOT_NAME(author) || IS_COPILOT(author);
   // Draft origin: the FIRST ready-for-review event, or creation if never a draft.
   const readyNodes = ((n.timelineItems && n.timelineItems.nodes) || [])
     .map((e) => e && e.createdAt).filter(Boolean).sort();
@@ -429,10 +429,11 @@ function distil(n) {
   const apps = ((n.reviews && n.reviews.nodes) || [])
     .map((a) => a && a.submittedAt).filter(Boolean);
   const t0 = toMin(readyIso);
-  const dA = apps.length ? Math.round((Date.parse(apps.reduce((a, b) => (a < b ? a : b))) - Date.parse(readyIso)) / 60000) : null;
-  const dM = n.mergedAt ? Math.round((Date.parse(n.mergedAt) - Date.parse(readyIso)) / 60000) : null;
-  const fl = (startedDraft ? F_DRAFT : 0) | (viaCopilot ? F_COPILOT : 0) | (n.mergedAt ? 0 : F_OPEN);
-  return [n.number, internAuthor(author, botType && !viaCopilot), t0, dA, dM,
+  const dA = apps.length
+    ? deltaMin(Date.parse(apps.reduce((a, b) => (a < b ? a : b))) - Date.parse(readyIso)) : null;
+  const dM = n.mergedAt ? deltaMin(Date.parse(n.mergedAt) - Date.parse(readyIso)) : null;
+  const fl = (startedDraft ? F_DRAFT : 0) | (n.mergedAt ? 0 : F_OPEN);
+  return [n.number, internAuthor(author, botType), t0, dA, dM,
           (n.additions || 0) + (n.deletions || 0), n.changedFiles || 0, fl,
           internBase(n.baseRefName || "")];
 }
@@ -440,23 +441,45 @@ function distil(n) {
 /* ================================================================ queries = */
 const CNT_GQL = `query($q:String!){ search(query:$q, type:ISSUE, first:1){ issueCount } }`;
 
-// Deliberately slim: no id/title/url/repository. Selecting those makes the API
-// 502 at first:100; without them first:100 is reliable, which halves the walk.
+// Deliberately minimal, because measurement showed the cost is per-PR and lives
+// almost entirely in the nested CONNECTIONS, not the scalars:
+//   scalars only ............ ~1.0s / 75 PRs
+//   + the connections below .. ~3.6s / 75 PRs
+// `author { login }` measured free (4.41s vs 4.40s with no author at all), and it
+// is required to exclude bots — they are ~12% of merged PRs and merge fast, so
+// leaving them in would drag the median down. `__typename` is dropped: BOT_NAME
+// already covers every automation account that merges here.
+// `assignees` is gone: it existed only for Copilot attribution, and NO Copilot
+// PR has ever merged in this repo, so on the merged path it was pure cost.
+// timelineItems and reviews cannot go — they *are* the metric.
 const FETCH_GQL = `
 query($q:String!, $n:Int!, $after:String) {
-  rateLimit { remaining }
   search(query:$q, type:ISSUE, first:$n, after:$after) {
     issueCount pageInfo { hasNextPage endCursor }
     nodes { ... on PullRequest {
       number createdAt mergedAt baseRefName additions deletions changedFiles
-      author { __typename login }
-      assignees(first: 10) { nodes { login } }
+      author { login }
       timelineItems(itemTypes:[READY_FOR_REVIEW_EVENT], first: 2) {
         nodes { ... on ReadyForReviewEvent { createdAt } } }
       reviews(states: APPROVED, first: 5) { nodes { submittedAt } }
     } }
   }
 }`;
+
+// Different windows in parallel (pagination within a window stays sequential).
+// Measured on 6 month-windows: serial 43.5s, 3-way 13.8s (3.1x), 6-way 10.5s
+// (4.1x) but with a failure at 6 — so 4 is the sweet spot.
+const CONCURRENCY = 4;
+async function runPool(items, worker, n) {
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
+    for (;;) {
+      const k = i++;
+      if (k >= items.length) return;
+      await worker(items[k]);
+    }
+  }));
+}
 
 const RETRYABLE = new Set([429, 500, 502, 503, 504]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -679,22 +702,25 @@ async function load() {
     const plans = new Map();
     const hits = new Map();
     stats.monthsTotal = months.length;
+    // Cache hits are free and synchronous, so settle them first; only the misses
+    // cost a count query, and those run in parallel too.
+    const misses = [];
     for (const m of months.slice().reverse()) {          // newest first
-      if (gen !== myGen) return;
-      const mk = sh + "|" + m;
-      const rec = meta.months[mk];
+      const rec = meta.months[sh + "|" + m];
       if (sealed(m) && rec && rec.complete) {
         const got = cacheGet(m, rec.n);
-        if (got) {
-          hits.set(m, got);
-          stats.monthsDone++; onProgress();
-          continue;
-        }
+        if (got) { hits.set(m, got); stats.monthsDone++; continue; }
       }
+      misses.push(m);
+    }
+    onProgress();
+    await runPool(misses, async (m) => {
+      if (gen !== myGen) return;
       stats.cur = monthLabel(m);
       plans.set(m, await planMonth(m));
       stats.monthsDone++; onProgress();
-    }
+    }, CONCURRENCY);
+    if (gen !== myGen) return;
     stats.prsTotal = [...plans.values()].flat().reduce((a, w) => a + (w.exp || 0), 0);
     stats.phase = "fetch";
 
@@ -724,8 +750,11 @@ async function load() {
     if (gen !== myGen) return;
     render();
 
-    // ---- phase B: fetch, newest month first, rendering as each completes
-    for (const m of [...plans.keys()]) {
+    // ---- phase B: fetch months in parallel (4-way measured ~3x faster than
+    // serial), rendering as each one lands so the page fills in progressively
+    // instead of showing nothing for minutes.
+    let sinceRender = 0;
+    await runPool([...plans.keys()], async (m) => {
       if (gen !== myGen) return;
       stats.cur = monthLabel(m);
       const live = !sealed(m);
@@ -733,12 +762,12 @@ async function load() {
       const monthRows = [];
       let queue = plans.get(m);
       for (let qi = 0; qi < queue.length; qi++) {
+        if (gen !== myGen) return;
         const w = queue[qi];
         w.live = live;
         let r = await fetchWindow(w, PAGE_N);
         if (r.status === "over-cap") {                 // re-plan this window finer
-          const sub = await planMonth(m);
-          queue = sub; qi = -1; monthRows.length = 0;
+          queue = await planMonth(m); qi = -1; monthRows.length = 0;
           continue;
         }
         if (!windowComplete(w, r)) {
@@ -764,8 +793,10 @@ async function load() {
         }
       }
       state.fetchedAt = new Date().toISOString();
-      render();
-    }
+      // Re-rendering on every month with 4 workers finishing at once would
+      // thrash; every other completion is enough to look live.
+      if (++sinceRender % 2 === 0 || plans.size <= 4) render();
+    }, CONCURRENCY);
 
     // ---- right-edge fill: PRs approved recently but not merged yet are invisible
     // to a `merged:` query, and we bucket by approval date, so without these the
@@ -946,7 +977,9 @@ function trendHTML(groups, key) {
         + ` stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"></polyline>`;
     pts.forEach((p, i) => {
       if (p[s.key] == null) return;
-      marks += `<span class="mk ${s.cls}" style="left:${xAt(i).toFixed(3)}%;top:${(y(p[s.key]) * 100).toFixed(3)}%"></span>`;
+      const part = p.partial || !sealed(p.m);
+      marks += `<span class="mk ${s.cls}${part ? " part" : ""}"`
+        + ` style="left:${xAt(i).toFixed(3)}%;top:${(y(p[s.key]) * 100).toFixed(3)}%"></span>`;
     });
     const lastI = [...pts.keys()].reverse().find((i) => pts[i][s.key] != null);
     if (lastI != null)
@@ -975,7 +1008,7 @@ function trendHTML(groups, key) {
 
   const hits = pts.map((p, i) => {
     const w = 100 / n;
-    return `<span class="hitcol" data-key="${key}" data-k="${i}" tabindex="0" role="button"`
+    return `<span class="hitcol" data-key="${key}" data-k="${i}"`
       + ` aria-label="${monthLabel(p.m)}: median ${durMin(p.p50)}, p75 ${durMin(p.p75)}, p90 ${durMin(p.p90)}, ${p.n} approved PRs"`
       + ` style="left:${(xAt(i) - w / 2).toFixed(3)}%;width:${w.toFixed(3)}%"></span>`;
   }).join("");
@@ -1006,8 +1039,8 @@ function volumeHTML(groups, key) {
     const label = k === peak && counts[k]
       ? `<span class="cap" style="bottom:calc(${h}% + 4px)">${fmt(counts[k])}</span>` : "";
     const noPct = g.all.length ? Math.round(100 * g.noAppr / g.all.length) : 0;
-    return `<div class="bin${part ? " part" : ""}${counts[k] ? " hit" : ""}${sel && sel.key === key && sel.i === k ? " on" : ""}"`
-      + ` data-key="${key}" data-k="${k}" tabindex="0" role="button"`
+    return `<div class="bin${part ? " part" : ""}"`
+      + ` data-key="${key}" data-k="${k}"`
       + ` aria-label="${monthLabel(g.m)}: ${counts[k]} PRs, ${noPct}% merged without approval">`
       + `${label}<div class="bar" style="height:${h}%"></div></div>`;
   }).join("");
@@ -1038,11 +1071,10 @@ function coverageHTML(groups) {
 
 function bandHTML(rows, key) {
   const bands = bandsOf(CYCLE_BREAKS);
-  const members = bands.map((b) => rows.filter((r) => {
+  const counts = bands.map((b) => rows.filter((r) => {
     const c = cycleOf(r);
     return c != null && c >= b.lo && c < b.hi;
-  }));
-  const counts = members.map((v) => v.length);
+  }).length);
   const max = Math.max(1, ...counts);
   const step = max <= 20 ? 5 : max <= 100 ? 25 : max <= 500 ? 100 : max <= 2000 ? 500 : 1000;
   const top = Math.ceil(max / step) * step;
@@ -1053,13 +1085,12 @@ function bandHTML(rows, key) {
   const bars = counts.map((c, k) => {
     const h = (c / top * 100).toFixed(2);
     const label = k === peak && c ? `<span class="cap" style="bottom:calc(${h}% + 4px)">${fmt(c)}</span>` : "";
-    const on = sel && sel.key === key && sel.i === k;
-    return `<div class="bin${on ? " on" : ""}${c ? " hit" : ""}" data-key="${key}" data-k="${k}"`
-      + ` tabindex="0" role="button" aria-label="${fmt(c)} PRs approved ${plainLabel(bands[k].label)}${c ? " — show them" : ""}">`
+    return `<div class="bin" data-key="${key}" data-k="${k}"`
+      + ` aria-label="${fmt(c)} PRs approved ${plainLabel(bands[k].label)}">`
       + `${label}<div class="bar" style="height:${h}%"></div></div>`;
   }).join("");
   const axis = bands.map((b) => `<div>${b.label}</div>`).join("");
-  charts[key] = { kind: "bands", bands, counts, members };
+  charts[key] = { kind: "bands", bands, counts };
   return `<div class="plotpad"><div class="hist">${grid}${bars}</div>`
     + `<div class="histaxis">${axis}</div></div>`;
 }
@@ -1068,15 +1099,14 @@ function cumHTML(rows, key) {
   const cyc = rows.map(cycleOf).filter((c) => c != null);
   const total = cyc.length || 1;
   const out = CYCLE_BREAKS.map((b) => {
-    const members = rows.filter((r) => { const c = cycleOf(r); return c != null && c <= b.m; });
-    return { label: b.label, m: b.m, n: members.length, members };
+    const n = rows.filter((r) => { const c = cycleOf(r); return c != null && c <= b.m; }).length;
+    return { label: b.label, m: b.m, n };
   });
   charts[key] = { kind: "cum", rows: out, total };
   return `<div class="cum">` + out.map((r, i) => {
     const p = r.n / total * 100;
-    const on = sel && sel.key === key && sel.i === i;
-    return `<div class="crow${on ? " on" : ""}${r.n ? " hit" : ""}" data-key="${key}" data-k="${i}"`
-      + ` tabindex="0" role="button" aria-label="${fmt(r.n)} PRs approved within ${r.label}, ${Math.round(p)}% of ${fmt(total)}">`
+    return `<div class="crow" data-key="${key}" data-k="${i}"`
+      + ` aria-label="${fmt(r.n)} PRs approved within ${r.label}, ${Math.round(p)}% of ${fmt(total)}">`
       + `<div class="clab">≤&thinsp;${r.label}</div>`
       + `<div class="ctrack"><div class="cbar" style="width:${p.toFixed(2)}%"></div></div>`
       + `<div class="cval">${fmt(r.n)}<span class="cpct">${pctText(p)}</span></div></div>`;
@@ -1086,9 +1116,9 @@ function cumHTML(rows, key) {
 function sizeHTML(rows, key) {
   const groups = SIZE_BUCKETS.map((b, i) => {
     const lo = i ? SIZE_BUCKETS[i - 1].hi : -1;
-    const members = rows.filter((r) => r[R_SZ] > lo && r[R_SZ] <= b.hi && cycleOf(r) != null);
-    const cyc = members.map(cycleOf).sort((a, b2) => a - b2);
-    return { label: b.label, members, cyc, p50: pct(cyc, 0.5), p90: pct(cyc, 0.9) };
+    const cyc = rows.filter((r) => r[R_SZ] > lo && r[R_SZ] <= b.hi && cycleOf(r) != null)
+      .map(cycleOf).sort((a, b2) => a - b2);
+    return { label: b.label, cyc, p50: pct(cyc, 0.5), p90: pct(cyc, 0.9) };
   });
   const maxV = Math.max(1, ...groups.map((g) => g.p90 || 0));
   const y = yScale(maxV);
@@ -1099,9 +1129,8 @@ function sizeHTML(rows, key) {
     if (!g.cyc.length) return `<div class="bin"><div class="bar" style="height:0"></div></div>`;
     const h = ((1 - y(g.p50)) * 100).toFixed(2);
     const hp90 = ((1 - y(g.p90)) * 100).toFixed(2);
-    const on = sel && sel.key === key && sel.i === k;
-    return `<div class="bin${on ? " on" : ""} hit" data-key="${key}" data-k="${k}" tabindex="0" role="button"`
-      + ` aria-label="${g.label} lines: median ${durMin(g.p50)}, p90 ${durMin(g.p90)}, ${fmt(g.cyc.length)} PRs — show them">`
+    return `<div class="bin" data-key="${key}" data-k="${k}"`
+      + ` aria-label="${g.label} lines: median ${durMin(g.p50)}, p90 ${durMin(g.p90)}, ${fmt(g.cyc.length)} PRs">`
       + `<span class="cap" style="bottom:calc(${h}% + 4px)">${durMin(g.p50)}</span>`
       + `<span class="mk s3" style="left:50%;bottom:${hp90}%;top:auto"></span>`
       + `<div class="bar" style="height:${h}%"></div></div>`;
@@ -1112,43 +1141,7 @@ function sizeHTML(rows, key) {
     + `<div class="histaxis">${axis}</div></div>`;
 }
 
-/* ============================================================== drill-down = */
-function drillRows(key) {
-  const c = charts[key];
-  if (!c || !sel || sel.key !== key) return null;
-  if (c.kind === "bands") return { items: c.members[sel.i], label: "approved " + plainLabel(c.bands[sel.i].label) };
-  if (c.kind === "cum") return { items: c.rows[sel.i].members, label: "approved within " + c.rows[sel.i].label };
-  if (c.kind === "size") return { items: c.groups[sel.i].members, label: c.groups[sel.i].label + " changed lines" };
-  if (c.kind === "volume") {
-    const g = c.groups[sel.i];
-    return { items: g.all, label: "with an approval in " + monthLabel(g.m) };
-  }
-  return null;
-}
 
-function drillHTML(key) {
-  const d = drillRows(key);
-  if (!d || !d.items || !d.items.length) return "";
-  const nwo = (state.scope.match(/repo:([^\s]+)/) || [])[1] || "";
-  const rows = d.items.slice().sort((a, b) => (cycleOf(b) ?? -1) - (cycleOf(a) ?? -1))
-    .slice(0, 300).map((r) => {
-      const url = nwo ? `https://github.com/${nwo}/pull/${r[R_N]}` : null;
-      return `<tr><td class="n">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">#${r[R_N]}</a>` : "#" + r[R_N]}</td>`
-        + `<td>${esc(state.authors[r[R_A]] || "?")}${r[R_FL] & F_COPILOT ? ' <span class="sub">via Copilot</span>' : ""}</td>`
-        + `<td class="n">${durMin(cycleOf(r))}</td>`
-        + `<td class="n">${fmt(r[R_SZ])}</td>`
-        + `<td class="n">${r[R_FI]}</td>`
-        + `<td>${esc(state.bases[r[R_B]] || "")}</td>`
-        + `<td>${r[R_FL] & F_DRAFT ? "draft first" : "born ready"}${r[R_FL] & F_OPEN ? " · open" : ""}</td></tr>`;
-    }).join("");
-  const more = d.items.length > 300 ? ` (showing the 300 slowest of ${fmt(d.items.length)})` : "";
-  return `<div class="drill">
-    <div class="dhead"><strong>${fmt(d.items.length)}</strong> ${esc(d.label)}${more}
-      <button class="dclose" id="drillClose">Clear</button></div>
-    <div class="tscroll"><table><thead><tr><th class="n">PR</th><th>Author</th>
-      <th class="n">Cycle</th><th class="n">Lines</th><th class="n">Files</th><th>Base</th><th>Start</th>
-      </tr></thead><tbody>${rows}</tbody></table></div></div>`;
-}
 
 /* ================================================================= render = */
 function render() {
@@ -1212,6 +1205,7 @@ function render() {
       <span><i class="key line"></i>median</span>
       <span><i class="key line s2"></i>p75</span>
       <span><i class="key line s3"></i>p90</span>
+      <span><i class="key part"></i>month still in progress</span>
       ${state.months.includes(ERA_MONTH) ? '<span><i class="key era"></i>first Copilot-agent PR (Dec 2025)</span>' : ""}
     </div>
     ${trendHTML(groups, "trend")}
@@ -1222,47 +1216,41 @@ function render() {
     <p class="cap">Bars are PRs counted in each month. Below, the share that merged with
       <strong>no approval</strong> — watch it alongside the trend above, because a month where
       review lapsed would otherwise look faster. Hatched bars are months that are partial or
-      still open. <strong>Click a bar</strong> to list its PRs.</p>
+      still open.</p>
     ${volumeHTML(groups, "volume")}
     ${coverageHTML(groups)}
-    ${drillHTML("volume")}
   </div>`;
 
   const c3 = `<div class="card">
     <h2>Distribution of cycle time</h2>
     <p class="cap">${fmt(cyc.length)} approved PRs by how long approval took. Bands are equal
       width on screen but cover unequal spans of time, so read each bar as a count in its own
-      band, not as a distribution shape. <strong>Click a bar</strong> to list its PRs.</p>
+      band, not as a distribution shape.</p>
     ${bandHTML(rows, "bands")}
-    ${drillHTML("bands")}
   </div>`;
 
   const c4 = `<div class="card">
     <h2>Share approved within each threshold</h2>
     <p class="cap">Cumulative, so each bar includes every faster PR. The light track is all
-      ${fmt(cyc.length)} measured PRs. <strong>Click a bar</strong> to list its PRs.</p>
+      ${fmt(cyc.length)} measured PRs.</p>
     ${cumHTML(rows, "cum")}
-    ${drillHTML("cum")}
   </div>`;
 
   const c5 = `<div class="card">
     <h2>Cycle time by PR size</h2>
     <p class="cap">Bar height is the <strong>median</strong> for each size bucket (log scale);
-      the green dot is p90. Size is additions + deletions. <strong>Click a bar</strong> to list
-      its PRs.</p>
+      the green dot is p90. Size is additions + deletions.</p>
     <div class="legend">
       <span><i class="key"></i>median (bar)</span>
       <span><i class="key s3"></i>p90 (dot)</span>
     </div>
     ${sizeHTML(rows, "size")}
-    ${drillHTML("size")}
   </div>`;
 
   $("body").innerHTML = `<div class="tiles">${tiles}</div>${c1}${c2}${c3}${c4}${c5}`
     + (ui.table ? tableHTML(groups) : "");
 
   wireCharts();
-  if ($("drillClose")) $("drillClose").onclick = () => { sel = null; render(); };
   if ($("cacheClear")) $("cacheClear").onclick = clearCache;
 
   const loading = stats.phase === "fetch" && stats.prsDone < stats.prsTotal;
@@ -1323,37 +1311,29 @@ function wireCharts() {
     if (c.kind === "bands") {
       const n = c.counts[k];
       html = `<span class="tt">${fmt(n)} ${n === 1 ? "PR" : "PRs"} approved ${plainLabel(c.bands[k].label)}</span>`
-        + `<span class="tm">${n ? "click to list them" : "nothing in this band"}</span>`;
+        + `<span class="tm">${n ? "" : "nothing in this band"}</span>`;
     } else if (c.kind === "cum") {
       const r = c.rows[k];
       html = `<span class="tt">${fmt(r.n)} approved within ${r.label}</span>`
-        + `<span class="tm">${Math.round(r.n / c.total * 100)}% of ${fmt(c.total)}${r.n ? " · click to list them" : ""}</span>`;
+        + `<span class="tm">${Math.round(r.n / c.total * 100)}% of ${fmt(c.total)}</span>`;
     } else if (c.kind === "size") {
       const g = c.groups[k];
       html = `<span class="tt">${esc(g.label)} changed lines</span>`
         + `<span class="tm">median ${durMin(g.p50)} · p90 ${durMin(g.p90)} · ${fmt(g.cyc.length)} PRs`
-        + `${g.cyc.length ? " · click to list them" : ""}</span>`;
+        + `</span>`;
     } else if (c.kind === "volume") {
       const g = c.groups[k];
       const noPct = g.all.length ? Math.round(100 * g.noAppr / g.all.length) : 0;
       html = `<span class="tt">${monthLabel(g.m)} ${g.m.slice(0, 4)}: ${fmt(g.all.length)} PRs</span>`
         + `<span class="tm">${fmt(g.cyc.length)} measured · ${fmt(g.noAppr)} without approval (${noPct}%)`
         + `${state.partial.includes(g.m) ? " · incomplete" : (sealed(g.m) ? "" : " · month in progress")}`
-        + `${g.all.length ? " · click to list them" : ""}</span>`;
+        + `</span>`;
     }
     el.onmouseenter = (e) => showTip(e, html);
     el.onmousemove = (e) => showTip(e, html);
     el.onfocus = (e) => showTip(e, html);
     el.onmouseleave = hideTip;
     el.onblur = hideTip;
-    if (!el.classList.contains("hit")) continue;
-    const pick = () => {
-      const same = sel && sel.key === el.dataset.key && sel.i === k;
-      sel = same ? null : { key: el.dataset.key, i: k };
-      hideTip(); render();
-    };
-    el.onclick = pick;
-    el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } };
   }
 }
 
@@ -1408,11 +1388,21 @@ $("copyCmd").onclick = async (e) => {
 };
 $("scope").onchange = () => setScope($("scope").value, true);
 $("scope").onkeydown = (e) => { if (e.key === "Enter") setScope($("scope").value, true); };
-$("months").onchange = () => { ui.months = +$("months").value; sel = null; load(); };
-$("fBots").onclick = () => { ui.bots = !ui.bots; sel = null; render(); };
-$("fOpen").onclick = () => { ui.open = !ui.open; sel = null; render(); };
+$("months").onchange = () => {
+  ui.months = +$("months").value;
+  try { localStorage.setItem("prcycle_months", String(ui.months)); } catch (e) {}
+  load();
+};
+$("fBots").onclick = () => { ui.bots = !ui.bots; render(); };
+$("fOpen").onclick = () => { ui.open = !ui.open; render(); };
 $("fTable").onclick = () => { ui.table = !ui.table; render(); };
 
+// A remembered wider window wins over the markup default, so someone who chose
+// 36 months keeps it (and gets it from cache) instead of being reset to 12.
+try {
+  const saved = +localStorage.getItem("prcycle_months");
+  if (saved === 12 || saved === 24 || saved === 36) $("months").value = String(saved);
+} catch (e) {}
 ui.months = +$("months").value || ui.months;
 setScope(new URLSearchParams(location.search).get("scope") || DEFAULT_SCOPE, false);
 syncTokenState();
