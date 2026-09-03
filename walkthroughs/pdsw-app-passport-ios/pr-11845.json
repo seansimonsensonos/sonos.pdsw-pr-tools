@@ -1,0 +1,329 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-app-passport-ios",
+  "pr": 11845,
+  "title": "PMA-33640: Present Add to Playlist over Now Playing",
+  "author": "joshruoffsonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-app-passport-ios/pull/11845",
+  "baseRef": "main",
+  "headRef": "feature/PMA-33640",
+  "baseSha": "a17367416585f04fd9d7e3005ff3d840509da446",
+  "headSha": "792e7f28af8772416dd545d735837f0e10e8e905",
+  "changedFiles": 13,
+  "generated": "2026-09-02T20:00:00Z",
+  "steps": [
+    {
+      "id": "overview",
+      "title": "Add to Playlist opens on top of Now Playing instead of replacing it",
+      "covers": "the bug, why the old code had to dismiss Now Playing, and the shape of the fix",
+      "body": [
+        "Under tab navigation (`useAltNav`), opening **Add to Sonos Playlist** or **Save as Sonos Playlist** from Now Playing or the Queue dismissed Now Playing first. Android keeps Now Playing behind the sheet. This PR brings iOS in line.",
+        "Two things caused the dismissal. Every entry point posted `.collapseSessionController` before it presented anything. `TabAppViewModel.handleNotification` turns that post into `dismissAllSheets()`, which sets `nowPlayingActivity` to nil. That post is required on the legacy branch, which pushes a screen onto the tab stack that Now Playing would cover. On the sheet branch it was only there because the Add to Playlist sheet was hosted on the tab root, the same presenter as the Now Playing sheet. A SwiftUI presenter with one sheet up drops a second one. Collapsing Now Playing was the only way the Add to Playlist sheet could appear.",
+        "The fix gives the sheet a second host, on the Now Playing sheet's content, and makes the tab root stand down while Now Playing is up. The entry points then stop posting the collapse on the sheet branch. Two sheet exits that navigate the tab stack now collapse Now Playing themselves, after the sheet is off screen.",
+        {
+          "svg": "<svg viewBox=\"0 0 760 270\"><defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path class=\"d-head\" d=\"M0,0 L10,5 L0,10 z\"/></marker></defs><text class=\"d-cap\" x=\"20\" y=\"22\">BEFORE</text><rect class=\"d-box\" x=\"20\" y=\"36\" width=\"340\" height=\"216\" rx=\"6\"/><text class=\"d-label\" x=\"32\" y=\"58\">TabAppView (tab root)</text><rect class=\"d-box\" x=\"40\" y=\"74\" width=\"300\" height=\"46\" rx=\"4\"/><text class=\"d-sub\" x=\"48\" y=\"93\">.nowPlayingSheet</text><text class=\"d-sub\" x=\"48\" y=\"110\">Now Playing</text><rect class=\"d-del\" x=\"40\" y=\"134\" width=\"300\" height=\"46\" rx=\"4\"/><text class=\"d-sub\" x=\"48\" y=\"153\">.sheet(item: coordinator.context)</text><text class=\"d-sub\" x=\"48\" y=\"170\">dropped while Now Playing is up</text><text class=\"d-sub\" x=\"40\" y=\"206\">so every entry point posted</text><text class=\"d-sub\" x=\"40\" y=\"223\">.collapseSessionController first</text><text class=\"d-cap\" x=\"400\" y=\"22\">AFTER</text><rect class=\"d-box\" x=\"400\" y=\"36\" width=\"340\" height=\"216\" rx=\"6\"/><text class=\"d-label\" x=\"412\" y=\"58\">TabAppView (tab root)</text><rect class=\"d-box\" x=\"420\" y=\"74\" width=\"300\" height=\"82\" rx=\"4\"/><text class=\"d-sub\" x=\"428\" y=\"93\">.nowPlayingSheet</text><rect class=\"d-add\" x=\"432\" y=\"104\" width=\"276\" height=\"42\" rx=\"4\"/><text class=\"d-sub\" x=\"440\" y=\"121\">.addToPlaylistSheet(coordinator)</text><text class=\"d-sub\" x=\"440\" y=\"138\">host while Now Playing is up</text><rect class=\"d-add\" x=\"420\" y=\"170\" width=\"300\" height=\"62\" rx=\"4\"/><text class=\"d-sub\" x=\"428\" y=\"189\">.addToPlaylistSheet(coordinator,</text><text class=\"d-sub\" x=\"428\" y=\"206\">  isActive:</text><text class=\"d-sub\" x=\"428\" y=\"223\">    nowPlayingActivity == nil)</text></svg>"
+        },
+        {
+          "glossary": [
+            {
+              "term": "Now Playing",
+              "def": "The full-screen player sheet. `TabAppView` presents it from the tab root through `.nowPlayingSheet(item: $viewModel.nowPlayingActivity)`, with `ActivityNowPlayingView` as its content."
+            },
+            {
+              "term": "session controller",
+              "def": "The older name for Now Playing. `.collapseSessionController` is the notification that closes it; `TabAppViewModel` answers it with `dismissAllSheets()`, which also clears the room picker and group volume sheets."
+            },
+            {
+              "term": "useAltNav",
+              "def": "The user-defaults flag for tab navigation. When on, Add to Playlist is a sheet driven by `AddToPlaylistCoordinator`. When off, the legacy path pushes `MoreMenuRouter.addToPlaylist` onto the tab's navigation stack."
+            },
+            {
+              "term": "AddToPlaylistCoordinator",
+              "def": "An `@Observable` singleton (`.shared`) holding the sheet's `context`. `present(_:)` sets it, `dismiss(then:)` clears it and stores an action, and `sheetDidDismiss()` runs that action once the sheet's `onDismiss` fires."
+            },
+            {
+              "term": "host",
+              "def": "The view a `.sheet` modifier is attached to. A sheet appears on top of whatever its host is inside of, so a sheet hosted on Now Playing's content stacks above Now Playing."
+            },
+            {
+              "term": "legacy queue sheet",
+              "def": "The queue presented as a sheet from inside Now Playing when the `enable-inline-queue` feature is off. `NowPlayingQueuePresentation.isShowingSheet` drives it. The inline queue is not a sheet."
+            },
+            {
+              "term": "NotificationCenterObserving",
+              "def": "The protocol in `SonosInterfaces` that `NotificationCenter.default` conforms to. `MockNotificationCenter` counts posts through `postNameCallCount`, which is how the tests assert that a post did not happen."
+            }
+          ]
+        },
+        {
+          "steplist": true
+        },
+        {
+          "filemap": true
+        }
+      ],
+      "slices": []
+    },
+    {
+      "id": "sheet-host",
+      "title": "The sheet gains a second host on Now Playing, and the tab root stands down while it is up",
+      "covers": "View+AddToPlaylistSheet.swift and the two call sites in TabAppView",
+      "body": [
+        "The new `View.addToPlaylistSheet(coordinator:isActive:colorScheme:onDismiss:)` is the old `.sheet(item:)` block from `TabAppView`, moved into an extension so two hosts can share it. The `isActive` parameter is the only new behaviour. When it is false, the binding's getter returns nil, so that host presents nothing even though the coordinator holds a context. The setter still writes through, so a swipe dismissal on the active host clears the shared context.",
+        "`TabAppView` attaches the modifier twice. The first is on `ActivityNowPlayingView` inside the `.nowPlayingSheet` content, with `isActive` left at its default of true. The second replaces the old tab-root `.sheet` and passes `isActive: viewModel.nowPlayingActivity == nil`. Only one host has a non-nil item at a time, so the coordinator does not need to know which host is showing it.",
+        "The Now Playing host is attached outside `ActivityNowPlayingView`, not inside it. `ActivityNowPlayingView` forces `.preferredColorScheme(.dark)` and a dark environment scheme on its own subtree when it renders artwork-driven backgrounds. Attaching the sheet one level up keeps the Add to Playlist sheet on the tab root's `systemColorScheme`. The `colorScheme` argument is applied to the sheet content with `.preferredColorScheme`, the same as before.",
+        "One case is open. If Now Playing is dismissed while the Add to Playlist sheet is up on it, for example by a `.collapseSessionController` post from another feature, the Now Playing host goes away with its sheet. The context stays set, and the tab-root host becomes active in the same update. Whether SwiftUI then re-presents the sheet from the tab root, and whether the inner sheet's `onDismiss` fires so `sheetDidDismiss()` runs, is not covered by the diff or the PR description. A run with the room picker or a deep link firing during the sheet would answer it.",
+        "`settleGeometryAfterSheetDismiss` is still wired only on the tab-root host. The Now Playing host passes no `onDismiss`, so it does nothing extra after the sheet leaves. That matches the other sheets presented from inside Now Playing."
+      ],
+      "slices": [
+        {
+          "path": "pdsw-app-passport-ios/Navigation/AddToPlaylistSheetNavigation/View+AddToPlaylistSheet.swift",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 23,
+            "to": 24
+          },
+          "note": "the whole file is new; `isActive` in the getter is the only logic that did not exist before"
+        },
+        {
+          "path": "pdsw-app-passport-ios/MainApp/AppUI/TabUI/Views/TabAppView.swift",
+          "hunks": [
+            0,
+            1
+          ],
+          "focus": {
+            "side": "new",
+            "from": 413,
+            "to": 417
+          },
+          "note": "hunk 0 adds the Now Playing host; hunk 1 replaces the tab-root `.sheet` with the extension and adds `isActive`"
+        }
+      ]
+    },
+    {
+      "id": "entry-points",
+      "title": "The three entry points stop collapsing Now Playing on the sheet branch",
+      "covers": "handleAddToPlaylist, addToPlaylistAction and saveQueueAsPlaylist",
+      "body": [
+        "Each entry point already branched on `useAltNav`. The sheet branch calls `addToPlaylistCoordinator.present(_:)`, the legacy branch calls `navigation.navigateTo(...)` with a push route. The `.collapseSessionController` post sat outside the branch, so both took it. This PR moves the post inside the legacy branch in all three places.",
+        "The three files follow the same shape and the same comment text, so once you have read one, the other two are a check that the branches match. In `MoreMenuCustomMspActionsViewModel.handleAddToPlaylist(action:)` the post moved from after the `if` to inside the `else`. In `MoreMenuPlaylistActions.addToPlaylistAction()` and `QueueViewModel.saveQueueAsPlaylist()` the post moved from before the `if` to inside the `else`. The order relative to the push is now post first, then `navigateTo`, which is the order the legacy path always had in `handleAddToPlaylist`.",
+        "The post now goes through the injected `notificationCenter` instead of `NotificationCenter.default`. That is the test seam and has no effect in production, where the default argument is `NotificationCenter.default`. The plumbing hunks are in the testability step.",
+        "The other `.collapseSessionController` posts in these types are unchanged in behaviour. They each precede a push or a tab switch, which Now Playing would cover. The sheet branch of `saveQueueAsPlaylist()` is the one to weigh here: the queue can be open as the legacy queue sheet, which would sit above the new Now Playing host. The next step handles that."
+      ],
+      "slices": [
+        {
+          "path": "Features/Sources/MoreMenu/ViewModels/MoreMenuCustomMspActionsViewModel.swift",
+          "hunks": [
+            3
+          ],
+          "focus": {
+            "side": "new",
+            "from": 288,
+            "to": 290
+          }
+        },
+        {
+          "path": "Features/Sources/MoreMenu/ViewModels/MoreMenuPlaylistActions.swift",
+          "hunks": [
+            4
+          ],
+          "focus": {
+            "side": "new",
+            "from": 124,
+            "to": 126
+          }
+        },
+        {
+          "path": "Features/Sources/SessionController/SessionController/ViewModels/Queue/QueueViewModel.swift",
+          "hunks": [
+            3
+          ],
+          "focus": {
+            "side": "new",
+            "from": 597,
+            "to": 599
+          }
+        }
+      ]
+    },
+    {
+      "id": "queue-sheet",
+      "title": "Now Playing closes the legacy queue sheet when a context arrives",
+      "covers": "ActivityNowPlayingView",
+      "body": [
+        "With the `enable-inline-queue` feature off, the queue is a sheet presented from inside `ActivityNowPlayingView`, driven by `queuePresentation.isShowingSheet`. That sheet is a child of Now Playing's content, so it sits in front of the new Add to Playlist host. Left up, it would cover the Add to Playlist sheet, or block it from presenting at all.",
+        "`ActivityNowPlayingView` now reads `AddToPlaylistCoordinator.shared` and watches `context?.id` with `.onChange`. When a context appears and the queue sheet is showing, it calls `queuePresentation.close()`. `close()` sets `isShowingSheet` to false and, when the inline queue is expanded, animates it closed. The guard on `isShowingSheet` means the inline queue is not touched, so with the feature on the queue stays expanded behind the Add to Playlist sheet.",
+        "The view reads the singleton directly rather than taking it as a parameter. The other hosts in this PR are passed the coordinator, so this is the one place the wiring differs. It is `private let`, not `@State`, and the class is `@Observable`, so the `.onChange` still tracks it.",
+        "Whether the Add to Playlist sheet presents while the queue sheet is still animating away is a runtime question. The PR description reports it verified on the simulator with the inline queue off. Nothing in the diff sequences the two, so if you have a device, that is the case to try. Under legacy navigation the coordinator never receives a context, so this `.onChange` never fires there."
+      ],
+      "slices": [
+        {
+          "path": "Features/Sources/SessionController/SessionController/Views/NowPlaying/ActivityNowPlayingView.swift",
+          "hunks": [
+            0,
+            1
+          ],
+          "focus": {
+            "side": "new",
+            "from": 192,
+            "to": 196
+          }
+        }
+      ]
+    },
+    {
+      "id": "sheet-exits",
+      "title": "The two sheet exits that navigate the tab stack now collapse Now Playing themselves",
+      "covers": "openPlaylist and showSonosPlaylists in both navigators, and StorageIsFullAlert",
+      "body": [
+        "Two exits leave the sheet by navigating the tab stack. `openPlaylist(_:)` is behind the chevron on the success toast. `showSonosPlaylists(_:)` is behind **Go to Sonos Playlists** on the storage-full alert. Before this PR nothing collapsed Now Playing on the first, and `StorageIsFullAlert` posted the collapse itself on the second, before calling the navigator. Both were fine when Now Playing was already gone. Now it can be the sheet's host, so both destinations would land behind it.",
+        "In `SheetAddToPlaylistNavigator` both exits now post `.collapseSessionController` inside the `coordinator.dismiss(then:)` closure, right before the navigation. The order matters. `dismiss(then:)` stores the closure as `pendingDismissAction` and runs it from `sheetDidDismiss()`, which the host's `onDismiss` calls. Posting the collapse before the sheet leaves would take the Now Playing host down while the sheet is on it, and the pending action would go with it. The closure captures `notificationCenter` into a local first, the same pattern the existing code uses for `navigation`.",
+        "`StorageIsFullAlert` drops its own post, so each navigator owns the collapse. `PushAddToPlaylistNavigator.showSonosPlaylists(_:)` gains the post before `replaceNavigationStack`, which keeps the pre-sheet behaviour for the legacy path. Without that addition the legacy path would have lost the collapse it had before.",
+        "On the tab-root host, with Now Playing already gone, the new post is harmless. `dismissAllSheets()` sets three already-nil properties. `dismissSheet()` in the sheet navigator, the plain close, posts nothing, and the tests pin that.",
+        "`openPlaylist(_:)` navigates on `.home` and `showSonosPlaylists(_:)` switches to `.home` first. Neither of those lines changed."
+      ],
+      "slices": [
+        {
+          "path": "pdsw-app-passport-ios/Navigation/AddToPlaylistSheetNavigation/AddToPlaylistNavigating.swift",
+          "hunks": [
+            2,
+            4
+          ],
+          "focus": {
+            "side": "new",
+            "from": 110,
+            "to": 112
+          },
+          "note": "hunk 2 is the push navigator; hunk 4 is the sheet navigator's two deferred exits"
+        },
+        {
+          "path": "pdsw-app-passport-ios/SonosPlaylist/Views/StorageIsFullAlert.swift",
+          "hunks": "all",
+          "note": "the post moves out of the alert and into the navigators"
+        }
+      ]
+    },
+    {
+      "id": "testability",
+      "title": "Five types take an injected notification center",
+      "covers": "the constructor plumbing in three view models and two navigators",
+      "body": [
+        "The behaviour under test is the absence of a post. `NotificationCenter.default` is process-wide, so a test cannot assert that no post happened without also seeing posts from tests running in parallel. The three view models and both navigators now take `notificationCenter: any NotificationCenterObserving = NotificationCenter.default` and store it. Every existing `NotificationCenter.default.post` in those types becomes `notificationCenter.post`.",
+        "These hunks are mechanical. The default argument keeps every production call site unchanged. The one thing to check is that each type stores the parameter and that no `NotificationCenter.default.post` was left behind in a type that now has the property. `ActivityNowPlayingView` still posts to `NotificationCenter.default` directly at line 187, but it is a view and was not given the seam.",
+        "`AddToPlaylistNavigating.swift` adds `import SharedFeatureComponents` and `import SonosInterfaces` for the protocol and the notification name."
+      ],
+      "slices": [
+        {
+          "path": "Features/Sources/MoreMenu/ViewModels/MoreMenuCustomMspActionsViewModel.swift",
+          "hunks": [
+            0,
+            1,
+            2,
+            4,
+            5,
+            6
+          ],
+          "note": "property, parameter, assignment, then three unchanged posts routed through the seam"
+        },
+        {
+          "path": "Features/Sources/MoreMenu/ViewModels/MoreMenuPlaylistActions.swift",
+          "hunks": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "note": "same shape; hunk 3 is the edit-playlist post"
+        },
+        {
+          "path": "Features/Sources/SessionController/SessionController/ViewModels/Queue/QueueViewModel.swift",
+          "hunks": [
+            0,
+            1,
+            2,
+            4
+          ],
+          "note": "same shape; hunk 4 is the empty-queue add-content post"
+        },
+        {
+          "path": "pdsw-app-passport-ios/Navigation/AddToPlaylistSheetNavigation/AddToPlaylistNavigating.swift",
+          "hunks": [
+            0,
+            1,
+            3
+          ],
+          "note": "imports, then the push and sheet navigators' stored property and init parameter"
+        }
+      ]
+    },
+    {
+      "id": "tests",
+      "title": "The tests pin which branch posts and when",
+      "covers": "four test files",
+      "body": [
+        "Each test injects `MockNotificationCenter` and asserts on `postNameCallCount`. The pattern is the same across the files: zero posts on the sheet branch, one post on the legacy branch.",
+        "`MoreMenuPlaylistActionsTests` and `MoreMenuCustomMspActionViewModelTests` add the assertion to existing tests. The playlist-actions file covers both branches, the MSP file only the sheet branch. Nothing in this PR adds a legacy-branch test for `handleAddToPlaylist(action:)`, so the moved post there is covered by reading, not by a test.",
+        "`QueueViewModelTests` pulls the long `QueueViewModel` construction into `makeSaveQueueSUT(useAltNav:coordinator:notificationCenter:)` and adds a legacy-branch test. That test uses `postNameHandler` to collect the posted names and asserts the list equals `[.collapseSessionController]`, which is stricter than a count.",
+        "`AddToPlaylistNavigationTests` carries the ordering claim from the sheet-exits step. Two new tests call `openPlaylist(_:)` and `showSonosPlaylists(_:)`, assert zero posts, then call `coordinator.sheetDidDismiss()` and assert one post. The existing dismiss test gains a zero-post assertion. A new push-navigator test asserts one post and one `replaceNavigationStack` call. The file adds `@testable import SonosInterfaces` for the mock.",
+        "None of these tests exercise the two SwiftUI hosts or the queue sheet close. Those are view code and remain manual."
+      ],
+      "slices": [
+        {
+          "path": "Features/Tests/MoreMenuTests/MoreMenuPlaylistActionsTests.swift",
+          "hunks": "all"
+        },
+        {
+          "path": "Features/Tests/MoreMenuTests/MoreMenuCustomMspActionViewModelTests.swift",
+          "hunks": "all"
+        },
+        {
+          "path": "Features/Tests/SessionControllerTests/SessionController/Queue/QueueViewModelTests.swift",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 583,
+            "to": 593
+          }
+        },
+        {
+          "path": "pdsw-app-passport-iosTests/NavigationTests/AddToPlaylistNavigationTests.swift",
+          "hunks": [
+            1,
+            2,
+            3
+          ],
+          "focus": {
+            "side": "new",
+            "from": 280,
+            "to": 291
+          },
+          "note": "hunk 0 is only the import"
+        }
+      ]
+    },
+    {
+      "id": "header-fix",
+      "title": "A separate layout fix: the sheet's header no longer draws over the list",
+      "covers": "AddToPlaylistView",
+      "body": [
+        "This is unrelated to Now Playing. The author found it while checking the sheet on device and included it because it makes the same sheet hard to use. It has been on `main` since #11321.",
+        "Under `useAltNav`, `AddToPlaylistView` handed its `ScrollView` two bare children: `pageHeaderSection` and the `LazyVStack`. Two bare children make the scroll content a `TupleView`, which lays them out on top of each other and centres the short header over the tall list. The title landed on whatever row was near the middle. The `!useAltNav` branch was unaffected because it puts the header in the outer `VStack`.",
+        "The fix wraps both children in `VStack(spacing: 0)`. The diff is one hunk of 33 added and 29 removed lines, but nearly all of it is re-indentation. The real change is the new `VStack` line, its closing brace, and `.padding(.horizontal, Spacing.large)` moving from the `ScrollView` child to the `LazyVStack`. The header's existing bottom padding supplies the gap to the list. `LazyVStack` stays a direct child of the wrapper, so row laziness is unchanged.",
+        "Read this hunk with whitespace changes hidden if your viewer offers it. The GitHub link on the file header opens the same hunk with that option."
+      ],
+      "slices": [
+        {
+          "path": "pdsw-app-passport-ios/SonosPlaylist/Views/AddToPlaylistView.swift",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 62,
+            "to": 64
+          },
+          "note": "mostly re-indentation; the `VStack(spacing: 0)` line and the moved `.padding` are the change"
+        }
+      ]
+    }
+  ]
+}

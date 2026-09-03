@@ -28,6 +28,20 @@
     "deletions": 7
   },
   {
+    "pr": 11845,
+    "repo": "Sonos-Inc/pdsw-app-passport-ios",
+    "title": "PMA-33640: Present Add to Playlist over Now Playing",
+    "author": "joshruoffsonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/pdsw-app-passport-ios/pull/11845",
+    "generated": "2026-09-02T20:00:00Z",
+    "steps": 8,
+    "page": "pdsw-app-passport-ios/pr-11845.html",
+    "files": 13,
+    "additions": 228,
+    "deletions": 74
+  },
+  {
     "pr": 568,
     "repo": "Sonos-Inc/player-connect-swift",
     "title": "PMA-33903: MuseTransport service entries for cloud-only systems",

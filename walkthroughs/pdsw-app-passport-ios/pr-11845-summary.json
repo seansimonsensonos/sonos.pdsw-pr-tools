@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-app-passport-ios",
+  "pr": 11845,
+  "title": "PMA-33640: Present Add to Playlist over Now Playing",
+  "author": "joshruoffsonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-app-passport-ios/pull/11845",
+  "baseRef": "main",
+  "headRef": "feature/PMA-33640",
+  "baseSha": "a17367416585f04fd9d7e3005ff3d840509da446",
+  "headSha": "792e7f28af8772416dd545d735837f0e10e8e905",
+  "changedFiles": 13,
+  "fetchedFiles": 13,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "Features/Sources/MoreMenu/ViewModels/MoreMenuCustomMspActionsViewModel.swift",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 5,
+      "hunks": 7,
+      "hasPatch": true
+    },
+    {
+      "filename": "Features/Sources/MoreMenu/ViewModels/MoreMenuPlaylistActions.swift",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 6,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "Features/Sources/SessionController/SessionController/ViewModels/Queue/QueueViewModel.swift",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 5,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "Features/Sources/SessionController/SessionController/Views/NowPlaying/ActivityNowPlayingView.swift",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "Features/Tests/MoreMenuTests/MoreMenuCustomMspActionViewModelTests.swift",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 0,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "Features/Tests/MoreMenuTests/MoreMenuPlaylistActionsTests.swift",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 1,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "Features/Tests/SessionControllerTests/SessionController/Queue/QueueViewModelTests.swift",
+      "status": "modified",
+      "additions": 40,
+      "deletions": 14,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "pdsw-app-passport-ios/MainApp/AppUI/TabUI/Views/TabAppView.swift",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 10,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "pdsw-app-passport-ios/Navigation/AddToPlaylistSheetNavigation/AddToPlaylistNavigating.swift",
+      "status": "modified",
+      "additions": 20,
+      "deletions": 2,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "pdsw-app-passport-ios/Navigation/AddToPlaylistSheetNavigation/View+AddToPlaylistSheet.swift",
+      "status": "added",
+      "additions": 34,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "pdsw-app-passport-ios/SonosPlaylist/Views/AddToPlaylistView.swift",
+      "status": "modified",
+      "additions": 33,
+      "deletions": 29,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "pdsw-app-passport-ios/SonosPlaylist/Views/StorageIsFullAlert.swift",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "pdsw-app-passport-iosTests/NavigationTests/AddToPlaylistNavigationTests.swift",
+      "status": "modified",
+      "additions": 50,
+      "deletions": 1,
+      "hunks": 4,
+      "hasPatch": true
+    }
+  ]
+}
