@@ -28,6 +28,20 @@
     "deletions": 314
   },
   {
+    "pr": 74,
+    "repo": "Sonos-Inc/performer-library-service",
+    "title": "SWPBL-262359 Add IAM Roles Anywhere trust for the relay service",
+    "author": "andrewgoodnoughsonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/performer-library-service/pull/74",
+    "generated": "2026-09-03T00:00:00Z",
+    "steps": 5,
+    "page": "performer-library-service/pr-74.html",
+    "files": 14,
+    "additions": 260,
+    "deletions": 0
+  },
+  {
     "pr": 47283,
     "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
     "title": "SWPBL-270549: Route Wig line-in volume to groups",

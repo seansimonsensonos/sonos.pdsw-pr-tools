@@ -1,0 +1,130 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/performer-library-service",
+  "pr": 74,
+  "title": "SWPBL-262359 Add IAM Roles Anywhere trust for the relay service",
+  "author": "andrewgoodnoughsonos",
+  "url": "https://github.com/Sonos-Inc/performer-library-service/pull/74",
+  "baseRef": "main",
+  "headRef": "SWPBL-262359-nfc-relay-roles-anywhere",
+  "baseSha": "75201de0a3586deab8e48cf68c8bd55ffbaabfc2",
+  "headSha": "1214decb8e5d97255a9d54ff597ef68443a79622",
+  "changedFiles": 14,
+  "fetchedFiles": 14,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "infra/terraform/int/main.tf",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "infra/terraform/int/variables.tf",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "infra/terraform/perf/main.tf",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "infra/terraform/perf/variables.tf",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "infra/terraform/performer-library/nfc-uploads/.terraform.lock.hcl",
+      "status": "added",
+      "additions": 46,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "infra/terraform/performer-library/nfc-uploads/main.tf",
+      "status": "modified",
+      "additions": 112,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "infra/terraform/performer-library/nfc-uploads/outputs.tf",
+      "status": "modified",
+      "additions": 15,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "infra/terraform/performer-library/nfc-uploads/variables.tf",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "infra/terraform/prod/main.tf",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "infra/terraform/prod/variables.tf",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "infra/terraform/stage/main.tf",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "infra/terraform/stage/variables.tf",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "infra/terraform/test/main.tf",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "infra/terraform/test/variables.tf",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    }
+  ]
+}

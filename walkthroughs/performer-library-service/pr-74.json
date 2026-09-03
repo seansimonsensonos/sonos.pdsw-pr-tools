@@ -1,0 +1,140 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/performer-library-service",
+  "pr": 74,
+  "title": "SWPBL-262359 Add IAM Roles Anywhere trust for the relay service",
+  "author": "andrewgoodnoughsonos",
+  "url": "https://github.com/Sonos-Inc/performer-library-service/pull/74",
+  "baseRef": "main",
+  "headRef": "SWPBL-262359-nfc-relay-roles-anywhere",
+  "baseSha": "75201de0a3586deab8e48cf68c8bd55ffbaabfc2",
+  "headSha": "1214decb8e5d97255a9d54ff597ef68443a79622",
+  "generated": "2026-09-03T00:00:00Z",
+  "changedFiles": 14,
+  "steps": [
+    {
+      "id": "overview",
+      "title": "This PR adds AWS-side trust for a relay that does not exist yet",
+      "covers": "the problem, the shape of the change, and the terms the rest of the walkthrough uses",
+      "body": [
+        "A future container, the nfc-writer relay, will sit between the Pi hardware writers and this service's S3 upload bucket. It will hold an X.509 certificate instead of a stored AWS key.",
+        "This PR adds the AWS side of that arrangement: an IAM Roles Anywhere trust anchor, a profile, an IAM role, and the S3 permissions that role needs.",
+        "Every new resource reads a single boolean, `enable_roles_anywhere`, through Terraform's `count` argument. The variable defaults to `false`, so `count` is `0` and none of these resources exist after this PR merges.",
+        {
+          "svg": "<svg viewBox=\"0 0 940 190\"><text class=\"d-cap\" x=\"10\" y=\"20\">enable_roles_anywhere = false today, so count = 0 for every new box below</text><defs><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"8\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto-start-reverse\"><path class=\"d-head\" d=\"M0,0 L10,5 L0,10 z\"/></marker></defs><g><rect class=\"d-box\" x=\"10\" y=\"60\" width=\"140\" height=\"70\" rx=\"6\"/><text class=\"d-label\" x=\"80\" y=\"93\" text-anchor=\"middle\">Relay</text><text class=\"d-sub\" x=\"80\" y=\"113\" text-anchor=\"middle\">cert + key</text><line class=\"d-arrow\" x1=\"150\" y1=\"95\" x2=\"200\" y2=\"95\" marker-end=\"url(#arrow)\"/><rect class=\"d-add\" x=\"200\" y=\"60\" width=\"140\" height=\"70\" rx=\"6\"/><text class=\"d-label\" x=\"270\" y=\"93\" text-anchor=\"middle\">Trust anchor</text><text class=\"d-sub\" x=\"270\" y=\"113\" text-anchor=\"middle\">new</text><line class=\"d-arrow\" x1=\"340\" y1=\"95\" x2=\"390\" y2=\"95\" marker-end=\"url(#arrow)\"/><rect class=\"d-add\" x=\"390\" y=\"60\" width=\"140\" height=\"70\" rx=\"6\"/><text class=\"d-label\" x=\"460\" y=\"93\" text-anchor=\"middle\">Profile</text><text class=\"d-sub\" x=\"460\" y=\"113\" text-anchor=\"middle\">new</text><line class=\"d-arrow\" x1=\"530\" y1=\"95\" x2=\"580\" y2=\"95\" marker-end=\"url(#arrow)\"/><rect class=\"d-add\" x=\"580\" y=\"60\" width=\"140\" height=\"70\" rx=\"6\"/><text class=\"d-label\" x=\"650\" y=\"93\" text-anchor=\"middle\">IAM role</text><text class=\"d-sub\" x=\"650\" y=\"113\" text-anchor=\"middle\">new</text><line class=\"d-arrow\" x1=\"720\" y1=\"95\" x2=\"770\" y2=\"95\" marker-end=\"url(#arrow)\"/><rect class=\"d-box\" x=\"770\" y=\"60\" width=\"140\" height=\"70\" rx=\"6\"/><text class=\"d-label\" x=\"840\" y=\"93\" text-anchor=\"middle\">S3 bucket</text><text class=\"d-sub\" x=\"840\" y=\"113\" text-anchor=\"middle\">existing</text></g><text class=\"d-cap\" x=\"10\" y=\"165\">boxes with a plain border already existed; filled boxes are added by this PR</text></svg>"
+        },
+        {
+          "glossary": [
+            {
+              "term": "IAM Roles Anywhere",
+              "def": "An AWS feature that lets a workload holding an X.509 certificate exchange it for short-lived STS credentials, instead of a stored access key."
+            },
+            {
+              "term": "trust anchor",
+              "def": "AWS's record of a certificate authority's public certificate. Any cert that CA signs can then authenticate through Roles Anywhere."
+            },
+            {
+              "term": "profile",
+              "def": "The list of IAM roles a trust-anchor-authenticated caller is allowed to assume."
+            },
+            {
+              "term": "the relay",
+              "def": "The nfc-writer container, not built yet, that will terminate the Pi's mTLS connection and upload the resulting file to S3."
+            },
+            {
+              "term": "deny-by-default gate",
+              "def": "The `enable_roles_anywhere` boolean. Every resource in this PR is read through `count`, so it stays absent until the flag flips to `true`."
+            }
+          ]
+        },
+        { "steplist": true },
+        { "filemap": true }
+      ],
+      "slices": []
+    },
+    {
+      "id": "the-interface",
+      "title": "The module gains a switch, a CA-bundle input, and three outputs",
+      "covers": "what a caller of this module can now set and read",
+      "body": [
+        "The nfc-uploads module gets two new variables: `enable_roles_anywhere`, a boolean defaulting to `false`, and `relay_trust_anchor_ca_bundle`, a PEM string defaulting to an empty string.",
+        "It also gets three new outputs — `relay_trust_anchor_arn`, `relay_profile_arn`, `relay_role_arn` — each `null` while the switch stays off.",
+        {
+          "note": "These outputs exist so a later change can read the ARNs straight from Terraform state and feed them into the relay's `aws_signing_helper` config, without hand-copying anything from the AWS console."
+        }
+      ],
+      "slices": [
+        { "path": "infra/terraform/performer-library/nfc-uploads/variables.tf", "hunks": "all" },
+        { "path": "infra/terraform/performer-library/nfc-uploads/outputs.tf", "hunks": "all" }
+      ]
+    },
+    {
+      "id": "the-mechanism",
+      "title": "Four resources form the trust chain, all gated by the same count",
+      "covers": "the trust anchor, the role, the profile, and the bucket-policy addendum",
+      "body": [
+        "The bucket policy's data source gains one extra statement, added only `for_each` a list that is empty unless `enable_roles_anywhere` is true. It grants the new role PutObject, GetObject, and ListBucket on the bucket.",
+        {
+          "note": "This statement is not strictly required — the IAM policy below already grants the same access to the same role. It is added anyway so every principal that can touch the bucket stays visible in one policy document, matching how the stage 1 writer statement already works."
+        },
+        "The trust anchor resource registers `relay_trust_anchor_ca_bundle` as a trusted certificate source. Its `source_type` is `CERTIFICATE_BUNDLE`, meaning AWS trusts any certificate signed by that bundle's CA, not one specific certificate.",
+        "The IAM role's trust policy accepts only the `rolesanywhere.amazonaws.com` principal, and its condition checks the caller's source ARN against this one trust anchor. A certificate signed by a different, unrelated CA that also happens to use Roles Anywhere in this same AWS account cannot assume this role.",
+        "The profile lists that role as assumable and sets a one-hour session duration. Sessions renew automatically through the signing helper, so a short duration costs nothing operationally.",
+        "The attached IAM policy grants exactly PutObject, GetObject, and ListBucket on this bucket — the same scope a plain IAM user would have received.",
+        {
+          "note": "Every resource here indexes into another with `[0]` (for example, `aws_iam_role.relay[0].arn`). All four read the same `enable_roles_anywhere` variable for their `count`, so they always turn on or off together — there is no ordering where one exists and another does not."
+        }
+      ],
+      "slices": [
+        {
+          "path": "infra/terraform/performer-library/nfc-uploads/main.tf",
+          "hunks": [0],
+          "note": "the bucket-policy addendum"
+        },
+        {
+          "path": "infra/terraform/performer-library/nfc-uploads/main.tf",
+          "hunks": [1],
+          "note": "the trust anchor, role, profile, and policy"
+        }
+      ]
+    },
+    {
+      "id": "the-callers",
+      "title": "int wires the new variables straight through the module call",
+      "covers": "one environment root, in full, before the sweep repeats it four more times",
+      "body": [
+        "int's `variables.tf` gains two mirrored variables, `nfc_uploads_enable_roles_anywhere` and `nfc_uploads_relay_trust_anchor_ca_bundle`, with the same defaults as the module's own.",
+        "int's `main.tf` then passes both straight into the existing `nfc_uploads` module block, alongside the stage 1 arguments already there.",
+        "No `.tfvars` file changes anywhere. Every environment inherits `false` and an empty string until someone sets a real value."
+      ],
+      "slices": [
+        { "path": "infra/terraform/int/main.tf", "hunks": "all" },
+        { "path": "infra/terraform/int/variables.tf", "hunks": "all" }
+      ]
+    },
+    {
+      "id": "the-rest",
+      "title": "The rest",
+      "covers": "every remaining file, none of which changes the shape described above",
+      "body": [
+        "test, perf, stage, and prod each repeat the exact two-variable, two-line change int makes, once per environment root.",
+        "The lock file is the one file here that is not part of this feature. It commits provider version hashes for the nfc-uploads module, closing a gap left by that module's original PR, which never committed one."
+      ],
+      "slices": [
+        { "path": "infra/terraform/test/main.tf", "hunks": "all", "note": "same two lines as int, for test" },
+        { "path": "infra/terraform/test/variables.tf", "hunks": "all", "note": "same two variables as int, for test" },
+        { "path": "infra/terraform/perf/main.tf", "hunks": "all", "note": "same two lines as int, for perf" },
+        { "path": "infra/terraform/perf/variables.tf", "hunks": "all", "note": "same two variables as int, for perf" },
+        { "path": "infra/terraform/stage/main.tf", "hunks": "all", "note": "same two lines as int, for stage" },
+        { "path": "infra/terraform/stage/variables.tf", "hunks": "all", "note": "same two variables as int, for stage" },
+        { "path": "infra/terraform/prod/main.tf", "hunks": "all", "note": "same two lines as int, for prod" },
+        { "path": "infra/terraform/prod/variables.tf", "hunks": "all", "note": "same two variables as int, for prod" },
+        {
+          "path": "infra/terraform/performer-library/nfc-uploads/.terraform.lock.hcl",
+          "hunks": "all",
+          "note": "provider hashes only; fixes a stage 1 gap, unrelated to Roles Anywhere"
+        }
+      ]
+    }
+  ]
+}
