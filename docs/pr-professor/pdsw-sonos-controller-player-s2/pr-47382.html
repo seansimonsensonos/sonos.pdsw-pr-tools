@@ -76,6 +76,10 @@ code, .mono, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, m
 .topline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; max-width: 1400px; margin: 0 auto; }
 h1 { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
 h1 .prno { color: var(--muted); font-weight: 400; }
+/* The ticket key and the PR number are links, but the heading should still read as a
+   heading: they take its colour and only underline on hover or keyboard focus. */
+h1 a { color: inherit; text-decoration: none; }
+h1 a:hover, h1 a:focus-visible { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .sub { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .spacer { flex: 1 1 auto; }
 button, select, input {
@@ -465,6 +469,21 @@ const anchorCache = new Map();
 function fileAnchor(path) {
   if (!anchorCache.has(path)) anchorCache.set(path, "diff-" + sha256hex(path));
   return anchorCache.get(path);
+}
+
+/* ----------------------------------------------------------------- heading */
+/* A PR title normally opens with its ticket key, so the key becomes a link to the
+   ticket and the PR number becomes a link to the pull request. */
+const JIRA_BROWSE = "https://sonosinc.atlassian.net/browse/";
+const JIRA_KEY_RE = /\b[A-Z][A-Z0-9]+-\d+\b/;
+
+function headingHtml(title) {
+  /* Escape first, then wrap the matched key: the title is walkthrough-controlled text,
+     and a ticket key survives escaping unchanged, so the match still lands. */
+  const safe = esc(title || "PR Professor");
+  return safe.replace(JIRA_KEY_RE, (key) =>
+    '<a href="' + JIRA_BROWSE + encodeURIComponent(key) + '" target="_blank" rel="noopener"' +
+    ' title="Open ' + key + ' in Jira">' + key + "</a>");
 }
 
 /* --------------------------------------------------------------- gh links */
@@ -903,8 +922,10 @@ function renderStep() {
 }
 
 function renderChrome() {
-  $("hTitle").textContent = W.title || "PR Professor";
-  $("hPr").textContent = "#" + W.pr;
+  $("hTitle").innerHTML = headingHtml(W.title);
+  const prUrl = W.url || (ghBase() + "/pull/" + W.pr);
+  $("hPr").innerHTML = '<a href="' + esc(prUrl) + '" target="_blank" rel="noopener"' +
+    ' title="Open pull request #' + W.pr + ' on GitHub">#' + esc(W.pr) + "</a>";
   document.title = "PR #" + W.pr + " — " + (W.title || "walkthrough");
 
   const repo = $("cRepo");
