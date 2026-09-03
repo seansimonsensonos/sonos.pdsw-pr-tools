@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 48477,
+  "title": "SWPBL-273308: Skip lint_fork_guards on PRs not touching .github/workflows",
+  "author": "AnthonyPetrosinoSonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/48477",
+  "baseRef": "main",
+  "headRef": "swpbl-273308-paths-filter",
+  "baseSha": "90069e388468038308be722eee32c16d0a1d97ba",
+  "headSha": "1397ece052fd95c0cdfaac39e992fda655c59c0c",
+  "changedFiles": 1,
+  "fetchedFiles": 1,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": ".github/workflows/lint_fork_guards.yml",
+      "status": "modified",
+      "additions": 28,
+      "deletions": 14,
+      "hunks": 4,
+      "hasPatch": true
+    }
+  ]
+}

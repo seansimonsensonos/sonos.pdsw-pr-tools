@@ -28,6 +28,20 @@
     "deletions": 314
   },
   {
+    "pr": 48477,
+    "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+    "title": "SWPBL-273308: Skip lint_fork_guards on PRs not touching .github/workflows",
+    "author": "AnthonyPetrosinoSonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/48477",
+    "generated": "2026-09-03T00:00:00Z",
+    "steps": 2,
+    "page": "pdsw-sonos-controller-player-s2/pr-48477.html",
+    "files": 1,
+    "additions": 28,
+    "deletions": 14
+  },
+  {
     "pr": 74,
     "repo": "Sonos-Inc/performer-library-service",
     "title": "SWPBL-262359 Add IAM Roles Anywhere trust for the relay service",

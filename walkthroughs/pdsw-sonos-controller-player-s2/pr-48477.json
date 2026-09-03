@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 48477,
+  "title": "SWPBL-273308: Skip lint_fork_guards on PRs not touching .github/workflows",
+  "author": "AnthonyPetrosinoSonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/48477",
+  "baseRef": "main",
+  "headRef": "swpbl-273308-paths-filter",
+  "baseSha": "90069e388468038308be722eee32c16d0a1d97ba",
+  "headSha": "1397ece052fd95c0cdfaac39e992fda655c59c0c",
+  "generated": "2026-09-03T00:00:00Z",
+  "changedFiles": 1,
+  "steps": [
+    {
+      "id": "overview",
+      "title": "A required check now skips PRs that never touch a workflow file",
+      "covers": "why lint_fork_guards.yml blocked PRs it had no reason to block, and what fixes it",
+      "body": [
+        "`lint_fork_guards` is a required GitHub Actions check on this repo. It runs on every non-draft PR into `main` and fails the PR if any job in `.github/workflows` is missing a guard that skips forks. Before this change, the check always ran its checkout and linter steps, even on a PR that changed nothing under `.github/workflows`.",
+        "That cost PRs in two situations tracked under [SWPBL-273308](https://sonosinc.atlassian.net/browse/SWPBL-273308): a PR branched before the guard cleanup in #48397 failed the check without touching a workflow, and PRs into release branches such as cep20 hit the same block from workflows that still lack a guard. Part 1 (#48474) covered one angle; this PR is part 2. It adds a filter so the job's real work only runs when the PR diff includes `.github/workflows`.",
+        {
+          "note": "The check still has to report on every PR — GitHub leaves a required check stuck on \"Expected\" if it never runs at all. So the job itself still runs on every PR; only the checkout, linter-test, and verify steps inside it become conditional."
+        },
+        {
+          "glossary": [
+            {
+              "term": "dorny/paths-filter",
+              "def": "A GitHub Action that reads a PR's changed-file list from the GitHub API and exposes a boolean output per named filter — here, whether any changed path matches `.github/workflows/**`."
+            },
+            {
+              "term": "pull_request_target",
+              "def": "A trigger that runs the workflow's committed copy on `main`, not the PR head's copy, so a PR can't edit this file to weaken its own check."
+            }
+          ]
+        },
+        { "steplist": true },
+        { "filemap": true }
+      ],
+      "slices": []
+    },
+    {
+      "id": "the-gate",
+      "title": "A new filter step decides whether the rest of the job runs",
+      "covers": "the permissions grant, the dorny/paths-filter step, and the if: conditions added to every step after it",
+      "body": [
+        "The job gains a new first step, `Filter changed paths`, that runs only under `pull_request_target` — `workflow_dispatch` has no PR to filter. It calls `dorny/paths-filter@v4.0.1` with one filter, `workflows: .github/workflows/**`, and stores the result as `steps.filter.outputs.workflows`.",
+        "That step needs to call the GitHub API to list the PR's changed files, so the job's token grants `pull-requests: read` alongside the existing `contents: read`. `pull_request_target` tokens are privileged by default, so this is a second explicit, narrow grant rather than a broader one.",
+        "Every step after it — the two checkouts, the linter's own unit tests, and the verify step — picks up the same condition: `github.event_name == 'workflow_dispatch' || steps.filter.outputs.workflows == 'true'`. On workflow_dispatch there's no filter output to check, so that branch always runs the base checkout on its own. On a PR that changed nothing under `.github/workflows`, every one of those steps is skipped and the job reports success without checking anything out.",
+        "The doc comment at the top of the file is rewritten to match: it used to say there was deliberately no `paths:` filter at the trigger level, and now says the same thing while pointing at this internal filter instead, with the same reasoning — a required check can't be allowed to skip entirely, or PRs that don't touch workflows would hang on \"Expected\"."
+      ],
+      "slices": [
+        {
+          "path": ".github/workflows/lint_fork_guards.yml",
+          "hunks": [1, 2, 3],
+          "note": "the permissions grant, the new filter step, and the if: conditions it gates"
+        },
+        {
+          "path": ".github/workflows/lint_fork_guards.yml",
+          "hunks": [0],
+          "note": "the top-of-file comment, rewritten to describe this filter instead of the old no-filter rationale"
+        }
+      ]
+    }
+  ]
+}
