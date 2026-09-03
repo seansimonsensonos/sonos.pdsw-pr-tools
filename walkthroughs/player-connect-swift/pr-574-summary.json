@@ -1,0 +1,146 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/player-connect-swift",
+  "pr": 574,
+  "title": "PMA-33265: Stop emitting SDKHealth events by default",
+  "author": "haroldteramotosonos",
+  "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/574",
+  "baseRef": "main",
+  "headRef": "bugfix/PMA-33265-remove-sdk-health",
+  "baseSha": "5b5ca9ca080494601cd662b876b0395acd68bb04",
+  "headSha": "b0b6d49fdf790910bd739ea62aed1a8c7098f4ac",
+  "changedFiles": 16,
+  "fetchedFiles": 16,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "Sources/MuseTransport/Target.swift",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/TelemetryClient/TelemetryClient+Enums.swift",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/TelemetryClient/TelemetryClient.swift",
+      "status": "modified",
+      "additions": 37,
+      "deletions": 5,
+      "hunks": 8,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/MuseTransportTests/TargetSendTelemetryTests.swift",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 2,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/SonosContentTests/API/ContentApiCorrelationIdTests.swift",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/SonosContentTests/API/ContentDebugErrorTests.swift",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/SonosContentTests/API/ContentTests.swift",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/SonosContentTests/Utils/Http/Cache/StaleWhiteRevalidateCacheTelemetryTests.swift",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/SonosCoreUnitTests/GroupSettleTelemetryTests.swift",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/SonosDiscoveryTests/DiscoveryManagerTests.swift",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 6,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/SonosDiscoveryTests/TimeToHouseholdTests.swift",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/SonosSettingsTests/WifiDisableTest.swift",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/SonosUserTests/UnitTests/AccountManagerTests.swift",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/SonosUserTests/UnitTests/AuthorizeGuestTelemetryTests.swift",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/TelemetryClientTests/SDKHealthEventTests.swift",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/TelemetryClientTests/TelemetryClientTests.swift",
+      "status": "modified",
+      "additions": 133,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    }
+  ]
+}
