@@ -1,0 +1,166 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/performer-library-service",
+  "pr": 65,
+  "title": "SWPBL-270518 Scope origin-lock env vars to patchPerformer only",
+  "author": "andrewgoodnoughsonos",
+  "url": "https://github.com/Sonos-Inc/performer-library-service/pull/65",
+  "baseRef": "main",
+  "headRef": "SWPBL-270518-scope-origin-lock-env",
+  "baseSha": "1bb0cb10d78c44af9bd561818e43d0e29225502a",
+  "headSha": "602b124677128c3b81fa857ea70642dbc79fe9ef",
+  "changedFiles": 4,
+  "generated": "2026-09-03T14:22:00Z",
+  "steps": [
+    {
+      "id": "overview",
+      "title": "One Lambda config map narrows to the one handler that needs it",
+      "covers": "the problem, and the shape of the fix",
+      "body": [
+        "All six Performer Library Lambda handlers used to receive the same `environment.variables` map, even though only `patchPerformer` reads two of those variables.",
+        "`RESOLVE_ORIGIN_SECRET` and `RESOLVE_ORIGIN_LOCK_ENABLED` back the origin lock. CloudFront injects a secret header on requests it forwards to the regional resolve origin, and `patchPerformer` rejects any request that arrives without it. This blocks direct-to-origin traffic that would skip CloudFront's viewer mTLS.",
+        "The other five handlers sit behind the private API Gateway and never read either variable. Materializing the secret in their plaintext Lambda config anyway widened its blast radius for no reason: anyone with `lambda:GetFunctionConfiguration` on any of the five could read it.",
+        "Flipping the origin-lock switch also rewrote all six functions' config on every apply, instead of just the one that cares.",
+        "This PR scopes both variables to `patchPerformer`, adds a Terraform native test that pins the scoping down, and wires that test into CI so a later change can't quietly widen it again.",
+        {
+          "svg": "<svg viewBox=\"0 0 620 260\"><defs><marker id=\"arrow\" markerWidth=\"8\" markerHeight=\"8\" refX=\"6\" refY=\"4\" orient=\"auto\"><path class=\"d-head\" d=\"M0,0 L8,4 L0,8 Z\" /></marker></defs><rect class=\"d-box\" x=\"20\" y=\"20\" width=\"200\" height=\"60\" rx=\"6\" /><text class=\"d-label\" x=\"120\" y=\"45\" text-anchor=\"middle\">base_env</text><text class=\"d-sub\" x=\"120\" y=\"65\" text-anchor=\"middle\">shared by all six</text><rect class=\"d-add\" x=\"20\" y=\"140\" width=\"200\" height=\"60\" rx=\"6\" /><text class=\"d-label\" x=\"120\" y=\"165\" text-anchor=\"middle\">origin_lock_env</text><text class=\"d-sub\" x=\"120\" y=\"185\" text-anchor=\"middle\">patchPerformer only</text><rect class=\"d-box\" x=\"400\" y=\"20\" width=\"200\" height=\"60\" rx=\"6\" /><text class=\"d-label\" x=\"500\" y=\"45\" text-anchor=\"middle\">patchPerformer</text><text class=\"d-sub\" x=\"500\" y=\"65\" text-anchor=\"middle\">gets both, merged</text><rect class=\"d-box\" x=\"400\" y=\"150\" width=\"200\" height=\"90\" rx=\"6\" /><text class=\"d-label\" x=\"500\" y=\"175\" text-anchor=\"middle\">5 other handlers</text><text class=\"d-sub\" x=\"500\" y=\"195\" text-anchor=\"middle\">the private-API endpoints</text><line class=\"d-arrow\" x1=\"220\" y1=\"45\" x2=\"400\" y2=\"45\" marker-end=\"url(#arrow)\" /><line class=\"d-arrow\" x1=\"220\" y1=\"65\" x2=\"400\" y2=\"150\" marker-end=\"url(#arrow)\" /><line class=\"d-arrow\" x1=\"220\" y1=\"150\" x2=\"400\" y2=\"55\" marker-end=\"url(#arrow)\" /></svg>"
+        },
+        {
+          "glossary": [
+            {
+              "term": "origin lock",
+              "def": "The check in patchPerformer that requires CloudFront's X-Origin-Secret header, blocking direct requests to the regional API Gateway that would skip CloudFront's viewer mTLS."
+            },
+            {
+              "term": "base env",
+              "def": "The DYNAMODB_TABLE, NFC_PEPPER_SECRET, and BASIC_AUTH_* variables every handler needs, regardless of which endpoint it serves."
+            },
+            {
+              "term": "mock provider",
+              "def": "A Terraform native-test feature that fakes a provider's responses, so a run block can plan a module with no real AWS/archive/random credentials or API calls."
+            },
+            {
+              "term": "terraform test",
+              "def": "Terraform's built-in test runner. A .tftest.hcl file declares variables and one or more run blocks; each run plans or applies the module and asserts on the result."
+            }
+          ]
+        },
+        {
+          "steplist": true
+        },
+        {
+          "filemap": true
+        }
+      ],
+      "slices": []
+    },
+    {
+      "id": "env-var-split",
+      "title": "The environment block merges two locals instead of listing one flat map",
+      "covers": "infra/terraform/performer-library/lambda/main.tf",
+      "body": [
+        "`aws_lambda_function.handler` is one `for_each = var.handlers` resource. Before this change, every handler in that loop got an identical, hand-written `environment.variables` map.",
+        "The new `base_env` local holds the four variables every handler needs. The new `origin_lock_env` local holds just the two origin-lock variables.",
+        {
+          "code": "variables = merge(local.base_env, each.key == \"patchPerformer\" ? local.origin_lock_env : {})"
+        },
+        "`each.key` is the map key from `var.handlers` \u2014 `patchPerformer`, `getUserPerformer`, and so on. Only the `patchPerformer` key merges in `origin_lock_env`. Every other key merges against an empty map and ends up with `base_env` alone.",
+        "`random_password.resolve_origin_secret`, defined earlier in this file, is unchanged: it still generates one secret for the whole module. What changed is where that secret's value gets written \u2014 into one function's config instead of six.",
+        {
+          "note": "The only new logic is the ternary inside that one merge call. The archive lookup, the VPC config, and the IAM depends_on list below it are untouched."
+        }
+      ],
+      "slices": [
+        {
+          "path": "infra/terraform/performer-library/lambda/main.tf",
+          "hunks": [
+            0
+          ],
+          "focus": {
+            "side": "new",
+            "from": 192,
+            "to": 205
+          },
+          "note": "the two locals: what all six handlers get, and what only patchPerformer gets"
+        },
+        {
+          "path": "infra/terraform/performer-library/lambda/main.tf",
+          "hunks": [
+            1
+          ],
+          "focus": {
+            "side": "new",
+            "from": 226,
+            "to": 226
+          },
+          "note": "the merge that replaces the old flat map"
+        }
+      ]
+    },
+    {
+      "id": "regression-test",
+      "title": "A native Terraform test pins the split down",
+      "covers": "infra/terraform/performer-library/lambda/tests/env_scoping.tftest.hcl",
+      "body": [
+        "This file mocks the `aws`, `archive`, and `random` providers, so `terraform plan` runs against fake responses instead of a real AWS account. No credentials, no network calls.",
+        "The `variables` block declares only two handlers: `patchPerformer` and `getUserPerformer`. The merge expression branches only on `each.key == \"patchPerformer\"`, so every other key takes the same `else` branch. One non-`patchPerformer` key is enough to prove that branch, and `getUserPerformer` stands in for the other four.",
+        "The first `run` block asserts that `patchPerformer`'s environment carries `RESOLVE_ORIGIN_SECRET`, `RESOLVE_ORIGIN_LOCK_ENABLED`, and still `DYNAMODB_TABLE` from the shared base.",
+        "The second `run` block asserts that `getUserPerformer`'s environment carries neither origin-lock variable, but still gets `DYNAMODB_TABLE`.",
+        {
+          "note": "Both run blocks use `command = plan`, not `apply`. That is enough here: `environment.variables` is a plain attribute computed from the two locals, not a value only known after the resource exists."
+        }
+      ],
+      "slices": [
+        {
+          "path": "infra/terraform/performer-library/lambda/tests/env_scoping.tftest.hcl",
+          "hunks": "all"
+        }
+      ]
+    },
+    {
+      "id": "ci-wiring",
+      "title": "A new CI job runs the test on every pull request",
+      "covers": ".github/workflows/service-flow.yml",
+      "body": [
+        "Without a CI hook, `env_scoping.tftest.hcl` only runs if someone remembers to type `terraform test` by hand. This step wires it into `service-flow.yml` so it runs automatically.",
+        "The new `infra-tests` job installs the Terraform version pinned in `.terraform-version`, using the public `hashicorp/setup-terraform` action. It then runs `terraform init -backend=false` and `terraform test` inside the lambda module directory.",
+        "It runs on every pull request and push, the same trigger as the existing `infra-int` and `infra-test` jobs below it. It does not depend on them, and they do not depend on it, so the three jobs run in parallel.",
+        "The existing jobs need `id-token: write` and a GitHub App token to authenticate to AWS for a real `terraform plan`/`apply`. This job only declares `permissions: contents: read`, since the mocked providers mean it never touches AWS.",
+        {
+          "note": "terraform test runs every .tftest.hcl file in the module directory by default, so a later test file in this module would be picked up without touching this job again."
+        }
+      ],
+      "slices": [
+        {
+          "path": ".github/workflows/service-flow.yml",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 23,
+            "to": 51
+          },
+          "note": "the new infra-tests job"
+        }
+      ]
+    },
+    {
+      "id": "the-rest",
+      "title": "The rest",
+      "body": [
+        "One file left, and it changes nothing that runs.",
+        {
+          "list": [
+            "docs/README-arch.md \u2014 one line, updated from describing the old shared-env behavior to describing the split and the test that guards it."
+          ]
+        }
+      ],
+      "slices": [
+        {
+          "path": "docs/README-arch.md",
+          "hunks": "all",
+          "note": "doc line updated to match the new per-handler scoping"
+        }
+      ]
+    }
+  ]
+}

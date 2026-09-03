@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/performer-library-service",
+  "pr": 65,
+  "title": "SWPBL-270518 Scope origin-lock env vars to patchPerformer only",
+  "author": "andrewgoodnoughsonos",
+  "url": "https://github.com/Sonos-Inc/performer-library-service/pull/65",
+  "baseRef": "main",
+  "headRef": "SWPBL-270518-scope-origin-lock-env",
+  "baseSha": "1bb0cb10d78c44af9bd561818e43d0e29225502a",
+  "headSha": "602b124677128c3b81fa857ea70642dbc79fe9ef",
+  "changedFiles": 4,
+  "fetchedFiles": 4,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": ".github/workflows/service-flow.yml",
+      "status": "modified",
+      "additions": 30,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "docs/README-arch.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "infra/terraform/performer-library/lambda/main.tf",
+      "status": "modified",
+      "additions": 20,
+      "deletions": 9,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "infra/terraform/performer-library/lambda/tests/env_scoping.tftest.hcl",
+      "status": "added",
+      "additions": 59,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    }
+  ]
+}

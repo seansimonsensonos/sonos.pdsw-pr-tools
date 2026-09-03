@@ -1,5 +1,19 @@
 [
   {
+    "pr": 65,
+    "repo": "Sonos-Inc/performer-library-service",
+    "title": "SWPBL-270518 Scope origin-lock env vars to patchPerformer only",
+    "author": "andrewgoodnoughsonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/performer-library-service/pull/65",
+    "generated": "2026-09-03T14:22:00Z",
+    "steps": 5,
+    "page": "performer-library-service/pr-65.html",
+    "files": 4,
+    "additions": 110,
+    "deletions": 10
+  },
+  {
     "pr": 73,
     "repo": "Sonos-Inc/performer-library-service",
     "title": "SWPBL-262354 Add Playwright e2e suite for resolve",
