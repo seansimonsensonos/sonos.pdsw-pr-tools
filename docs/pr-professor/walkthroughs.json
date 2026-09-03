@@ -1,5 +1,19 @@
 [
   {
+    "pr": 73,
+    "repo": "Sonos-Inc/performer-library-service",
+    "title": "SWPBL-262354 Add Playwright e2e suite for resolve",
+    "author": "andrewgoodnoughsonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/performer-library-service/pull/73",
+    "generated": "2026-09-03T13:45:36Z",
+    "steps": 9,
+    "page": "performer-library-service/pr-73.html",
+    "files": 17,
+    "additions": 779,
+    "deletions": 314
+  },
+  {
     "pr": 47283,
     "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
     "title": "SWPBL-270549: Route Wig line-in volume to groups",

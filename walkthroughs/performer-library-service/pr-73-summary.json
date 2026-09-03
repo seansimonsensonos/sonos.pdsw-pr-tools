@@ -1,0 +1,154 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/performer-library-service",
+  "pr": 73,
+  "title": "SWPBL-262354 Add Playwright e2e suite for resolve",
+  "author": "andrewgoodnoughsonos",
+  "url": "https://github.com/Sonos-Inc/performer-library-service/pull/73",
+  "baseRef": "main",
+  "headRef": "SWPBL-262354-playwright-acceptance-tests",
+  "baseSha": "ab011759ab0efd1f167296c45603067e35bbe334",
+  "headSha": "27ded40e6fdd4bd73221031b5224c045c7984e25",
+  "changedFiles": 17,
+  "fetchedFiles": 17,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": ".github/workflows/e2e-local.yml",
+      "status": "added",
+      "additions": 61,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": ".github/workflows/e2e.yml",
+      "status": "added",
+      "additions": 28,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": ".github/workflows/service-flow.yml",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "AGENTS.md",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 7,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "README.md",
+      "status": "modified",
+      "additions": 46,
+      "deletions": 6,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "e2e/env.ts",
+      "status": "added",
+      "additions": 39,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "e2e/global-setup.ts",
+      "status": "added",
+      "additions": 148,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "e2e/resolve.spec.ts",
+      "status": "added",
+      "additions": 126,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "e2e/scenarios.ts",
+      "status": "added",
+      "additions": 219,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "knip.config.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "package.json",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 1,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "playwright.config.ts",
+      "status": "added",
+      "additions": 44,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "scripts/db/cli.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "scripts/db/seed-data.json",
+      "status": "modified",
+      "additions": 11,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "scripts/demo-resolve.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 297,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "tsconfig.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "yarn.lock",
+      "status": "modified",
+      "additions": 26,
+      "deletions": 0,
+      "hunks": 3,
+      "hasPatch": true
+    }
+  ]
+}
