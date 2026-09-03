@@ -14,6 +14,20 @@
     "deletions": 102
   },
   {
+    "pr": 574,
+    "repo": "Sonos-Inc/player-connect-swift",
+    "title": "PMA-33265: Stop emitting SDKHealth events by default",
+    "author": "haroldteramotosonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/574",
+    "generated": "2026-09-02T22:00:00Z",
+    "steps": 10,
+    "page": "player-connect-swift/pr-574.html",
+    "files": 16,
+    "additions": 229,
+    "deletions": 18
+  },
+  {
     "pr": 570,
     "repo": "Sonos-Inc/player-connect-swift",
     "title": "PMA-32973: Route commands for cloud-only systems over MFE REST",
@@ -96,19 +110,5 @@
     "files": 25,
     "additions": 4091,
     "deletions": 873
-  },
-  {
-    "pr": 574,
-    "repo": "Sonos-Inc/player-connect-swift",
-    "title": "PMA-33265: Stop emitting SDKHealth events by default",
-    "author": "haroldteramotosonos",
-    "baseRef": "main",
-    "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/574",
-    "generated": "2026-09-02T00:00:00Z",
-    "steps": 10,
-    "page": "player-connect-swift/pr-574.html",
-    "files": 16,
-    "additions": 229,
-    "deletions": 18
   }
 ]
