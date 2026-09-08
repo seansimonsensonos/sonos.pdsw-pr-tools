@@ -5,27 +5,35 @@
   "title": "PMA-32973: Route commands for cloud-only systems over MFE REST",
   "author": "PeterVacekSonos",
   "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/570",
-  "baseRef": "topic/PMA-33903-cloud-4-cloudsystems",
+  "baseRef": "main",
   "headRef": "topic/PMA-32973-cloud-5-rest",
-  "baseSha": "e6304c9f7626ca747513a816c8938545b3c11834",
-  "headSha": "94021c7cbc1e11dce0957f755e86c7bbdc08b6b0",
-  "changedFiles": 8,
-  "fetchedFiles": 8,
+  "baseSha": "10bdfaef64a3438247a93465d832ccdcb6b25c4b",
+  "headSha": "3c81a1df4b9708fc5713b74bbb8fee3a1f710b9b",
+  "changedFiles": 11,
+  "fetchedFiles": 11,
   "truncated": false,
   "noPatch": [],
   "files": [
     {
-      "filename": "Sources/MuseTransport/CloudControl/CloudCommandPolicy.swift",
+      "filename": "Sources/MuseTransport/CloudControl/CloudRouting.swift",
       "status": "added",
-      "additions": 62,
+      "additions": 108,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
     },
     {
-      "filename": "Sources/MuseTransport/CloudControl/CloudRouting.swift",
-      "status": "added",
-      "additions": 141,
+      "filename": "Sources/MuseTransport/CloudControl/ServiceTable+CloudControl.swift",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/Command.swift",
+      "status": "modified",
+      "additions": 40,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
@@ -35,6 +43,14 @@
       "status": "modified",
       "additions": 4,
       "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/Connections/RestConnection.swift",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
       "hunks": 1,
       "hasPatch": true
     },
@@ -49,9 +65,9 @@
     {
       "filename": "Sources/MuseTransport/Target.swift",
       "status": "modified",
-      "additions": 21,
-      "deletions": 7,
-      "hunks": 5,
+      "additions": 36,
+      "deletions": 9,
+      "hunks": 6,
       "hasPatch": true
     },
     {
@@ -65,7 +81,7 @@
     {
       "filename": "Sources/TelemetryClient/TelemetryClient+Enums.swift",
       "status": "modified",
-      "additions": 2,
+      "additions": 1,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
@@ -73,9 +89,17 @@
     {
       "filename": "Tests/MuseTransportTests/CloudRoutingTests.swift",
       "status": "added",
-      "additions": 102,
+      "additions": 195,
       "deletions": 0,
       "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/MuseTransportTests/CloudSystemsTests.swift",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 1,
+      "hunks": 2,
       "hasPatch": true
     }
   ]

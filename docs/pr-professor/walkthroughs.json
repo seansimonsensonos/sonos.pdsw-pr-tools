@@ -1,5 +1,19 @@
 [
   {
+    "pr": 570,
+    "repo": "Sonos-Inc/player-connect-swift",
+    "title": "PMA-32973: Route commands for cloud-only systems over MFE REST",
+    "author": "PeterVacekSonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/570",
+    "generated": "2026-09-08T02:45:29Z",
+    "steps": 10,
+    "page": "player-connect-swift/pr-570.html",
+    "files": 11,
+    "additions": 403,
+    "deletions": 12
+  },
+  {
     "pr": 65,
     "repo": "Sonos-Inc/performer-library-service",
     "title": "SWPBL-270518 Scope origin-lock env vars to patchPerformer only",
@@ -82,20 +96,6 @@
     "files": 16,
     "additions": 229,
     "deletions": 18
-  },
-  {
-    "pr": 570,
-    "repo": "Sonos-Inc/player-connect-swift",
-    "title": "PMA-32973: Route commands for cloud-only systems over MFE REST",
-    "author": "PeterVacekSonos",
-    "baseRef": "topic/PMA-33903-cloud-4-cloudsystems",
-    "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/570",
-    "generated": "2026-09-02T20:04:10Z",
-    "steps": 10,
-    "page": "player-connect-swift/pr-570.html",
-    "files": 8,
-    "additions": 340,
-    "deletions": 7
   },
   {
     "pr": 11845,
