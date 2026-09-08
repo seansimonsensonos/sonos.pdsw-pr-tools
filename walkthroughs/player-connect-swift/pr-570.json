@@ -8,9 +8,9 @@
  "baseRef": "main",
  "headRef": "topic/PMA-32973-cloud-5-rest",
  "baseSha": "10bdfaef64a3438247a93465d832ccdcb6b25c4b",
- "headSha": "3c81a1df4b9708fc5713b74bbb8fee3a1f710b9b",
- "changedFiles": 11,
- "generated": "2026-09-08T02:45:29Z",
+ "headSha": "f3882acaddb9fa3aafe23792633b543e9d8f3cc9",
+ "changedFiles": 13,
+ "generated": "2026-09-08T03:09:35Z",
  "steps": [
   {
    "id": "overview",
@@ -24,7 +24,7 @@
      "svg": "<svg viewBox=\"0 0 700 426\" role=\"img\" aria-label=\"One routing decision splits the send path into an unchanged LAN branch and a new cloud branch\"><defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto-start-reverse\"><path class=\"d-head\" d=\"M0,0 L10,5 L0,10 z\"/></marker></defs><rect class=\"d-box\" x=\"250\" y=\"16\" width=\"200\" height=\"40\" rx=\"6\"/><text class=\"d-label\" x=\"350\" y=\"41\" text-anchor=\"middle\">Target.send</text><line class=\"d-arrow\" x1=\"350\" y1=\"56\" x2=\"350\" y2=\"84\" marker-end=\"url(#ah)\"/><rect class=\"d-add\" x=\"195\" y=\"86\" width=\"310\" height=\"44\" rx=\"6\"/><text class=\"d-label\" x=\"350\" y=\"106\" text-anchor=\"middle\">isCloudRouted(cloudType:)</text><text class=\"d-sub\" x=\"350\" y=\"122\" text-anchor=\"middle\">computed once, passed down as routesToCloud</text><polyline class=\"d-arrow\" points=\"350,130 350,152 160,152 160,184\" fill=\"none\" marker-end=\"url(#ah)\"/><polyline class=\"d-arrow\" points=\"350,130 350,152 545,152 545,184\" fill=\"none\" marker-end=\"url(#ah)\"/><text class=\"d-cap\" x=\"45\" y=\"146\">FALSE — LAN, UNCHANGED</text><text class=\"d-cap\" x=\"500\" y=\"146\">TRUE — CLOUD</text><rect class=\"d-box\" x=\"20\" y=\"188\" width=\"280\" height=\"40\" rx=\"6\"/><text class=\"d-sub\" x=\"160\" y=\"213\" text-anchor=\"middle\">role token per household</text><rect class=\"d-box\" x=\"20\" y=\"234\" width=\"280\" height=\"40\" rx=\"6\"/><text class=\"d-sub\" x=\"160\" y=\"259\" text-anchor=\"middle\">websocket first</text><rect class=\"d-box\" x=\"20\" y=\"280\" width=\"280\" height=\"40\" rx=\"6\"/><text class=\"d-sub\" x=\"160\" y=\"305\" text-anchor=\"middle\">targetNetworkRequest</text><rect class=\"d-box\" x=\"20\" y=\"326\" width=\"280\" height=\"40\" rx=\"6\"/><text class=\"d-sub\" x=\"160\" y=\"351\" text-anchor=\"middle\">upnp tunneled to the player</text><rect class=\"d-add\" x=\"400\" y=\"188\" width=\"280\" height=\"40\" rx=\"6\"/><text class=\"d-sub\" x=\"540\" y=\"213\" text-anchor=\"middle\">userAccessToken</text><rect class=\"d-add\" x=\"400\" y=\"234\" width=\"280\" height=\"40\" rx=\"6\"/><text class=\"d-sub\" x=\"540\" y=\"259\" text-anchor=\"middle\">forced REST, .control endpoint</text><rect class=\"d-add\" x=\"400\" y=\"280\" width=\"280\" height=\"40\" rx=\"6\"/><text class=\"d-sub\" x=\"540\" y=\"305\" text-anchor=\"middle\">targetCloudRestRequest</text><rect class=\"d-del\" x=\"400\" y=\"326\" width=\"280\" height=\"40\" rx=\"6\"/><text class=\"d-sub\" x=\"540\" y=\"351\" text-anchor=\"middle\">upnp refused: noConnection</text><rect class=\"d-add\" x=\"400\" y=\"372\" width=\"280\" height=\"40\" rx=\"6\"/><text class=\"d-sub\" x=\"540\" y=\"397\" text-anchor=\"middle\">probe OK / FAIL logs</text><line class=\"d-rule\" x1=\"350\" y1=\"166\" x2=\"350\" y2=\"416\" stroke-dasharray=\"4 4\"/></svg>"
     },
     "Almost all of the new code sits in one new file, `CloudRouting.swift`. Every member of it returns identity, pass-through or the LAN default when `routesToCloud` is false. So the edits in `Target.swift` read as seams rather than as branches, and the LAN path keeps its behaviour by construction rather than by inspection.",
-    "Each seam carries a `[cloud-control seam]` marker comment. That makes every LAN-facing edit greppable, which is useful while the flag is still off.",
+    "The marker comments are down to one per landing point. `Target.swift` keeps a single `[cloud-control seam]` comment, on the line that computes the decision. Each new declaration keeps one. The call sites lost theirs, so the send path reads as ordinary code again.",
     {
      "note": "There is no cloud websocket in this change. With `.cloudControl` on, every plain command to a cloud-only household takes the REST leg, including commands the async-Muse-commands config would send over a websocket. Pull request 571 adds the websocket leg. Subscriptions never enter this path."
     },
@@ -94,7 +94,7 @@
       "`TelemetryClient.ActivityType` gains `targetCloudRestRequest`."
      ]
     },
-    "Adding a requirement to a protocol normally breaks every conformer. It does not here, because `CloudRouting.swift` supplies a default for each one. `LanServiceProvider.isCloudSourced` defaults to false, and `MuseTransportTokenProvider.userAccessToken` defaults to nil. Test doubles and any provider that predates cloud control keep compiling, and both defaults mean the same thing: not cloud.",
+    "Adding a requirement to a protocol normally breaks every conformer. It does not here, because `CloudRouting.swift` supplies a default for each one. `LanServiceProvider.isCloudSourced` defaults to false, written `isCloudSourced(_: Target.ID)` because the default ignores its argument. `MuseTransportTokenProvider.userAccessToken` defaults to nil. Test doubles and any provider that predates cloud control keep compiling, and both defaults mean the same thing: not cloud.",
     "`Client` overrides the first default and forwards to `services.isCloudSourced`. `CurrentTokenProvider` overrides the second, and the token step covers it.",
     "One detail worth checking. `isCloudSourced` is a real protocol requirement, so `Client`'s override wins through dynamic dispatch. `isCloudTarget`, just above it, is only an extension method on `ConnectionProvider` and is not a requirement, so it is statically dispatched. That is fine as written, because nothing conforms and overrides it. It is a distinction a later change could trip over.",
     "`userAccessToken()` is public, so it is a public API addition on a public protocol. The default implementation keeps it source-compatible for outside conformers. The pull request body labels the release `version:minor` for that reason.",
@@ -139,8 +139,8 @@
      ],
      "focus": {
       "side": "new",
-      "from": 86,
-      "to": 108
+      "from": 82,
+      "to": 104
      },
      "note": "the defaults and the two real implementations, at the bottom of the new file"
     }
@@ -170,7 +170,8 @@
     "`Target.send` calls `isCloudRouted` once, then passes `routesToCloud` into the private `send` and into `connection(useRest:...)`. An earlier revision of this branch called the helper at each site. Threading one value removes the chance that two reads of the service table inside one send disagree, and it makes the seams take a parameter instead of doing a lookup.",
     {
      "note": "One case to check. A household target resolves through `entryFor(householdId:)`, which returns the first entry in table order for that household. Cloud entries are registered per player, so a household with one LAN player and one cloud-only player holds both kinds of entry. For that household the decision then depends on table order. Worth deciding what a mixed household should do, and whether it can occur in the field."
-    }
+    },
+    "One more detail about the threading. `connection(useRest:...)` takes `routesToCloud` with no default value. Two existing call sites had to state their choice for that: `Client.basicConnection` passes false, and one case in `TargetTests` passes false. A defaulted parameter would have compiled without either edit, and would have let a later call site fall into the LAN branch by omission."
    ],
    "slices": [
     {
@@ -208,6 +209,25 @@
       "to": 182
      },
      "note": "the one call site; everything below takes the value as a parameter"
+    },
+    {
+     "path": "Sources/MuseTransport/Target.swift",
+     "hunks": [
+      4
+     ],
+     "focus": {
+      "side": "new",
+      "from": 436,
+      "to": 436
+     },
+     "note": "the parameter, with no default value"
+    },
+    {
+     "path": "Sources/MuseTransport/Client+Connections.swift",
+     "hunks": [
+      0
+     ],
+     "note": "the one production call site that had to say false"
     }
    ]
   },
@@ -450,7 +470,7 @@
     },
     "`probeNamespaces` is a private constant at the top of `CloudRouting.swift`. An earlier revision held the same list on `CloudCommandPolicy`, which this branch no longer adds. Reading the list as the current probe scope is correct; nothing gates a command on it.",
     "Both helpers guard on `routesToCloud`, so a LAN send logs nothing new. The failure level is worth a decision: a command MFE does not serve produces an error-level line on a path that is expected to fail during the probe period. Check whether that is what you want in the staging logs, or whether a warning fits better until the support list exists.",
-    "`probeTag` builds the log text and reports REST or websocket by testing the connection type. Only REST can occur in this change."
+    "The log text names the command and then the leg, as a literal `via REST`. An earlier revision derived the leg from the connection type, through a `probeTag` helper. With no cloud websocket in this change the literal is accurate and the helper is gone, so both log helpers now take only the command and the flag. Pull request 571 has to revisit that literal when it adds the websocket leg."
    ],
    "slices": [
     {
@@ -485,7 +505,7 @@
      "focus": {
       "side": "new",
       "from": 67,
-      "to": 83
+      "to": 79
      },
      "note": "the same hunk; the two log helpers and the tag"
     }
@@ -494,7 +514,7 @@
   {
    "id": "tests",
    "title": "The tests now drive Target.send end to end, through a recording session",
-   "covers": "one new test file with two suites, and one adjusted existing test",
+   "covers": "one new test file with two suites, and two adjusted existing tests",
    "body": [
     "The first suite tests the helpers directly. It builds a real `Client` with the flag closure forced on and hands it one cloud system through 568's `setCloudSystems`.",
     {
@@ -508,21 +528,23 @@
     {
      "heading": "The send-path suite"
     },
-    "The second suite is what the injectable session was added for. `RecordingSession` records every `URLRequest` and answers with a fixed status, headers and body. `StubTokenProvider` supplies a user token, or nil, and counts refresh calls. The suite is `.serialized`, because it swaps the static `Client.tokenProvider` and restores it in a `defer`.",
+    "The second suite is what the injectable session was added for. `RecordingSession` records every `URLRequest` and answers with a fixed status, headers and body. The suite is `.serialized`, because it swaps the static `Client.tokenProvider` and restores it in a `defer`.",
+    "`StubTokenProvider` overrides `userAccessToken` only. It forwards `roleCompatibleAccessToken`, `refreshTokenFor` and `tokenType` to a `DeprecatedTokenProvider`, and holds its refresh counter behind an `NSLock`. Its doc comment gives the reason: `Client.tokenProvider` is static, so a suite running in parallel with this one can observe the stub, and it has to answer as the default provider does.",
     "Four cases run through `Target.send`, so the seams in `Target.swift` are now covered rather than left to staging.",
     {
      "list": [
       "`cloudSendRequestShape` asserts the host, the `/control/api/v1/households/hh1/playback/play` path, the `Bearer user-token` header, the API key header, and the presence of a correlation-id header.",
       "`cloudSendWithoutUserTokenDoesNotRetry` returns an MFE 401 with an `invalid_token` challenge, then asserts one request, no `Authorization` header, and zero refresh calls.",
       "`cloudUpnpIsRefused` asserts `noConnection` and an empty request list.",
-      "`lanTargetNeverSelectsCloudConnection` gives the client a LAN service, asks for a connection, and asserts it is the persistent one and that the cloud session saw nothing."
+      "`lanTargetNeverSelectsCloudConnection` gives the client a LAN service and a `restFactory`, asks a LAN player target for a REST connection with `routesToCloud` false, and asserts it gets that player's own REST connection, by id, and not the cloud one."
      ]
     },
     "Two gaps remain, and both are small. Nothing asserts the telemetry activity type, and nothing asserts that a command with `hasAuthException` set does send a token when cloud-routed — the case `honorsAuthException` exists for. The LAN side of that helper is asserted against a command whose `hasAuthException` is false.",
     {
      "heading": "The adjusted existing test"
     },
-    "`CloudSystemsTests` gets a renamed test and a `Task.megaYield()`. The rename says what the test actually pins: a cloud-only entry does not wake stopped subscriptions. The yield lets both subscription controllers process `firstSubscriber` against an empty table and settle in `.stopped` before `setCloudSystems` runs. Without it the ordering is scheduler-dependent, which is the usual shape of a flake. Check that the added yield is enough on a loaded machine, since it is ordering by scheduling rather than by a signal."
+    "`CloudSystemsTests` gets a renamed test and a `Task.megaYield()`. The rename says what the test actually pins: a cloud-only entry does not wake stopped subscriptions. The yield lets both subscription controllers process `firstSubscriber` against an empty table and settle in `.stopped` before `setCloudSystems` runs. Without it the ordering is scheduler-dependent, which is the usual shape of a flake. Check that the added yield is enough on a loaded machine, since it is ordering by scheduling rather than by a signal.",
+    "`TargetTests` gains one argument on an existing `connection(...)` call. That is the compiler asking for the choice the new parameter does not default."
    ],
    "slices": [
     {
@@ -545,7 +567,7 @@
      "focus": {
       "side": "new",
       "from": 80,
-      "to": 195
+      "to": 214
      },
      "note": "the same hunk; the two doubles and the send-path suite"
     },
@@ -556,6 +578,13 @@
       1
      ],
      "note": "one rename, one added yield"
+    },
+    {
+     "path": "Tests/MuseTransportTests/TargetTests.swift",
+     "hunks": [
+      0
+     ],
+     "note": "one added argument, forced by the parameter having no default"
     }
    ]
   }
