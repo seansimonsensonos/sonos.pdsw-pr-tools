@@ -23,9 +23,11 @@
     {
      "svg": "<svg viewBox=\"0 0 700 426\" role=\"img\" aria-label=\"One routing decision splits the send path into an unchanged LAN branch and a new cloud branch\"><defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto-start-reverse\"><path class=\"d-head\" d=\"M0,0 L10,5 L0,10 z\"/></marker></defs><rect class=\"d-box\" x=\"250\" y=\"16\" width=\"200\" height=\"40\" rx=\"6\"/><text class=\"d-label\" x=\"350\" y=\"41\" text-anchor=\"middle\">Target.send</text><line class=\"d-arrow\" x1=\"350\" y1=\"56\" x2=\"350\" y2=\"84\" marker-end=\"url(#ah)\"/><rect class=\"d-add\" x=\"195\" y=\"86\" width=\"310\" height=\"44\" rx=\"6\"/><text class=\"d-label\" x=\"350\" y=\"106\" text-anchor=\"middle\">isCloudRouted(cloudType:)</text><text class=\"d-sub\" x=\"350\" y=\"122\" text-anchor=\"middle\">computed once, passed down as routesToCloud</text><polyline class=\"d-arrow\" points=\"350,130 350,152 160,152 160,184\" fill=\"none\" marker-end=\"url(#ah)\"/><polyline class=\"d-arrow\" points=\"350,130 350,152 545,152 545,184\" fill=\"none\" marker-end=\"url(#ah)\"/><text class=\"d-cap\" x=\"45\" y=\"146\">FALSE — LAN, UNCHANGED</text><text class=\"d-cap\" x=\"500\" y=\"146\">TRUE — CLOUD</text><rect class=\"d-box\" x=\"20\" y=\"188\" width=\"280\" height=\"40\" rx=\"6\"/><text class=\"d-sub\" x=\"160\" y=\"213\" text-anchor=\"middle\">role token per household</text><rect class=\"d-box\" x=\"20\" y=\"234\" width=\"280\" height=\"40\" rx=\"6\"/><text class=\"d-sub\" x=\"160\" y=\"259\" text-anchor=\"middle\">websocket first</text><rect class=\"d-box\" x=\"20\" y=\"280\" width=\"280\" height=\"40\" rx=\"6\"/><text class=\"d-sub\" x=\"160\" y=\"305\" text-anchor=\"middle\">activity group RestConnection</text><rect class=\"d-box\" x=\"20\" y=\"326\" width=\"280\" height=\"40\" rx=\"6\"/><text class=\"d-sub\" x=\"160\" y=\"351\" text-anchor=\"middle\">upnp tunneled to the player</text><rect class=\"d-add\" x=\"400\" y=\"188\" width=\"280\" height=\"40\" rx=\"6\"/><text class=\"d-sub\" x=\"540\" y=\"213\" text-anchor=\"middle\">userAccessToken</text><rect class=\"d-add\" x=\"400\" y=\"234\" width=\"280\" height=\"40\" rx=\"6\"/><text class=\"d-sub\" x=\"540\" y=\"259\" text-anchor=\"middle\">forced REST, .control endpoint</text><rect class=\"d-add\" x=\"400\" y=\"280\" width=\"280\" height=\"40\" rx=\"6\"/><text class=\"d-sub\" x=\"540\" y=\"305\" text-anchor=\"middle\">activity group RestConnection_cloud</text><rect class=\"d-del\" x=\"400\" y=\"326\" width=\"280\" height=\"40\" rx=\"6\"/><text class=\"d-sub\" x=\"540\" y=\"351\" text-anchor=\"middle\">upnp refused: noConnection</text><rect class=\"d-add\" x=\"400\" y=\"372\" width=\"280\" height=\"40\" rx=\"6\"/><text class=\"d-sub\" x=\"540\" y=\"397\" text-anchor=\"middle\">probe OK / FAIL logs</text><line class=\"d-rule\" x1=\"350\" y1=\"166\" x2=\"350\" y2=\"416\" stroke-dasharray=\"4 4\"/></svg>"
     },
-    "Almost all of the new code sits in one new file, `CloudRouting.swift`, now 66 lines. Every member of it returns false, nil or nothing when `routesToCloud` is false. So the edits in `Target.swift` read as seams rather than as branches, and the LAN path keeps its behaviour by construction rather than by inspection.",
-    "Since the last revision of this page the branch lost a layer. The correlation-id rewrite, the forced-authorization retry, the probe namespace list and the new telemetry activity type are gone, so `Command.swift` and `TelemetryClient+Enums.swift` are no longer in the diff. Each step below says what replaced the removed piece, where anything did.",
-    "The marker comments are down to one per landing point. `Target.swift` keeps a single `[cloud-control seam]` comment, on the line that computes the decision. The two new protocol requirements and the `CurrentTokenProvider` implementation keep one each. The call sites have none, so the send path reads as ordinary code again.",
+    {
+     "note": "Two things the branch does not do, on purpose. It generates no correlation-id header for routed REST commands; a `corrId` the caller supplies passes through unchanged, and correlation handling lands with the websocket leg in pull request 571. It adds no new telemetry value; routed sends reuse the activity group generated cloud APIs already report."
+    },
+    "Almost all of the new code sits in one new file, `CloudRouting.swift`, 66 lines. Every member of it returns false, nil or nothing when `routesToCloud` is false. So the edits in `Target.swift` read as seams rather than as branches, and the LAN path keeps its behaviour by construction rather than by inspection.",
+    "Each landing point carries one `[cloud-control seam]` marker comment. `Target.swift` has a single one, on the line that computes the decision. The two new protocol requirements and the `CurrentTokenProvider` implementation have one each. The call sites have none, so the send path reads as ordinary code.",
     {
      "note": "There is no cloud websocket in this change. With `.cloudControl` on, every plain command to a cloud-only household takes the REST leg, including commands the async-Muse-commands config would send over a websocket. Pull request 571 adds the websocket leg. Subscriptions never enter this path."
     },
@@ -90,12 +92,10 @@
       "`MuseTransportTokenProvider` gains `userAccessToken()`, so the cloud leg can ask for the signed-in user's token."
      ]
     },
-    "Adding a requirement to a protocol normally breaks every conformer. It does not here, because each one has a default. `LanServiceProvider.isCloudSourced` defaults to false, at the bottom of `CloudRouting.swift`, written `isCloudSourced(_: Target.ID)` because the default ignores its argument. `MuseTransportTokenProvider.userAccessToken` defaults to nil, in an extension directly under the protocol in its own file. Test doubles and any provider that predates cloud control keep compiling, and both defaults mean the same thing: not cloud.",
-    "The default for `userAccessToken` moved since the last revision. It used to sit in `CloudRouting.swift` with the other default. It now sits next to the protocol it belongs to, which is where a reader of the public protocol will look for it.",
+    "Adding a requirement to a protocol normally breaks every conformer. It does not here, because each one has a default. `LanServiceProvider.isCloudSourced` defaults to false, at the bottom of `CloudRouting.swift`, written `isCloudSourced(_: Target.ID)` because the default ignores its argument. `MuseTransportTokenProvider.userAccessToken` defaults to nil, in an extension directly under the protocol in its own file, where a reader of the public protocol will look for it. Test doubles and any provider that predates cloud control keep compiling, and both defaults mean the same thing: not cloud.",
     "`Client` overrides the first default and forwards to `services.isCloudSourced`. `CurrentTokenProvider` overrides the second, and the token step covers it.",
     "One detail worth checking. `isCloudSourced` is a real protocol requirement, so `Client`'s override wins through dynamic dispatch. `isCloudTarget`, just above it, is only an extension method on `ConnectionProvider` and is not a requirement, so it is statically dispatched. It casts the provider to `LanServiceProvider` and asks it. That is fine as written, because nothing conforms and overrides it. It is a distinction a later change could trip over.",
-    "`userAccessToken()` is public, so it is a public API addition on a public protocol. The default implementation keeps it source-compatible for outside conformers. The pull request body labels the release `version:minor` for that reason.",
-    "The previous revision also added a `targetCloudRestRequest` case to `TelemetryClient.ActivityType`. That case is gone, and the telemetry step says what the branch does instead."
+    "`userAccessToken()` is public, so it is a public API addition on a public protocol. The default implementation keeps it source-compatible for outside conformers. The pull request body labels the release `version:minor` for that reason."
    ],
    "slices": [
     {
@@ -227,7 +227,7 @@
    "title": "The cloud leg asks for the user's token instead of a per-household role token",
    "covers": "the token ladder in Target, and its real implementation in SonosUser",
    "body": [
-    "The token selection was a two-branch `if` expression. It is still three branches, and the order is the logic.",
+    "The token selection is a three-branch `if` expression, and the order is the logic.",
     {
      "list": [
       "Cloud routed: `userAccessToken()`.",
@@ -235,9 +235,9 @@
       "Otherwise: no token."
      ]
     },
-    "The cloud branch sits first. That is what makes a LAN auth exception stop applying on the cloud leg: a command marked `hasAuthException` runs before authentication on the LAN, but MFE requires a bearer token on every route. The previous revision expressed this through a `honorsAuthException` helper. The helper is gone, and the branch order now carries the rule on its own. The comment above the ladder says so.",
+    "The cloud branch sits first. That is what makes a LAN auth exception stop applying on the cloud leg: a command marked `hasAuthException` runs before authentication on the LAN, but MFE requires a bearer token on every route. There is no helper for this rule; the branch order carries it, and the comment above the ladder says so.",
     "The cloud branch also has to sit above the household branch, because a cloud-only system does have a household id. Reaching the household branch would ask for a role token for a household the LAN never saw.",
-    "The last branch folds two old cases into one. On `main`, an auth exception and a missing household were separate arms that both produced nil. They are one arm now, with the reason in a trailing comment. LAN behaviour is unchanged.",
+    "The last branch folds two `main` cases into one. There, an auth exception and a missing household were separate arms that both produced nil. They are one arm now, with the reason in a trailing comment. LAN behaviour is unchanged.",
     "`CurrentTokenProvider.userAccessToken` is a one-line `await token`, the signed-in user's Okta token. `token` already refreshes itself when the stored token is expired, so the cloud leg gets a valid token without a separate refresh call. The doc comment gives the reason for the choice: this is the only credential the cloud accepts, so the per-household role lookup does not apply."
    ],
    "slices": [
@@ -269,7 +269,7 @@
    "body": [
     "Two edits work together here. In the send body, `useRest` becomes `useRest(for: authorizedCommand) || routesToCloud`. In the connection factory, a new early return hands back the cloud REST connection.",
     "The order in the factory is what keeps the generated cloud APIs working. The existing branch for an explicit `cloudType`, and for the `.none` target, still runs first. The new shortcut sits after it. That matches `isCloudRouted` requiring `cloudType == nil`, so the two conditions cannot both fire.",
-    "`cloudRestConnection` is a single ternary on `useRest && routesToCloud`. The doc comment gives the reason for the first guard: subscriptions arrive with `useRest` false and go through the persistent connection, so they must not be diverted here. The test asserts both directions of that guard. The previous revision also guarded on `allowLegacyCerts`; that guard is gone, so a legacy-certs command to a cloud target now takes the cloud connection like any other. Whether such a command can reach a cloud-only target is open.",
+    "`cloudRestConnection` is a single ternary on `useRest && routesToCloud`. The doc comment gives the reason for the first guard: subscriptions arrive with `useRest` false and go through the persistent connection, so they must not be diverted here. The test asserts both directions of that guard. There is no guard on `allowLegacyCerts`, so a legacy-certs command to a cloud target takes the cloud connection like any other. Whether such a command can reach a cloud-only target is open.",
     "The log line for a REST send gains a `[cloud] ` prefix when the target is cloud-routed. That is how the staging logs in the pull request body distinguish the two legs.",
     {
      "note": "`cloudRestConnection` returns `provider.cloudRestConnection`, which is `cloudConnections[.control]` and is optional. When it is nil the shortcut returns nil, and control falls through to the branch below. Because `useRest` is now forced true for a cloud target, that branch calls `basicConnection(for: id, ...)`, which is the LAN REST connection to a player the app cannot reach. Worth confirming whether the control connection can be nil at that point; if it can, failing with `noConnection` would say what happened, and a LAN attempt will not."
@@ -354,19 +354,18 @@
   {
    "id": "corr-id-and-retry",
    "title": "The retry stops when there is no user token, and correlation ids pass through untouched",
-   "covers": "one guard in the catch, and two things the branch no longer does",
+   "covers": "one guard in the catch, and what the branch leaves alone",
    "body": [
     "The send path already retries once on an invalid token. One guard is new in that catch. When the send was cloud-routed and the token was nil, the catch logs a warning and rethrows the MFE response instead of refreshing.",
     "The reason is the refresh path. `tokenType(for: nil)` returns `.unknown`, and `refreshTokenFor` maps `.unknown` to the guest-token flow for the household. A cloud-only household has no LAN guest flow to run, so the retry would do work that cannot help and would then fail with a less useful error. A signed-out user now gets the MFE 401 back on the first attempt.",
     "When the user token is present but expired, the flow is the one you want: `tokenType` reads the Okta issuer, returns `.cloud`, and `refreshTokenFor` calls `forceRefresh()`, which refreshes the user token. The retry then passes the new token as `globalAuthorization`, the same way the LAN retry does.",
     {
-     "heading": "What was removed since the last revision"
+     "heading": "What the branch leaves alone"
     },
-    "The previous revision added two `Command` copy methods in `Command.swift`, and the file is no longer in the diff.",
     {
      "list": [
-      "`with(corrId:)` stamped a correlation id on every routed command. The pull request body explains the removal: REST needs no generated `X-Sonos-Corr-Id`, and the websocket leg in pull request 571 is where MFE strips `cmdId` and correlation handling is needed. A `corrId` the caller supplies still passes through unchanged, because nothing here touches it.",
-      "`with(forcedAuthorization:)` overwrote an authorization the command already carried on retry. Without it, the retry uses `with(globalAuthorization:)`, which keeps a command's own authorization if it has one. That is the behaviour on `main` for LAN. Commands from the generated APIs do not carry their own token, so the routed case is not affected in practice."
+      "Correlation ids. No `X-Sonos-Corr-Id` header is generated for a routed REST command. The pull request body gives the reason: REST needs none, and the websocket leg in pull request 571 is where MFE strips `cmdId` and correlation handling is needed. A `corrId` the caller supplies passes through unchanged, because nothing here touches it.",
+      "A command's own authorization. The retry uses the existing `with(globalAuthorization:)`, which keeps an authorization the command already carries. That is `main` behaviour for LAN too. Commands from the generated APIs do not carry their own token, so the routed case is not affected in practice."
      ]
     }
    ],
@@ -390,8 +389,8 @@
    "title": "Cloud sends keep the LAN activity type and take the cloud activity group",
    "covers": "one private helper gains a parameter",
    "body": [
-    "The previous revision added a `targetCloudRestRequest` activity type. That is gone. A routed send still reports `.targetNetworkRequest`, and the change lands in the activity group instead.",
-    "`telemetryConnectionDescription` already appended `_cloud` to the connection's telemetry description when `cloudType` was set. It now also does so when `routesToCloud` is true. So a routed REST send reports `RestConnection_cloud`, the same value a generated cloud API already reports on `main`. No new telemetry value is introduced, and the comment in the enum file about the Passport app's matching enum no longer applies.",
+    "A routed send reports the existing `.targetNetworkRequest` activity type. The cloud marking lands in the activity group instead, so no new telemetry value is introduced.",
+    "`telemetryConnectionDescription` already appended `_cloud` to the connection's telemetry description when `cloudType` was set. It now also does so when `routesToCloud` is true. So a routed REST send reports `RestConnection_cloud`, the same value a generated cloud API already reports on `main`.",
     "One consequence worth naming. In the dashboards a routed plain command is indistinguishable from a generated cloud API call to the same household. That is a reasonable default for a flagged prototype phase. If the roadmap's telemetry slice wants to count the two separately, it will need a new marker then."
    ],
    "slices": [
@@ -435,7 +434,7 @@
       "Failure skips cancellations. Success has no filter."
      ]
     },
-    "The previous revision logged success only for twelve namespaces in a `probeNamespaces` list. The list is gone, so every routed command logs on success. The pull request body's staging capture shows what that produces: one `probe OK` line per `Using [cloud] Rest connection` line, seven in that run.",
+    "Every routed command logs on success; there is no namespace filter. The pull request body's staging capture shows what that produces: one `probe OK` line per `Using [cloud] Rest connection` line, seven in that run.",
     "Both helpers guard on `routesToCloud`, so a LAN send logs nothing new. The failure level is worth a decision: a command MFE does not serve produces an error-level line on a path that is expected to fail during the probe period. Check whether that is what you want in the staging logs, or whether a warning fits better until the support list exists."
    ],
    "slices": [
@@ -478,7 +477,6 @@
       "`lanSendUnchanged` builds a client with the flag off and checks the decision is false."
      ]
     },
-    "The two cases for the removed `Command` copy methods went with them.",
     {
      "heading": "The send-path suite"
     },
@@ -487,8 +485,8 @@
     "Five cases run through `Target.send`, so the seams in `Target.swift` are covered rather than left to staging.",
     {
      "list": [
-      "`cloudSendRequestShape` asserts the host, the `/control/api/v1/households/hh1/playback/play` path, the `Bearer user-token` header and the API key header. The correlation-id assertion from the previous revision is gone with the header.",
-      "`cloudSendIgnoresLanAuthException` is new in the latest commit. It sends a command with `hasAuthException` true and asserts the bearer token is still on the request. This is the case the branch order in the token ladder exists for, and it was the gap the previous revision of this page named.",
+      "`cloudSendRequestShape` asserts the host, the `/control/api/v1/households/hh1/playback/play` path, the `Bearer user-token` header and the API key header.",
+      "`cloudSendIgnoresLanAuthException` sends a command with `hasAuthException` true and asserts the bearer token is still on the request. This is the case the branch order in the token ladder exists for.",
       "`cloudSendWithoutUserTokenDoesNotRetry` returns an MFE 401 with an `invalid_token` challenge, then asserts one request, no `Authorization` header, and zero refresh calls.",
       "`cloudUpnpIsRefused` asserts `noConnection` and an empty request list.",
       "`lanTargetNeverSelectsCloudConnection` gives the client a LAN service and a `restFactory`, asks a LAN player target for a REST connection with `routesToCloud` false, and asserts it gets that player's own REST connection, by id, and not the cloud one."
