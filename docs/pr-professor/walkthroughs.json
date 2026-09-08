@@ -6,12 +6,12 @@
     "author": "PeterVacekSonos",
     "baseRef": "main",
     "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/570",
-    "generated": "2026-09-08T03:09:35Z",
+    "generated": "2026-09-08T23:16:35Z",
     "steps": 10,
     "page": "player-connect-swift/pr-570.html",
-    "files": 13,
-    "additions": 421,
-    "deletions": 14
+    "files": 11,
+    "additions": 339,
+    "deletions": 19
   },
   {
     "pr": 65,
