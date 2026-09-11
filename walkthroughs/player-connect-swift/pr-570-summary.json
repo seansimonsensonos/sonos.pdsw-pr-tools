@@ -8,24 +8,16 @@
   "baseRef": "main",
   "headRef": "topic/PMA-32973-cloud-5-rest",
   "baseSha": "10bdfaef64a3438247a93465d832ccdcb6b25c4b",
-  "headSha": "0628d1343bbd4f4527d5134f6793934d41c10ffb",
-  "changedFiles": 11,
-  "fetchedFiles": 11,
+  "headSha": "525242a10615590e0795c0537737c10eeb4c1616",
+  "changedFiles": 9,
+  "fetchedFiles": 9,
   "truncated": false,
   "noPatch": [],
   "files": [
     {
-      "filename": "Sources/MuseTransport/Client+Connections.swift",
-      "status": "modified",
-      "additions": 2,
-      "deletions": 1,
-      "hunks": 1,
-      "hasPatch": true
-    },
-    {
       "filename": "Sources/MuseTransport/CloudControl/CloudRouting.swift",
       "status": "added",
-      "additions": 66,
+      "additions": 65,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
@@ -41,9 +33,9 @@
     {
       "filename": "Sources/MuseTransport/Connections/Connection.swift",
       "status": "modified",
-      "additions": 4,
+      "additions": 7,
       "deletions": 0,
-      "hunks": 1,
+      "hunks": 2,
       "hasPatch": true
     },
     {
@@ -65,8 +57,8 @@
     {
       "filename": "Sources/MuseTransport/Target.swift",
       "status": "modified",
-      "additions": 35,
-      "deletions": 14,
+      "additions": 22,
+      "deletions": 9,
       "hunks": 6,
       "hasPatch": true
     },
@@ -81,7 +73,7 @@
     {
       "filename": "Tests/MuseTransportTests/CloudRoutingTests.swift",
       "status": "added",
-      "additions": 209,
+      "additions": 233,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
@@ -92,14 +84,6 @@
       "additions": 4,
       "deletions": 1,
       "hunks": 2,
-      "hasPatch": true
-    },
-    {
-      "filename": "Tests/MuseTransportTests/TargetTests.swift",
-      "status": "modified",
-      "additions": 1,
-      "deletions": 1,
-      "hunks": 1,
       "hasPatch": true
     }
   ]
