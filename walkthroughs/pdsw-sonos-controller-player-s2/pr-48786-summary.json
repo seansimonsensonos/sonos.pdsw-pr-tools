@@ -1,0 +1,162 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 48786,
+  "title": "SWPBL-263542: Add line-in mute tracking and LED",
+  "author": "yadongliusonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/48786",
+  "baseRef": "main",
+  "headRef": "topic/SWPBL-263542",
+  "baseSha": "b8ce15e83ac15040ab0517f7a0dbce78a1a672e3",
+  "headSha": "29a2b7e22f1b81cf676266022925c382f1f48a2b",
+  "changedFiles": 18,
+  "fetchedFiles": 18,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "all/oc/zone/zoneplayer/ai_impl.cxx",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/ai_impl.h",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/ai_impl_base.cxx",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/ai_impl_base.h",
+      "status": "modified",
+      "additions": 11,
+      "deletions": 3,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/device_sensors.cxx",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/device_sensors.h",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gunit/linein_mute_tracker_gtest.cxx",
+      "status": "added",
+      "additions": 284,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gunit/linein_volume_policy_gtest.cxx",
+      "status": "modified",
+      "additions": 41,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gunit/meson.build",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/linein_mute_tracker.cxx",
+      "status": "added",
+      "additions": 492,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/linein_mute_tracker.h",
+      "status": "added",
+      "additions": 147,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/linein_transmit_groups_event.h",
+      "status": "added",
+      "additions": 26,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/linein_volume_change_handler.cxx",
+      "status": "modified",
+      "additions": 101,
+      "deletions": 135,
+      "hunks": 7,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/linein_volume_change_handler.h",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 1,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/linein_volume_policy.h",
+      "status": "modified",
+      "additions": 34,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/meson.build",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/zp.cxx",
+      "status": "modified",
+      "additions": 22,
+      "deletions": 5,
+      "hunks": 6,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/zp.h",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    }
+  ]
+}

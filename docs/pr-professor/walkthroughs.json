@@ -1,5 +1,19 @@
 [
   {
+    "pr": 48786,
+    "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+    "title": "SWPBL-263542: Add line-in mute tracking and LED",
+    "author": "yadongliusonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/48786",
+    "generated": "2026-09-15T21:16:27Z",
+    "steps": 6,
+    "page": "pdsw-sonos-controller-player-s2/pr-48786.html",
+    "files": 18,
+    "additions": 1200,
+    "deletions": 144
+  },
+  {
     "pr": 570,
     "repo": "Sonos-Inc/player-connect-swift",
     "title": "PMA-32973: Route commands for cloud-only systems over MFE REST",
