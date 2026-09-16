@@ -6,12 +6,12 @@
     "author": "yadongliusonos",
     "baseRef": "main",
     "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/48786",
-    "generated": "2026-09-15T21:16:27Z",
+    "generated": "2026-09-16T21:15:45Z",
     "steps": 6,
     "page": "pdsw-sonos-controller-player-s2/pr-48786.html",
     "files": 18,
-    "additions": 1200,
-    "deletions": 144
+    "additions": 1327,
+    "deletions": 140
   },
   {
     "pr": 570,

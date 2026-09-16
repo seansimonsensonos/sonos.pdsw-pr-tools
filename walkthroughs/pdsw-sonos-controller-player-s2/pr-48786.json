@@ -7,26 +7,44 @@
   "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/48786",
   "baseRef": "main",
   "headRef": "topic/SWPBL-263542",
-  "baseSha": "b8ce15e83ac15040ab0517f7a0dbce78a1a672e3",
-  "headSha": "29a2b7e22f1b81cf676266022925c382f1f48a2b",
-  "generated": "2026-09-15T21:16:27Z",
+  "baseSha": "a055273bc834e23155e1265da2cff4bb1ecffaae",
+  "headSha": "f935ca258434cc3c9b0ec71144b117a88c9c002f",
+  "generated": "2026-09-16T21:15:45Z",
   "changedFiles": 18,
   "steps": [
     {
       "id": "overview",
       "title": "The line-in source derives mute from its receiving groups",
-      "covers": "The change adds one state owner for group mute, RCA state, subscriptions, and the physical mute LED.",
+      "covers": "The change adds one state owner for group mute, RCA state, subscriptions, and the physical mute LED, with event driven target refresh and focused tests.",
       "body": [
         "A line-in source without local playback cannot use its own RenderingControl mute state. This change treats the source as muted only when every group coordinator receiving its stream is known to be muted.",
-        "The tracker resolves the receiving coordinators, subscribes to each coordinator's GroupRenderingControl service, and derives the LED state from the cached group states. The rotary handler reports transaction results into the same tracker.",
-        {"glossary": [
-          {"term": "GroupMute", "def": "The evented GroupRenderingControl variable that states whether a receiving group is muted."},
-          {"term": "logical SID", "def": "The local subscription identifier that the UPnP notify dispatcher passes to a client."},
-          {"term": "RGRCClient", "def": "The GroupRenderingControl client that owns a subscription and its logical SID."},
-          {"term": "RCA", "def": "The physical line output. A connected RCA output keeps the source LED unmuted."}
-        ]},
-        {"steplist": true},
-        {"filemap": true}
+        "The tracker resolves the receiving coordinators, subscribes to each coordinator's GroupRenderingControl service, and derives the LED state from the cached group states. The rotary handler reports transaction results into the same tracker, while line-in membership events trigger target refreshes.",
+        {
+          "glossary": [
+            {
+              "term": "GroupMute",
+              "def": "The evented GroupRenderingControl variable that states whether a receiving group is muted."
+            },
+            {
+              "term": "logical SID",
+              "def": "The local subscription identifier that the UPnP notify dispatcher passes to a client."
+            },
+            {
+              "term": "RGRCClient",
+              "def": "The GroupRenderingControl client that owns a subscription and its logical SID."
+            },
+            {
+              "term": "RCA",
+              "def": "The physical line output. A connected RCA output keeps the source LED unmuted."
+            }
+          ]
+        },
+        {
+          "steplist": true
+        },
+        {
+          "filemap": true
+        }
       ],
       "slices": []
     },
@@ -38,12 +56,37 @@
         "`GroupMuteState` gives each receiving coordinator an explicit `Unknown`, `Muted`, or `Unmuted` state. `decideLineInMuted()` returns true only when every group is known to be muted, no group is missing, and RCA is unplugged.",
         "The knob path now computes one desired mute value for the device. It sends that value to every target group, instead of toggling each group independently. This makes a mixed group converge to one state.",
         "The volume and mute operations report the state known after each transaction. A failed or partial operation remains unknown where the code cannot prove the resulting group state.",
-        {"note": "The policy is fail-open for the LED: an unknown group, no group, or connected RCA output produces an unmuted result."}
+        {
+          "note": "The policy is fail-open for the LED: an unknown group, no group, or connected RCA output produces an unmuted result."
+        }
       ],
       "slices": [
-        {"path": "all/oc/zone/zoneplayer/linein_volume_policy.h", "hunks": [0, 1]},
-        {"path": "all/oc/zone/zoneplayer/linein_volume_change_handler.h", "hunks": [0, 1, 2]},
-        {"path": "all/oc/zone/zoneplayer/linein_volume_change_handler.cxx", "hunks": [1, 2, 3, 4, 5, 6]}
+        {
+          "path": "all/oc/zone/zoneplayer/linein_volume_policy.h",
+          "hunks": [
+            0,
+            1
+          ]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/linein_volume_change_handler.h",
+          "hunks": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/linein_volume_change_handler.cxx",
+          "hunks": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ]
+        }
       ]
     },
     {
@@ -52,18 +95,45 @@
       "covers": "The new tracker resolves targets, matches notify events by client-owned logical SID, and updates the LED from cached state.",
       "body": [
         "`LineInMuteTracker` keeps one `RGRCClient` and one mute state per receiving coordinator. It refreshes the target set when line-in membership, line-in state, or topology changes, and it unsubscribes dropped coordinators.",
-        "The tracker accepts a notify only when its logical SID matches an `RGRCClient` currently in `m_targets`. The lookup reads `client.getLogicalSID()` directly. This keeps the event match aligned with the SID assigned during subscription setup, before asynchronous renewal work completes.",
+        "The tracker accepts a notify only when its logical SID matches an `RGRCClient` currently in `m_targets`. It reads the request body in content-length-bounded chunks before parsing it, so a subscribed GroupRenderingControl event reaches the same state update path as a short body.",
         "The notify parser consumes only `GroupMute`. The tracker updates the matching target, recalculates the all-muted decision, and writes the physical LED after releasing its state mutex.",
         "A target is inserted before subscription I/O. If client initialization or subscription setup does not produce a SID, the target remains unknown and later notify events do not match it. The refresh loop does not resubscribe an unchanged UUID.",
         "The RCA accessor exposes the cached device-sensor state to the tracker. A connected RCA output overrides muted coordinator states.",
-        {"note": "The tracker serializes refresh work with `m_refreshMutex`, but it keeps network calls outside `m_mutex` so notify handling does not wait on subscription I/O."}
+        {
+          "note": "The tracker serializes refresh work with `m_refreshMutex`, but it keeps network calls outside `m_mutex` so notify handling does not wait on subscription I/O."
+        }
       ],
       "slices": [
-        {"path": "all/oc/zone/zoneplayer/linein_mute_tracker.h", "hunks": [0]},
-        {"path": "all/oc/zone/zoneplayer/linein_mute_tracker.cxx", "hunks": [0]},
-        {"path": "all/oc/zone/zoneplayer/device_sensors.h", "hunks": [0]},
-        {"path": "all/oc/zone/zoneplayer/device_sensors.cxx", "hunks": [0]},
-        {"path": "all/oc/zone/zoneplayer/linein_volume_change_handler.cxx", "hunks": [0]}
+        {
+          "path": "all/oc/zone/zoneplayer/linein_mute_tracker.h",
+          "hunks": [
+            0
+          ]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/linein_mute_tracker.cxx",
+          "hunks": [
+            0
+          ]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/device_sensors.h",
+          "hunks": [
+            0
+          ]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/device_sensors.cxx",
+          "hunks": [
+            0
+          ]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/linein_volume_change_handler.cxx",
+          "hunks": [
+            0
+          ]
+        }
       ]
     },
     {
@@ -74,14 +144,45 @@
         "`RAudioInputBase` adds a virtual notification hook after a group is successfully added or removed. The base implementation stays empty for other audio-input types.",
         "`RAudioInput` overrides the hook and publishes `LineInTransmitGroupsChangedEvent` with the input UUID and instance ID. The tracker filters the event by instance ID and schedules a refresh on the zone-player thread pool.",
         "This event closes the lifecycle gap between the line-in transmit set and the tracker target set. The tracker still resolves coordinators from the current topology when the refresh runs.",
-        {"note": "The event fires after the add or remove operation returns success. It does not carry the target list; resolution remains a separate topology read."}
+        {
+          "note": "The event fires after the add or remove operation returns success. It does not carry the target list; resolution remains a separate topology read."
+        }
       ],
       "slices": [
-        {"path": "all/oc/zone/zoneplayer/linein_transmit_groups_event.h", "hunks": [0]},
-        {"path": "all/oc/zone/zoneplayer/ai_impl_base.h", "hunks": [1, 2, 3]},
-        {"path": "all/oc/zone/zoneplayer/ai_impl_base.cxx", "hunks": [0, 1]},
-        {"path": "all/oc/zone/zoneplayer/ai_impl.h", "hunks": [0]},
-        {"path": "all/oc/zone/zoneplayer/ai_impl.cxx", "hunks": [0]}
+        {
+          "path": "all/oc/zone/zoneplayer/linein_transmit_groups_event.h",
+          "hunks": [
+            0
+          ]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/ai_impl_base.h",
+          "hunks": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/ai_impl_base.cxx",
+          "hunks": [
+            0,
+            1
+          ]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/ai_impl.h",
+          "hunks": [
+            0
+          ]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/ai_impl.cxx",
+          "hunks": [
+            0
+          ]
+        }
       ]
     },
     {
@@ -91,30 +192,69 @@
       "body": [
         "On line-in rotary platforms, `RZonePlayer::setup()` creates the tracker first and registers it. The volume handler receives the same shared tracker so knob results and GroupMute notifications update one state owner.",
         "`dispatchUPnPNotify()` gives the tracker a chance to consume a logical-SID-matched GroupMute event after the media-player handlers. The change treats mute state as non-sensitive and does not add a secure-connection requirement.",
-        "`RZonePlayer::shutdown()` stops the tracker before the remaining network-manager shutdown sequence. The build files compile the tracker for line-input architectures and register its gunit target.",
+        "The source build condition includes the tracker when both line input and rotary encoder support are present, or when building the emulator for unit tests. The gunit build list registers the tracker suite.",
         "The include move in `zp.cxx` only keeps the XAPP voice-service include with the other XAPP includes. It is unrelated to mute behavior.",
-        {"note": "The tracker uses the zone player's thread pool for refresh work. Unit tests pass a null pool so refreshes run inline."}
+        {
+          "note": "The tracker uses the zone player's thread pool for refresh work. Unit tests pass a null pool so refreshes run inline."
+        }
       ],
       "slices": [
-        {"path": "all/oc/zone/zoneplayer/zp.cxx", "hunks": [0, 1, 2, 3, 4, 5]},
-        {"path": "all/oc/zone/zoneplayer/zp.h", "hunks": [0, 1]},
-        {"path": "all/oc/zone/zoneplayer/meson.build", "hunks": [0]}
+        {
+          "path": "all/oc/zone/zoneplayer/zp.cxx",
+          "hunks": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/zp.h",
+          "hunks": [
+            0,
+            1
+          ]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/meson.build",
+          "hunks": [
+            0
+          ]
+        }
       ]
     },
     {
       "id": "tests-and-coverage",
       "title": "The tests cover policy, subscription state, events, and target changes",
-      "covers": "The gunit changes exercise the pure policy and the tracker seams without network access.",
+      "covers": "The gunit changes exercise the pure policy and the tracker seams, including request-body handling and transmit-group event filtering, without network access.",
       "body": [
-        "The tracker test double controls target resolution, subscription SID assignment, RCA state, and LED writes. The tests cover target addition, dropped targets, unknown subscriptions, failed subscription setup, coordinator state changes, and RCA override behavior.",
-        "The parser tests check that a property set with `GroupMute` produces a value and that a property set without it produces no update. The policy tests cover empty, all-muted, mixed, unknown, and RCA-connected inputs.",
-        "The gunit build list adds `linein_mute_tracker` beside the existing `linein_volume_policy` suite. These tests do not cover physical LED hardware or a live UPnP subscription renewal.",
-        {"note": "The subscription test seam assigns the fake client's logical SID. That matches the production lookup, which reads the SID from `RGRCClient`."}
+        "The tracker test double controls target resolution, subscription SID assignment, RCA state, and LED writes. The tests cover target addition, dropped targets, unknown subscriptions, failed subscription setup, coordinator state changes, RCA override behavior, and refreshes caused only by a matching transmit-group instance.",
+        "A fake request feeds a subscribed GroupRenderingControl property set through `handlePossibleEvent()`, with a body large enough to exercise the read loop. The test verifies the handler accepts the event and updates the target mute state; a separate unknown-SID case verifies that unrelated notifications are rejected.",
+        "The parser tests check that a property set with `GroupMute` produces a value and that a property set without it produces no update. The policy tests cover empty, all-muted, mixed, unknown, and RCA-connected inputs. The current suite contains 15 tests.",
+        {
+          "note": "The subscription test seam assigns the fake client's logical SID. That matches the production lookup, which reads the SID from `RGRCClient`."
+        }
       ],
       "slices": [
-        {"path": "all/oc/zone/zoneplayer/gunit/linein_mute_tracker_gtest.cxx", "hunks": [0]},
-        {"path": "all/oc/zone/zoneplayer/gunit/linein_volume_policy_gtest.cxx", "hunks": [0, 1]},
-        {"path": "all/oc/zone/zoneplayer/gunit/meson.build", "hunks": [0]}
+        {
+          "path": "all/oc/zone/zoneplayer/gunit/linein_mute_tracker_gtest.cxx",
+          "hunks": [
+            0
+          ]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/gunit/linein_volume_policy_gtest.cxx",
+          "hunks": [
+            0,
+            1
+          ]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/gunit/meson.build",
+          "hunks": [
+            0
+          ]
+        }
       ]
     }
   ]

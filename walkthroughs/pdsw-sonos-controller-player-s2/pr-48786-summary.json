@@ -7,8 +7,8 @@
   "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/48786",
   "baseRef": "main",
   "headRef": "topic/SWPBL-263542",
-  "baseSha": "b8ce15e83ac15040ab0517f7a0dbce78a1a672e3",
-  "headSha": "29a2b7e22f1b81cf676266022925c382f1f48a2b",
+  "baseSha": "a055273bc834e23155e1265da2cff4bb1ecffaae",
+  "headSha": "f935ca258434cc3c9b0ec71144b117a88c9c002f",
   "changedFiles": 18,
   "fetchedFiles": 18,
   "truncated": false,
@@ -65,7 +65,7 @@
     {
       "filename": "all/oc/zone/zoneplayer/gunit/linein_mute_tracker_gtest.cxx",
       "status": "added",
-      "additions": 284,
+      "additions": 408,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
@@ -89,7 +89,7 @@
     {
       "filename": "all/oc/zone/zoneplayer/linein_mute_tracker.cxx",
       "status": "added",
-      "additions": 492,
+      "additions": 494,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
@@ -97,7 +97,7 @@
     {
       "filename": "all/oc/zone/zoneplayer/linein_mute_tracker.h",
       "status": "added",
-      "additions": 147,
+      "additions": 149,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
@@ -145,9 +145,9 @@
     {
       "filename": "all/oc/zone/zoneplayer/zp.cxx",
       "status": "modified",
-      "additions": 22,
-      "deletions": 5,
-      "hunks": 6,
+      "additions": 21,
+      "deletions": 1,
+      "hunks": 4,
       "hasPatch": true
     },
     {
