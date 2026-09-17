@@ -8,16 +8,24 @@
   "baseRef": "main",
   "headRef": "topic/PMA-32973-cloud-5-rest",
   "baseSha": "10bdfaef64a3438247a93465d832ccdcb6b25c4b",
-  "headSha": "525242a10615590e0795c0537737c10eeb4c1616",
-  "changedFiles": 9,
-  "fetchedFiles": 9,
+  "headSha": "6a2032f14e8277331de1ca673cc28aecb15a9281",
+  "changedFiles": 11,
+  "fetchedFiles": 11,
   "truncated": false,
   "noPatch": [],
   "files": [
     {
-      "filename": "Sources/MuseTransport/CloudControl/CloudRouting.swift",
+      "filename": "Sources/MuseTransport/Client+Connections.swift",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/CloudControl/CloudCommandPolicy.swift",
       "status": "added",
-      "additions": 65,
+      "additions": 38,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
@@ -25,7 +33,15 @@
     {
       "filename": "Sources/MuseTransport/CloudControl/ServiceTable+CloudControl.swift",
       "status": "modified",
-      "additions": 5,
+      "additions": 12,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/CloudControl/Target+CloudTarget.swift",
+      "status": "added",
+      "additions": 77,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
@@ -33,9 +49,9 @@
     {
       "filename": "Sources/MuseTransport/Connections/Connection.swift",
       "status": "modified",
-      "additions": 7,
+      "additions": 4,
       "deletions": 0,
-      "hunks": 2,
+      "hunks": 1,
       "hasPatch": true
     },
     {
@@ -57,9 +73,9 @@
     {
       "filename": "Sources/MuseTransport/Target.swift",
       "status": "modified",
-      "additions": 22,
-      "deletions": 9,
-      "hunks": 6,
+      "additions": 3,
+      "deletions": 0,
+      "hunks": 1,
       "hasPatch": true
     },
     {
@@ -73,7 +89,7 @@
     {
       "filename": "Tests/MuseTransportTests/CloudRoutingTests.swift",
       "status": "added",
-      "additions": 233,
+      "additions": 351,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
@@ -81,9 +97,9 @@
     {
       "filename": "Tests/MuseTransportTests/CloudSystemsTests.swift",
       "status": "modified",
-      "additions": 4,
+      "additions": 21,
       "deletions": 1,
-      "hunks": 2,
+      "hunks": 3,
       "hasPatch": true
     }
   ]
