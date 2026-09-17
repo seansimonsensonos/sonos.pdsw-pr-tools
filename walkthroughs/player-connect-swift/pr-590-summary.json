@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/player-connect-swift",
+  "pr": 590,
+  "title": "PMA-32681: Expire container pages superseded by their template",
+  "author": "joshruoffsonos",
+  "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/590",
+  "baseRef": "main",
+  "headRef": "feature/PMA-32681",
+  "baseSha": "2f6eb689cae6f0d8ea7e56483259d293620d7520",
+  "headSha": "2e48717f34c6e25373af4769237dcd57b58bb1e0",
+  "changedFiles": 6,
+  "fetchedFiles": 6,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "Sources/SonosContent/Utils/Http/Cache/StaleWhileRevalidateCache.swift",
+      "status": "modified",
+      "additions": 94,
+      "deletions": 1,
+      "hunks": 7,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/SonosContent/Utils/Http/HTTPURLResponse+Headers.swift",
+      "status": "modified",
+      "additions": 15,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/SonosContent/Utils/Http/URL+PathVariables.swift",
+      "status": "modified",
+      "additions": 26,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/SonosContentTests/Utils/Http/Cache/StaleWhileRevalidateCacheGenerationTests.swift",
+      "status": "added",
+      "additions": 154,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/SonosContentTests/Utils/Http/Session/HTTPURLResponse+HeadersTests.swift",
+      "status": "modified",
+      "additions": 44,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/SonosContentTests/Utils/Http/URLExtensionTests.swift",
+      "status": "modified",
+      "additions": 32,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    }
+  ]
+}

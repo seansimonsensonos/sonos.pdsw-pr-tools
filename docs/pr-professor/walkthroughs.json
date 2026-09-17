@@ -14,6 +14,20 @@
     "deletions": 140
   },
   {
+    "pr": 590,
+    "repo": "Sonos-Inc/player-connect-swift",
+    "title": "PMA-32681: Expire container pages superseded by their template",
+    "author": "joshruoffsonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/590",
+    "generated": "2026-09-16T00:00:00Z",
+    "steps": 7,
+    "page": "player-connect-swift/pr-590.html",
+    "files": 6,
+    "additions": 365,
+    "deletions": 1
+  },
+  {
     "pr": 570,
     "repo": "Sonos-Inc/player-connect-swift",
     "title": "PMA-32973: Route commands for cloud-only systems over MFE REST",
