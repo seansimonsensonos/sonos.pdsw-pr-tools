@@ -1,0 +1,325 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 48777,
+  "title": "SWPBL-274092: [player] Event-client fixes: blocking I/O in in-process observer callbacks, and the unbounded AVT write holds behind them (~520K households)",
+  "author": "ronkupersonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/48777",
+  "baseRef": "main",
+  "headRef": "topic/swpbl-274092-observer-blocking-io",
+  "baseSha": "74b668f9736b9b849fb9f7012db96f1df1f80fc4",
+  "headSha": "c2a07f73d90becf45313f6b09618e40829c127dd",
+  "changedFiles": 21,
+  "generated": "2026-09-21T15:10:00Z",
+  "steps": [
+    {
+      "id": "overview",
+      "title": "Five observer callbacks block, and everything behind them waits",
+      "covers": "the problem, what serialises delivery, and the shape of the change",
+      "body": [
+        "An in-process event is delivered to its observers one at a time. A callback that blocks therefore delays its peers, the next event of the same type, and event delivery in general. Telemetry puts stalls of 5 s or more at about **520,000 households** in 30 days.",
+        "Five callbacks do blocking work. Three wait on a driver, a cloud round trip, or `wpa_supplicant`. One waits on the AVT write lock, which delegation can hold for seconds. This change makes each of them return promptly.",
+        { "heading": "Four things serialise delivery" },
+        "This matters because it decides where the fix belongs. A framework change would address only part of it.",
+        {
+          "list": [
+            "**The delivery loop.** `notify` posts one task per event, and a `for` loop inside it visits the observers in turn (`subject.h:217`). Observers after the slow one wait. This is the peer stall.",
+            "**The per-type strand.** `s_strand` is one `asio::Strand` per event type (`subject.h:308`). The next event of that type reaches nobody until the current delivery finishes.",
+            "**`s_observerMutex`.** It is held across the callbacks, so it blocks `registerObserver` and `unregisterObserver` for that type.",
+            "**Thread occupancy.** The callback runs on one of two event-loop threads, so two slow callbacks on different strands stop all delivery."
+          ]
+        },
+        "Narrowing the mutex would fix only the third. Delivering to observers in parallel would fix the first, but it would drop in-order delivery per type and make every `onEvent` in the player safe for concurrent calls. Making the callbacks return promptly is the only change that reaches all four.",
+        { "heading": "Two ways to return promptly" },
+        "The site decides which one applies. A callback that does slow I/O hands the work to `RTimedJobManager`. A callback that only needs the AVT write lock fires a new request event instead, because that costs no thread.",
+        {
+          "svg": "<svg viewBox=\"0 0 760 300\" role=\"img\"><title>Delivery before and after the change</title><text class=\"d-cap\" x=\"8\" y=\"16\">BEFORE</text><rect class=\"d-box\" x=\"8\" y=\"30\" width=\"120\" height=\"34\" rx=\"4\"/><text class=\"d-sub\" x=\"18\" y=\"51\">GroupChangedEvent</text><line class=\"d-arrow\" x1=\"128\" y1=\"47\" x2=\"168\" y2=\"47\" marker-end=\"url(#ah)\"/><rect class=\"d-box\" x=\"168\" y=\"30\" width=\"70\" height=\"34\" rx=\"4\"/><text class=\"d-sub\" x=\"186\" y=\"51\">strand</text><line class=\"d-arrow\" x1=\"238\" y1=\"47\" x2=\"278\" y2=\"47\" marker-end=\"url(#ah)\"/><rect class=\"d-box\" x=\"278\" y=\"22\" width=\"470\" height=\"52\" rx=\"4\"/><text class=\"d-cap\" x=\"288\" y=\"38\">DELIVERY LOOP</text><rect class=\"d-box\" x=\"288\" y=\"44\" width=\"56\" height=\"22\" rx=\"3\"/><text class=\"d-sub\" x=\"302\" y=\"59\">obs 1</text><rect class=\"d-del\" x=\"350\" y=\"44\" width=\"92\" height=\"22\" rx=\"3\"/><text class=\"d-sub\" x=\"360\" y=\"59\">gm_impl0</text><rect class=\"d-box\" x=\"448\" y=\"44\" width=\"56\" height=\"22\" rx=\"3\"/><text class=\"d-sub\" x=\"462\" y=\"59\">obs 3</text><rect class=\"d-box\" x=\"510\" y=\"44\" width=\"56\" height=\"22\" rx=\"3\"/><text class=\"d-sub\" x=\"524\" y=\"59\">obs 4</text><text class=\"d-sub\" x=\"576\" y=\"59\">... 6 more</text><line class=\"d-arrow\" x1=\"396\" y1=\"74\" x2=\"396\" y2=\"104\" marker-end=\"url(#ah)\"/><rect class=\"d-del\" x=\"300\" y=\"104\" width=\"192\" height=\"30\" rx=\"4\"/><text class=\"d-sub\" x=\"310\" y=\"123\">waits for avt0 write lock</text><text class=\"d-sub\" x=\"506\" y=\"123\">obs 3 and 4 wait too</text><line class=\"d-rule\" x1=\"8\" y1=\"156\" x2=\"748\" y2=\"156\"/><text class=\"d-cap\" x=\"8\" y=\"180\">AFTER</text><rect class=\"d-box\" x=\"278\" y=\"190\" width=\"470\" height=\"52\" rx=\"4\"/><text class=\"d-cap\" x=\"288\" y=\"206\">DELIVERY LOOP</text><rect class=\"d-box\" x=\"288\" y=\"212\" width=\"56\" height=\"22\" rx=\"3\"/><text class=\"d-sub\" x=\"302\" y=\"227\">obs 1</text><rect class=\"d-add\" x=\"350\" y=\"212\" width=\"92\" height=\"22\" rx=\"3\"/><text class=\"d-sub\" x=\"360\" y=\"227\">gm_impl0</text><rect class=\"d-box\" x=\"448\" y=\"212\" width=\"56\" height=\"22\" rx=\"3\"/><text class=\"d-sub\" x=\"462\" y=\"227\">obs 3</text><rect class=\"d-box\" x=\"510\" y=\"212\" width=\"56\" height=\"22\" rx=\"3\"/><text class=\"d-sub\" x=\"524\" y=\"227\">obs 4</text><text class=\"d-sub\" x=\"576\" y=\"227\">... 6 more</text><text class=\"d-sub\" x=\"576\" y=\"206\">none of them wait</text><line class=\"d-arrow\" x1=\"396\" y1=\"242\" x2=\"396\" y2=\"266\" marker-end=\"url(#ah)\"/><rect class=\"d-add\" x=\"300\" y=\"266\" width=\"192\" height=\"30\" rx=\"4\"/><text class=\"d-sub\" x=\"310\" y=\"285\">AvtDeferredWorkEvent</text><text class=\"d-sub\" x=\"506\" y=\"285\">its own strand takes the lock</text><defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\"><path class=\"d-head\" d=\"M 0 0 L 10 5 L 0 10 z\"/></marker></defs></svg>"
+        },
+        {
+          "glossary": [
+            { "term": "AVT", "def": "`RAVTMediaRenderer`, the AVTransport service. Play, pause, seek, URI dispatch and queue management." },
+            { "term": "CHSRC", "def": "`RChannelSource`, the audio source. It frames, encodes and transmits audio to the group." },
+            { "term": "CHSNK", "def": "`RChannelSink`, the audio sink. It decodes, syncs and writes to the output stream." },
+            { "term": "HTAP", "def": "The home-theatre audio path. On a player with a TV input it runs beside CHSRC, and the two must stop in order." },
+            { "term": "avt0", "def": "The AVT read-write lock. Delegation holds it for write across a crossfade sleep and a UPnP action." },
+            { "term": "strand", "def": "An `asio::Strand`. It serialises the tasks posted to it, which is what gives in-order delivery per event type." },
+            { "term": "VLI", "def": "Virtual line-in, the path an AirPlay session uses." },
+            { "term": "TRANSITION_TIMEDOUT", "def": "A `TransitionResult` meaning the channel-source transition is in flight, not that it failed. The AVT reports it to its client as success." },
+            { "term": "RTimedJobManager", "def": "One serialized thread that runs registered jobs at second resolution. It already does blocking network work." }
+          ]
+        },
+        { "steplist": true },
+        { "filemap": true }
+      ],
+      "slices": []
+    },
+    {
+      "id": "the-request-event",
+      "title": "A new event carries work that needs the AVT lock",
+      "covers": "the interface the later steps use",
+      "body": [
+        "Read this first. Three later steps fire this event or handle it.",
+        "`AvtDeferredWorkEvent` is a request, not a notification. A callback that needs the AVT write lock fires it and returns. A handler on this event's own strand then takes the lock and does the work. The pattern follows `WakeOnLANRequestEvent`, which this codebase already uses to ask for work.",
+        "The enum names the work, so the two observers can share one event type. `RGMZonePlayer` owns `GroupTxConfig`, and the AVT owns `TvTransitionAfterChsrcSettle`. Each handler ignores the other's value.",
+        { "note": "This does not make the wait free. The handler still occupies one of the two event-loop threads while it waits for the lock. What it buys is that the peers of the original event, and the next delivery of that event, no longer wait. The header says so, and a reviewer should hold the change to that claim and no more." },
+        "`ChsrcEvent` gains `TRANSITION_SETTLED` in the same spirit. The channel source fires it when a transition that already reported `TRANSITION_TIMEDOUT` reaches a settled state.",
+        "The two headers are small. Read the doc comments, because the rest of the walkthrough relies on the distinction they draw."
+      ],
+      "slices": [
+        { "path": "all/oc/zone/common/avt_deferred_work_evt.h", "hunks": "all", "note": "the whole new file: the rationale, the enum, and the event" },
+        { "path": "all/oc/zone/zoneplayer/chsrc_events.h", "hunks": [0], "note": "one new ChsrcEvent type" }
+      ]
+    },
+    {
+      "id": "site-1-cloud-registration",
+      "title": "Cloud registration stops asking the wifi driver mid-reconfigure",
+      "covers": "251,113 households, p95 19,965 ms — the largest single win",
+      "body": [
+        "`onEvent(DeviceNetInterfaceStateEvent)` reached `readStationWifiInfo()`, which calls `WiFiFuncsGetState()`. The event is a network-interface state change, so the callback asked the wifi driver for station state exactly while that driver was reconfiguring.",
+        "On shipping players that call is a generic-netlink round trip to an in-kernel module. It opens a fresh socket, makes two kernel round trips, and runs an untimed blocking receive loop, all serialised behind the global `genl_lock`. The 20 s ceiling comes from the driver, not from this code.",
+        "All eleven `CloudRegistration::onEvent` overloads reach the same call through `fireCloudRegistrationEventLocked()`.",
+        { "heading": "The fix reads the cache the poll already fills" },
+        "`makeMuseCloudRegistrationStatus()` now reads `m_lastWifiBssid` and `m_lastWifiSignalStrength`. The 15-minute `pollWifiStation` job already fires a registration event when either value changes, so the cache loses no information.",
+        "Three details carry the change, and each one is a place to look closely.",
+        {
+          "list": [
+            "**The poll drops the mutex for the driver read**, then takes it again and re-checks before it caches. Holding it across the read would make the fix useless, because every `onEvent` in the class takes that mutex.",
+            "**The cache is cleared when polling stops.** Without that, a station to non-station to station change republishes the previous network's BSSID, because registration fires before the first poll of the new network.",
+            "**The first poll waits `WIFI_POLL_SETTLE_SECS`, five seconds.** Polling immediately would hit the driver at the moment that made the poll wanted, which is when it blocks longest."
+          ]
+        },
+        "`shouldPollWifiLocked()` is new and names the condition in one place, because the schedule path and the poll itself both need it.",
+        "One open question a reviewer should weigh. A roam between two access points keeps the connection type at station, so the schedule path takes neither the reschedule branch nor the clear branch. The cached BSSID then describes the previous access point until the next poll, up to 15 minutes. `bssid` is not in the required-data set, so registration still goes out — with the old value. Whether that matters depends on what consumes BSSID, which this change does not establish."
+      ],
+      "slices": [
+        { "path": "all/oc/zone/common/cloudregistration.cxx", "hunks": [1], "note": "the driver read becomes a cache read" },
+        { "path": "all/oc/zone/common/cloudregistration.cxx", "hunks": [2, 3, 4], "note": "the new predicate, the settle delay, and clearing the cache when polling stops" },
+        { "path": "all/oc/zone/common/cloudregistration.cxx", "hunks": [5], "note": "the poll: read with the mutex released, then re-check before caching" },
+        { "path": "all/oc/zone/common/cloudregistration.cxx", "hunks": [0], "note": "WIFI_POLL_SETTLE_SECS and why it is not zero" },
+        { "path": "all/oc/zone/common/cloudregistration.h", "hunks": "all" }
+      ]
+    },
+    {
+      "id": "site-1b-wireless-network-status",
+      "title": "WirelessNetworkStatus hands the same driver read to its existing job",
+      "covers": "21,878 households, p95 20,000 ms",
+      "body": [
+        "This callback reached the same driver through `updateStatus()`, by a path of its own. It now schedules `modZPPollWirelessNetworkStatus`, the timed job that `onSubscribe` already uses, and returns.",
+        "The callback already returned early when the netmode had not changed, so only the change case pays anything.",
+        "Two things here deserve a reviewer's attention, and neither is settled by the diff. The job carries `TJR_FLAG_DISABLE_IN_OLG_MODE` and does not carry `TJR_FLAG_RUN_WITH_RECOVERY_AP`, so the timed-job loop skips it off-LAN and on a recovery access point. The inline `updateStatus()` had no such gate. The return value of the schedule call is also not checked here, while the sibling deferral in this same PR logs its result."
+      ],
+      "slices": [
+        { "path": "all/oc/zone/zoneplayer/wirelessnetworkstatus.cxx", "hunks": [0] }
+      ]
+    },
+    {
+      "id": "site-2-gain-trim",
+      "title": "A bonded secondary stops making an unconditional Muse round trip",
+      "covers": "136,686 households, and the smallest change in the PR",
+      "body": [
+        "On a bonded secondary, `updateLocalZoneMemberGainTrimdBSetting()` sends gain trim to the primary by design. It made that synchronous Muse call with no check that the value had changed.",
+        "The event is not change-driven. `RRCMediaRenderer::saveSettings()` re-fires it on every rendering-settings flush, not only when gain trim moves, which is why 27.9 million records sit at a median of 156 ms.",
+        "The function already reads the current member settings into `zms`, so the fix is one comparison and an early return. The primary branch applied the same comparison already, inside `updateZoneMemberGainTrimDBSetting()`, so this restores a symmetry that existed on one side only.",
+        "Two points of correctness. An unset `std::optional` never compares equal, so a player with no gain trim recorded yet still sends its first update. The comparison is exact because the value is not computed here; it propagates unchanged from the renderer's own `double`.",
+        "Nothing follows the branch except the return, so the early return skips only the push."
+      ],
+      "slices": [
+        { "path": "all/oc/zone/zoneplayer/zones_mgr.cxx", "hunks": [0] }
+      ]
+    },
+    {
+      "id": "site-3-gm-impl",
+      "title": "gm_impl asks for the AVT work instead of waiting for the lock",
+      "covers": "101,989 households, p95 20,119 ms — the first user of the new event",
+      "body": [
+        "This callback is different from the others. It does no I/O. `updateSourceTXConfig(false)` counts valid entries in a fixed array, does one IP lookup, and picks unicast or multicast. That is microseconds of work.",
+        "It was slow because it took the AVT write lock first, and delegation holds that lock across a crossfade sleep, an unbounded channel-source transition, and a UPnP action with a 45 s client timeout. The callback was not doing slow work. It was parked on a mutex.",
+        "It now fires `AvtDeferredWorkEvent` with `GroupTxConfig` and returns. `GroupChangedEvent` has ten observers, so nine peers stop waiting.",
+        { "heading": "Worth confirming against the telemetry" },
+        "The body of this callback runs only when `gce.m_vliGrpId.has_value()`. That field is set in one place, `topology.cxx:972`, when the local player sees a remote player's `GM_HASCHANGED_VLI_GROUP_ID`. Ordinary grouping and delegation set only `m_numberOfMembers`. So this site fires for virtual line-in group changes, which narrows who the 101,989 households are. The PR does not close that question.",
+        { "heading": "One callback is deliberately left inline" },
+        "`onEvent(TopologyGroupMemberRemovedEvent)` accounts for 18,617 households and is not changed. gm_impl is its only observer, so no peer is stalled, and the only cost is thread occupancy.",
+        "Deferring it would open a lost-rejoin window. The member table would be changed after a topology snapshot taken on another thread, and `onEvent(TopologyGroupMemberPresentEvent)` does nothing while the member is still in the table. A member that rejoined in between could be removed and never added back. Closing that needs the check and the change under one lock, which is more risk than the thread occupancy is worth.",
+        "A reviewer should also note what this does not fix. The new handler still waits for the lock, and it holds an event-loop thread while it waits."
+      ],
+      "slices": [
+        { "path": "all/oc/zone/zoneplayer/gm_impl.cxx", "hunks": [2], "note": "the callback fires the request; the new handler does the work under the lock" },
+        { "path": "all/oc/zone/zoneplayer/gm_impl.cxx", "hunks": [0, 1], "note": "register and unregister for the new event type" },
+        { "path": "all/oc/zone/zoneplayer/gm_impl.h", "hunks": "all" }
+      ]
+    },
+    {
+      "id": "site-5-netsettings",
+      "title": "SSID protection leaves the delivery thread, and the wpa_supplicant wait gets a deadline",
+      "covers": "48,237 households at a median of 10,002 ms — deterministic, not a tail",
+      "body": [
+        "A median of about 10,002 ms means nearly every occurrence is a hard ten seconds. That points at a fixed timeout rather than variable load.",
+        "The source is `protectCurrentSsid()`, which asks `wpa_supplicant` which network the player is on. `wpa_ctrl_request()` polls with a 10 s timeout, and two paths re-enter the loop with a fresh budget: `EINTR`, and an unsolicited `wpa_supplicant` message, which arrives routinely during a scan or a roam. The worst case is unbounded.",
+        "Both callbacks now call `unregisterObserver` synchronously and then schedule a timed job. The timed-job thread is acceptable here because it already does blocking network work — `renewSubs` issues a UPnP SUBSCRIBE — and SSID-protection latency does not matter.",
+        { "heading": "Why the C file changes too" },
+        "The timed-job thread is single and serialized, and it also runs subscription renewal. An unbounded wait there moves the stall rather than removing it. So the receive loop gets one deadline instead of a fresh timeout per poll, and returns the existing `-2` when the budget is gone. Both in-tree callers already handle a negative return.",
+        "Upstream will not fix this. The unbounded re-arm is original hostap behaviour: the `select()` version that this replaced reset its `timeval` inside the loop. wpa_supplicant 2.10, which this image already builds as a separate recipe, has the same per-iteration reset. It does bound its send retry with `os_reltime_expired()`, so the deadline is upstream's own idiom applied where it was missed.",
+        { "note": "Read the bound precisely. The deadline covers the receive loop and nothing above it. The send retry at `retry_send` keeps its own budget of up to five one-second sleeps, so the worst case for `wpa_ctrl_request()` as a whole is about 15 s, not 10 s. The comment in the file says this. Note also that the image contains two `wpa_ctrl` implementations, and only the vendored `libwifi` copy that anacapa links is patched." },
+        "One consequence is worth weighing. `protectCurrentSsidTimedJob` sets its next run to `LONG_MAX`, and re-arming comes only from the next netstartd message. A single timeout therefore uses the only attempt for that arming, and the SSID stays unprotected until something re-arms it."
+      ],
+      "slices": [
+        { "path": "all/oc/zone/common/netsettings_mgr.cxx", "hunks": [0], "note": "both callbacks unregister, then schedule" },
+        { "path": "all/oc/zone/common/netsettings_mgr.h", "hunks": [0] },
+        { "path": "all/oc/zone/zoneplayer/mod_zp.cxx", "hunks": "all", "note": "the job is registered dormant at LONG_MAX; addJob must run before scheduleJobNow will find it" },
+        { "path": "all/cc/wifi/libwifi/wpa_ctrl.c", "hunks": [1], "note": "one deadline for the receive loop; read the comment on what it does not cover" },
+        { "path": "all/cc/wifi/libwifi/wpa_ctrl.c", "hunks": [0], "note": "the include for clock_gettime" }
+      ]
+    },
+    {
+      "id": "chsrc-bound",
+      "title": "The channel-source transition wait gets a bound, seven years late",
+      "covers": "why a 2018 experiment was never finished, and what the bound exposes",
+      "body": [
+        "`MUSE_CHSRC_TRANSITION_TIMEOUT_MILLIS` was aliased to `WAIT_FOR_TRANSITION`, the unbounded value, in 2018. The comment says it was disabled \"for the next mainline alpha\" to test whether a bounded wait caused the SWPBL-113034 watchdogs. Nobody revisited it, and the alias then stood unchanged across the whole git history. SWPBL-110209 was filed for the regression that cost.",
+        "The bound was not the 2018 root cause. The AVT treated `TRANSITION_TIMEDOUT` as plain success and carried on with its local sequencing, so a timed-out pause moved the TV path while the channel source was still playing. That stopped HTAP before CHSNK had stopped. Every device on that ticket had a TV input.",
+        "The constant has nine live call sites through `internalPlay` and `internalPause`. Only the bool-returning `RChannelSource::enterState` hard-codes the unbounded value.",
+        { "heading": "The client answer and the local sequencing are now separate" },
+        "The client still gets success promptly, because SWPBL-110209 needs that. The TV transition is held back instead: `internalPause` records the deferral rather than calling `transitionTvTo` at the end of the function.",
+        "`bChsrcTransitionSettled` is the local guard for that, and `m_bTvPauseDeferred` is the request the later handler reads. The next step shows how the request is completed.",
+        { "note": "The bound is 5 s: below the roughly 6 s cloud-caller timeout in SWPBL-110209, and far above a healthy transition. A reviewer should check that choice against the slowest legitimate transition they know of, because a bound that is too tight turns normal behaviour into a deferral on every pause." },
+        "One scope question. All nine call sites are Muse command handlers, not observer callbacks. Re-enabling a branch that has been dead for seven years is the largest behaviour change in this PR, and it is reasonable to ask whether it belongs here or on its own ticket with its own soak."
+      ],
+      "slices": [
+        { "path": "all/oc/zone/zoneplayer/avt_impl.cxx", "hunks": [0], "note": "the constant, and the 2018 comment it replaces" },
+        { "path": "all/oc/zone/zoneplayer/avt_impl.cxx", "hunks": [8, 9, 10], "note": "internalPause: record the deferral, and hold back the TV transition" }
+      ]
+    },
+    {
+      "id": "dropped-command",
+      "title": "Bounding the wait exposed a dropped-command defect",
+      "covers": "a request that nothing recorded, and a result that described a different transition",
+      "body": [
+        "`m_state` is the only place a state-change request can be recorded. A caller writes `RCSRCS_TRANSITION_TO_X` into it and waits for the channel-source thread to reach `X`.",
+        "The guard that protects a transition in progress had no `else`. A request that arrived mid-transition was discarded in silence, and the caller then received a result describing the **other** transition. For a bounded caller that result is `TRANSITION_TIMEDOUT`, which the AVT reports as success.",
+        "So a play issued during a slow pause was dropped, cost the caller its whole timeout, and still reported success. The player stayed paused and no error was raised. A second press worked, because by then `m_state` was settled. The symptom is \"the first press did nothing\".",
+        "The code is original mainline, present at the 2020 git import, so this is design behaviour rather than a recent regression. Before this PR the bounded branch was unreachable, so every caller took the honest-error path instead.",
+        { "heading": "What the fix does" },
+        {
+          "list": [
+            "It computes one absolute deadline for both waits, so the settle wait and the transition wait share the caller's budget instead of each getting a whole one.",
+            "It waits for the source to settle, then records the request. Only a bounded caller waits, because an unbounded settle wait would hold the AVT write lock for as long as the transition in progress takes.",
+            "It separates the two kinds of failure. `TRANSITION_TIMEDOUT` now means a transition in flight targets what the caller asked for. `TRANSITION_FAIL` means nothing in flight will satisfy the request."
+          ]
+        },
+        "The inline condition that listed the five settled states is replaced by a named predicate, so the set has one definition. `isSettled` is a lambda shared by the wait and the result, so those two cannot drift apart.",
+        "Two deliberate choices to check. The result of the settle wait is not used, because the gate below re-reads `m_state` under the same mutex, which is the authoritative test. A failing `clock_gettime` returns `TRANSITION_FAIL` rather than waiting against a deadline in the past, which would report `TIMEDOUT` on every bounded transition without waiting at all.",
+        { "note": "One pre-existing defect is left alone and named in the PR body. The bookkeeping above the decision — `m_bCallbackOnPlayEnd`, `m_lAVTContextId`, the error policy — runs before the request is recorded, and the settle wait releases `m_mutex` between the two. A second caller entering during that window overwrites those fields. Moving them would change behaviour on the early-return paths, so it stays for another change." }
+      ],
+      "slices": [
+        { "path": "all/oc/zone/zoneplayer/chsrc.cxx", "hunks": [2], "note": "the shared deadline and the settle wait; the comments carry the reasoning", "focus": { "side": "new", "from": 807, "to": 867 } },
+        { "path": "all/oc/zone/zoneplayer/chsrc.cxx", "hunks": [3], "note": "the inline five-state condition becomes the named predicate" },
+        { "path": "all/oc/zone/zoneplayer/chsrc.cxx", "hunks": [4, 5], "note": "the predicate wait, the corrected sense, and the honest result mapping" }
+      ]
+    },
+    {
+      "id": "settle-notification",
+      "title": "The held-back TV transition is completed later, and revalidated first",
+      "covers": "how a deferred pause finishes, and the four defects a review of this branch found",
+      "body": [
+        "`switchState()` fires one `TRANSITION_SETTLED` when a transition that reported `TIMEDOUT` reaches a settled state. `onEvent(ChsrcEvent)` turns that into `AvtDeferredWorkEvent`, and the handler takes the AVT write lock and finishes the TV transition.",
+        "The handler revalidates rather than replays. The pause was reported to the client seconds earlier, so the source may have been asked to play again since. It reads the current state and decides from there.",
+        { "heading": "Four defects a code review of this branch found" },
+        "These are worth a careful read, because three of them were introduced by the earlier commits of this same PR and the fixes are subtle.",
+        {
+          "list": [
+            "**`notifyOne` became `notifyAll`.** `int_enterState` now parks up to three waiters on `m_condStateChanged` with three different exit conditions, and `Cond::waitUntilWithPredicate` loops on its predicate. A waiter woken with a false predicate sleeps again and consumes the token. `notifyOne` could therefore leave the settled waiter asleep — with no deadline at all on the unbounded path `kill()` takes.",
+            "**The revalidation predicate.** `isCSStatePlaying()` is false for `RCSRCS_TRANSITION_TO_PAUSED` and `RCSRCS_TRANSITION_TO_STOPPED`, which are exactly the states where the source has not stopped feeding. Using it moved the TV path mid-transition, which is the HTAP-before-CHSNK order this deferral exists to avoid. The handler now asks whether the source has settled, through the new `isCSStateSettled()`.",
+            "**The settle latch was one-way.** It fired only on the exact state requested, but the channel source redirects a transition in flight: a cloud-queue error, a content expiry, a framer error and the end of the queue all reach `RCSRCS_STOPPED`. A pause that was overtaken left the TV transition held back for the life of the object. Any settled state now fires it.",
+            "**A discarded `clock_gettime` result**, covered in the previous step."
+          ]
+        },
+        "The handler has three branches, and the middle one is the interesting case. When the source is still in a transition it logs and **leaves the request armed**, because the transition running now is a newer request that will fire its own notification. Clearing the flag there would swallow that newer request's deferral as well.",
+        "A reviewer should push on the residual risk in that branch. Leaving the request armed relies on the newer transition also timing out. If the newer pause settles promptly it does the TV transition inline, and the flag survives until some later timed-out transition settles. The result is a redundant transition to a state the TV path already holds, not a desync — but it is a loose end, and closing it properly probably needs a counter rather than a bool.",
+        "The two `gunitSet`/`gunitIs` accessors are test seams, beside the two that already exist in that block. They are needed because `internalPause` arms the request only on a transition that exceeds 5 s, which a test cannot arrange without sleeping that long.",
+        { "heading": "One gate is deliberately narrower than the others" },
+        "The four new deferral sites carry `SONOS_ARCH_ATTR_HAS_TV_INPUT || SONOS_IS_GUNIT_BUILD`, the hatch `transitionTvTo()` and `htSetTVPlaybackMode()` already use, so the mechanism compiles on amd64 and can be tested without a TV input.",
+        "`bChsrcTransitionSettled` keeps the bare arch gate. Enabling that one on a gunit build would call `transitionTvTo()` on every pause and move the stream-GC state the existing pause tests assert on. That is why the single `#if` in the `TRANSITION_TIMEDOUT` case became two."
+      ],
+      "slices": [
+        { "path": "all/oc/zone/zoneplayer/chsrc.cxx", "hunks": [6], "note": "the one-shot notification, fired on any settled state, plus notifyAll" },
+        { "path": "all/oc/zone/zoneplayer/chsrc.cxx", "hunks": [1], "note": "the same notifyAll reasoning on the kill path" },
+        { "path": "all/oc/zone/zoneplayer/chsrc.cxx", "hunks": [0, 7], "note": "the state predicates: inFlightTarget, isTransitionInFlight, isCSStateSettled" },
+        { "path": "all/oc/zone/zoneplayer/chsrc.h", "hunks": "all", "note": "the shared predicate and the pending-notify slot" },
+        { "path": "all/oc/zone/zoneplayer/avt_impl.cxx", "hunks": [3], "note": "the ChsrcEvent case, and the handler with its three branches" },
+        { "path": "all/oc/zone/zoneplayer/avt_impl.cxx", "hunks": [1, 2, 4], "note": "register, unregister, and the two test seams" },
+        { "path": "all/oc/zone/zoneplayer/avt_impl.h", "hunks": "all" }
+      ]
+    },
+    {
+      "id": "upnp-notify-fast-path",
+      "title": "An inbound NOTIFY no longer takes the AVT lock to ask whether it is ours",
+      "covers": "an independent fix, found in the same code",
+      "body": [
+        "Every inbound UPnP NOTIFY reached `handlePossibleAudioInputEvent` and `handlePossibleVLIEvent` first, and nearly all of them belong to another handler. Both took the AVT lock for read just to ask \"is this event for me?\".",
+        "So any thread holding that lock for write parked the whole NOTIFY worker pool. The player accepted its peers' connections and answered none of them. To a peer that looks like a black hole, and the peer burns its own eventing deadline waiting.",
+        "`RUpnpClient::isLogicalSID()` answers from an atomic instead. The write side keeps the lock it already had — `RSubscriptionRenewal`'s mutex orders the writers — and the atomic exists only so readers need no lock. A SID that does not parse stores 0, which matches nothing.",
+        "The `+ 1` in `m_logicalSIDPlusOne` is not decoration. `RSubscriptionRenewal` numbers logical SIDs from zero, so zero has to stay available as \"no subscription\".",
+        "One thing to look at closely. Both the store and the load use `std::memory_order_relaxed`, and the string buffer is written on the line before the store. On a weakly ordered target a reader could see the new number with the old string. The callers still re-check with `strcmp` under the lock, so the effect would be a NOTIFY claimed and then dropped rather than misrouted. A release store paired with an acquire load would close the window at no measurable cost on this path."
+      ],
+      "slices": [
+        { "path": "all/oc/protocol/client/include/common_client.h", "hunks": "all", "note": "the new question, and why the value is offset by one" },
+        { "path": "all/oc/protocol/client/src/common_client.cxx", "hunks": [2], "note": "the write side, under the caller's existing mutex" },
+        { "path": "all/oc/protocol/client/src/common_client.cxx", "hunks": [0, 1, 3], "note": "copy, assign and unsubscribe reset the atomic" },
+        { "path": "all/oc/zone/zoneplayer/avt_impl.cxx", "hunks": [5, 6], "note": "the two callers lose their read lock" }
+      ]
+    },
+    {
+      "id": "gcq-inverted-wait",
+      "title": "An inverted wait result, and a second bug behind it",
+      "covers": "a second independent fix, unrelated to observer blocking",
+      "body": [
+        "`waitForRefreshTxForAccount()` assigned `Cond::waitFor()`'s result straight to `bTimedOut`. That inverts it: `waitFor` returns true when the wait was **signalled**. Both arms of the loop therefore ran backwards. A genuine failure reported a timeout, and a real timeout reported success.",
+        "Correcting the sense exposed a second bug that the first one hid. The remaining-time recomputation subtracted elapsed-since-start from a budget that had already been reduced, so repeated signals made the wait expire early. The remainder is now computed from the original budget.",
+        "The inversion arrived with the sonos-concurrency conversion in `955c8edaf76`. The function it replaced wrote the flag as an out-parameter, and the new one returns the opposite sense.",
+        "This has nothing to do with observer blocking. It is easy to split onto its own PR if a reviewer would rather see it separately."
+      ],
+      "slices": [
+        { "path": "all/oc/zone/zoneplayer/gcq_cprovider.cxx", "hunks": [1], "note": "the corrected sense, and the remainder computed from the original budget" }
+      ]
+    },
+    {
+      "id": "tests",
+      "title": "What the tests pin down, and what they do not",
+      "covers": "five new cases, and one branch left uncovered on purpose",
+      "body": [
+        "The channel-source tests run against a live source, so they assert the state it reaches rather than the interleaving. That keeps them correct whichever thread wins.",
+        {
+          "list": [
+            "`PlayDuringUnsettledPauseIsNotDropped` — a zero-timeout pause leaves the source in a transition, then a play arrives. With the settle wait removed this test fails and takes **5521 ms**, because the discarded play waits out its whole budget on a predicate that can never match. With the fix it passes in **21 ms**.",
+            "`DuplicatePauseWhileTransitioningToPausedIsNotFailure` — pins the coalescing case that the `FAIL` correction must not break. Only `timeoutMillis == 0` reaches the branch under test.",
+            "`UnsettledPauseReportsTimedOutThenCompletes` — covers the bounded branch that was dead while the constant aliased `WAIT_FOR_TRANSITION`, and pins the distinction the AVT depends on.",
+            "`DeferredTvPauseRunsWhenTheSourceHasSettled` and `DeferredTvPauseIsDroppedWhenTheSourcePlaysAgain` — the two answers revalidation can give from a settled source, driven through the handler. Each asserts the stream-GC state as well as the flag, because the flag alone cannot tell them apart: both branches consume the request.",
+            "`ATransitionIsNotSettledAlthoughItIsNotPlaying` — pins the predicate distinction across all nine states, which is the distinction the revalidation defect turned on.",
+            "`ForeignNotifyDoesNotWaitOnAvtWriteLock` and `ChsrcEventHandlerDoesNotWaitOnAvtWriteLock` — hold the write lock on one thread, then time the answer on another."
+          ]
+        },
+        { "note": "The two `DeferredTvPause` tests would not have caught the revalidation defect. Both drive a settled source, and the old predicate passes both. Their value is that the mechanism is not inert and does not pause the TV path when the source resumed. The defect lives in the third branch — a source still mid-transition — and that branch has no end-to-end test. Parking a live channel source in a transition for the length of an assertion is a race, and `RChannelSource` has no test seam to force a state. The branch rests on the predicate test and on reading the code." },
+        "Two notes on the timing tests. `ASSERT_TRUE` in a body that owns a joinable `std::thread` calls `std::terminate` on failure, which aborts the whole suite instead of failing one case; the sibling test 52 lines earlier uses `EXPECT_TRUE` for the same check. The file also uses `std::thread`, `std::atomic` and `std::chrono` while its own include block lists only `<memory>`, `<stddef.h>` and `<string>`, so it compiles on a transitive chain it never asked for."
+      ],
+      "slices": [
+        { "path": "all/oc/zone/zoneplayer/gunit/chsrc_runtest_gtest.cxx", "hunks": [0], "note": "the three channel-source cases, with the negative-control numbers in the comments" },
+        { "path": "all/oc/zone/zoneplayer/gunit/avt_gtest.cxx", "hunks": [0], "note": "the deferral cases and the predicate case" },
+        { "path": "all/oc/zone/zoneplayer/gunit/avt_gtest.cxx", "hunks": [1], "note": "the two lock-timing cases; note ASSERT_TRUE beside a joinable thread" }
+      ]
+    },
+    {
+      "id": "the-rest",
+      "title": "The rest",
+      "covers": "everything the steps above did not show",
+      "body": [
+        "Two hunks remain. Neither changes the behaviour this PR is about.",
+        "The `WakeOnLANRequestEvent` call in `internalPlay` is moved, not added. It sat in one arm of a switch and now runs once after it, on the success path. The move became visible because the bounded wait made a previously dead result reachable.",
+        "The `gcq_cprovider.cxx` copyright line is reformatted. It is a stray edit in a file this PR changes for other reasons, and it carries no behaviour."
+      ],
+      "slices": [
+        { "path": "all/oc/zone/zoneplayer/avt_impl.cxx", "hunks": [7], "note": "the WakeOnLAN request consolidated to one call site after the switch" },
+        { "path": "all/oc/zone/zoneplayer/gcq_cprovider.cxx", "hunks": [0], "note": "copyright line reformat only" }
+      ]
+    }
+  ]
+}

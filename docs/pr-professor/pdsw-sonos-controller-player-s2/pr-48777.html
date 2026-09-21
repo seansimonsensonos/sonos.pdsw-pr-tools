@@ -1,0 +1,1106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>PR Professor</title>
+<style>
+:root {
+  --surface: #fcfcfb;
+  --plane: #f9f9f7;
+  --ink: #0b0b0b;
+  --ink2: #52514e;
+  --muted: #898781;
+  --rule: #e4e3de;
+  --grid: #e1e0d9;
+  --good: #0ca30c;
+  --warning: #fab219;
+  --serious: #ec835a;
+  --critical: #d03b3b;
+  --serious-ink: #a4451c;
+  --critical-ink: #a52a2a;
+  --accent: #2563a8;
+  --add-bg: #e6ffec;
+  --add-gutter: #ccffd8;
+  --add-ink: #0a5c1f;
+  --del-bg: #ffebe9;
+  --del-gutter: #ffd7d5;
+  --del-ink: #82071e;
+  --hunk-bg: #eef3f9;
+  --hunk-ink: #52514e;
+  --focus-bar: #d9a300;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --surface: #1a1a19;
+    --plane: #0d0d0d;
+    --ink: #ffffff;
+    --ink2: #c3c2b7;
+    --muted: #898781;
+    --rule: #302f2c;
+    --grid: #2c2c2a;
+    --serious-ink: #ec835a;
+    --critical-ink: #f07575;
+    --accent: #7fb0e8;
+    --add-bg: #12261c;
+    --add-gutter: #1b4523;
+    --add-ink: #7ee787;
+    --del-bg: #2b1416;
+    --del-gutter: #5a1d21;
+    --del-ink: #ff9b95;
+    --hunk-bg: #1d2430;
+    --hunk-ink: #a9a8a2;
+    --focus-bar: #b08800;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--plane);
+  color: var(--ink);
+  font: 14px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); }
+code, .mono, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.hidden { display: none !important; }
+
+/* ---------------------------------------------------------------- chrome */
+.top {
+  position: sticky; top: 0; z-index: 30;
+  background: var(--surface);
+  border-bottom: 1px solid var(--rule);
+  padding: 10px 20px;
+}
+.topline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; max-width: 1400px; margin: 0 auto; }
+h1 { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+h1 .prno { color: var(--muted); font-weight: 400; }
+/* The ticket key and the PR number are links, but the heading should still read as a
+   heading: they take its colour and only underline on hover or keyboard focus. */
+h1 a { color: inherit; text-decoration: none; }
+h1 a:hover, h1 a:focus-visible { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.sub { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.spacer { flex: 1 1 auto; }
+button, select, input {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 6px; padding: 3px 9px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid var(--rule); border-radius: 999px; padding: 1px 9px;
+  font-size: 12px; color: var(--ink2); background: var(--surface); white-space: nowrap;
+}
+.chip.add { color: var(--add-ink); }
+.chip.del { color: var(--del-ink); }
+.bar { height: 3px; background: var(--grid); border-radius: 2px; overflow: hidden; max-width: 1400px; margin: 8px auto 0; }
+.bar > i { display: block; height: 100%; background: var(--good); width: 0; transition: width 0.2s; }
+
+/* ---------------------------------------------------------------- layout */
+.shell { display: grid; grid-template-columns: 268px minmax(0, 1fr); gap: 28px; max-width: 1400px; margin: 0 auto; padding: 20px; }
+@media (max-width: 900px) { .shell { grid-template-columns: minmax(0, 1fr); gap: 12px; } .rail { position: static !important; max-height: none !important; } .card > .fh { position: static; } }
+
+.rail { position: sticky; top: calc(var(--topH, 62px) + 14px); align-self: start; max-height: calc(100vh - var(--topH, 62px) - 34px); overflow: auto; font-size: 13px; }
+.rail h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+.rail ol { list-style: none; margin: 0 0 16px; padding: 0; counter-reset: step; }
+.rail li { counter-increment: step; }
+.rail a.st {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px;
+  padding: 5px 8px; border-radius: 6px; color: var(--ink2); text-decoration: none; border-left: 2px solid transparent;
+}
+.rail a.st:hover { background: var(--surface); }
+.rail a.st.on { background: var(--surface); border-left-color: var(--accent); color: var(--ink); font-weight: 500; }
+.rail a.st .n { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.rail a.st.done .n::after { content: "✓"; color: var(--good); }
+.rail a.st.done .n i { display: none; }
+.rail .files { color: var(--muted); font-size: 11.5px; margin: 1px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jump { width: 100%; margin-bottom: 14px; }
+
+/* ---------------------------------------------------------------- panels */
+.panel, .card { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
+.panel { padding: 14px 16px; margin-bottom: 14px; }
+.panel h2 { font-size: 14px; margin: 0 0 8px; }
+.note { border-left: 3px solid var(--accent); padding: 8px 12px; background: var(--surface); border-radius: 0 6px 6px 0; color: var(--ink2); margin: 12px 0; }
+.err { border-left-color: var(--critical); color: var(--critical-ink); }
+.warn { border-left-color: var(--warning); }
+.foot { color: var(--muted); font-size: 12px; border-top: 1px solid var(--rule); margin-top: 24px; padding: 12px 0 40px; }
+pre.cmd { position: relative; background: var(--plane); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; margin: 8px 0; overflow-x: auto; }
+pre.cmd button { position: absolute; right: 6px; top: 6px; }
+
+/* ---------------------------------------------------------------- step */
+.stephead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.stepno { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+h2.title { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; margin: 2px 0 0; }
+.covers { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+.prose p, .prose ul, .prose h3, .prose > .note, .prose pre { max-width: 76ch; }
+.prose p { margin: 12px 0; }
+.prose ul { margin: 12px 0; padding-left: 22px; }
+.prose li { margin: 4px 0; }
+.prose h3 { font-size: 14.5px; margin: 20px 0 6px; }
+.prose pre { background: var(--plane); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; overflow-x: auto; font-size: 12.5px; }
+.prose code { background: var(--plane); border: 1px solid var(--rule); border-radius: 4px; padding: 0 3px; font-size: 12.5px; }
+.prose pre code { background: none; border: 0; padding: 0; }
+dl.gloss { margin: 12px 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; max-width: 76ch; }
+dl.gloss dt { font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+dl.gloss dd { margin: 0; color: var(--ink2); }
+.diagram { margin: 16px 0; overflow-x: auto; }
+.diagram svg { max-width: 100%; height: auto; }
+.diagram .d-box { fill: var(--surface); stroke: var(--rule); }
+.diagram .d-add { fill: var(--add-bg); stroke: var(--add-ink); }
+.diagram .d-del { fill: var(--del-bg); stroke: var(--del-ink); }
+.diagram .d-rule { stroke: var(--rule); fill: none; }
+.diagram .d-arrow { stroke: var(--muted); fill: none; }
+.diagram .d-head { fill: var(--ink2); }
+.diagram .d-label { fill: var(--ink); font: 600 12px ui-sans-serif, system-ui, sans-serif; }
+.diagram .d-sub { fill: var(--muted); font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.diagram .d-cap { fill: var(--ink2); font: 600 11px ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.06em; }
+.nav { display: flex; gap: 8px; align-items: center; margin: 18px 0 0; flex-wrap: wrap; }
+table.map { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 12px 0; }
+table.map th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--rule); padding: 4px 8px 4px 0; }
+table.map td { padding: 3px 8px 3px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+table.map td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.map td code { overflow-wrap: anywhere; }
+table.map td.step { min-width: 190px; }
+table.map .sub { white-space: normal; }
+
+/* ---------------------------------------------------------------- diff */
+.card { margin: 18px 0; overflow: hidden; overflow: clip; }
+.card > .fh {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 7px 10px; background: var(--plane); border-bottom: 1px solid var(--rule);
+  position: sticky; top: calc(var(--topH, 62px) + 2px); z-index: 5;
+}
+.fh .path { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; min-width: 0; overflow-wrap: anywhere; }
+.fh .path .dir { color: var(--muted); }
+.fh .path b { font-weight: 600; }
+.fh details { position: relative; }
+.fh summary { list-style: none; cursor: pointer; border: 1px solid var(--rule); border-radius: 6px; padding: 1px 8px; font-size: 13px; background: var(--surface); color: var(--ink2); }
+.fh summary::-webkit-details-marker { display: none; }
+.fh details[open] > .menu { display: block; }
+.fh .menu {
+  display: none; position: absolute; right: 0; top: 26px; z-index: 20; min-width: 232px;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 5px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+.fh .menu a, .fh .menu button {
+  display: block; width: 100%; text-align: left; padding: 5px 8px; font-size: 13px;
+  color: var(--ink); text-decoration: none; border: 0; background: none; border-radius: 5px;
+}
+.fh .menu a:hover, .fh .menu button:hover { background: var(--plane); }
+.fh .menu hr { border: 0; border-top: 1px solid var(--rule); margin: 4px 2px; }
+.slicenote { padding: 8px 10px; color: var(--ink2); font-size: 13px; border-bottom: 1px solid var(--rule); background: var(--surface); }
+
+table.diff { width: 100%; border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; }
+table.diff td { padding: 0; vertical-align: top; }
+td.ln {
+  width: 1%; min-width: 44px; text-align: right; padding: 0 8px; user-select: none;
+  color: var(--muted); background: var(--plane); border-right: 1px solid var(--grid);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+td.ln a { color: inherit; text-decoration: none; display: block; }
+td.ln a:hover { color: var(--accent); text-decoration: underline; }
+td.tx { padding: 0 10px 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid transparent; }
+tr.add td.tx { background: var(--add-bg); }
+tr.add td.ln { background: var(--add-gutter); color: var(--add-ink); }
+tr.del td.tx { background: var(--del-bg); }
+tr.del td.ln { background: var(--del-gutter); color: var(--del-ink); }
+tr.focus td.tx { border-left-color: var(--focus-bar); }
+tr.hunk td { background: var(--hunk-bg); color: var(--hunk-ink); font-size: 11.5px; padding: 2px 10px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+tr.hunk .sect { color: var(--muted); }
+tr.gap td { background: var(--plane); border-top: 1px solid var(--grid); border-bottom: 1px solid var(--grid); }
+tr.gap button { border: 0; background: none; color: var(--accent); font-size: 11.5px; padding: 2px 10px; width: 100%; text-align: left; font-family: inherit; }
+tr.nonl td { color: var(--muted); font-style: italic; font-size: 11px; padding: 1px 10px; }
+tr.omit td { color: var(--muted); font-size: 11.5px; padding: 2px 10px; background: var(--plane); }
+.pane { padding: 14px 12px; color: var(--ink2); font-size: 13px; }
+.pane .why { color: var(--muted); font-size: 12px; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="topline">
+    <h1><span id="hTitle">PR Professor</span> <span class="prno" id="hPr"></span></h1>
+    <div class="spacer"></div>
+    <span class="chip hidden" id="cState"></span>
+    <span class="chip hidden" id="cChurn"></span>
+    <a class="chip hidden" id="cRepo" target="_blank" rel="noopener"></a>
+    <button id="tokenBtn">Token…</button>
+    <a class="chip" href="../index.html">All walkthroughs</a>
+  </div>
+  <div class="bar"><i id="progBar"></i></div>
+</div>
+
+<div class="shell">
+  <nav class="rail" id="rail"></nav>
+
+  <main id="main">
+    <div class="panel hidden" id="drift"></div>
+    <div class="panel hidden" id="err"></div>
+
+    <div class="panel hidden" id="tokenPanel">
+      <h2>One-time setup</h2>
+      <p>
+        This page reads the GitHub API directly from your browser, so it needs a token of
+        your own. Nothing is stored on a server — the token stays in this browser's
+        <code>localStorage</code>, and the page can only ever show you what you can already
+        see on GitHub. It is the same token the PR dashboards use.
+      </p>
+      <p>If you have the <code>gh</code> CLI set up, this is the whole thing — run it, then paste the output below:</p>
+      <pre class="cmd"><code>gh auth token</code><button id="copyCmd">Copy</button></pre>
+      <p class="sub">A classic token needs the <code>repo</code> scope. A fine-grained token needs this repository granted, with Contents and Pull requests set to Read.</p>
+      <div class="nav">
+        <input type="password" id="tokenInput" placeholder="ghp_… / github_pat_…" autocomplete="off" spellcheck="false" style="width:min(340px,100%)">
+        <button id="tokenSave" class="primary">Save</button>
+        <button id="tokenClear">Clear</button>
+        <span class="sub" id="tokenState"></span>
+      </div>
+    </div>
+
+    <div id="step"></div>
+    <div class="foot" id="foot"></div>
+  </main>
+</div>
+
+<script>
+"use strict";
+
+/* The walkthrough is injected at publish time by scripts/inject.py. */
+const WALKTHROUGH = {"schema":1,"repo":"Sonos-Inc/pdsw-sonos-controller-player-s2","pr":48777,"title":"SWPBL-274092: [player] Event-client fixes: blocking I/O in in-process observer callbacks, and the unbounded AVT write holds behind them (~520K households)","author":"ronkupersonos","url":"https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/48777","baseRef":"main","headRef":"topic/swpbl-274092-observer-blocking-io","baseSha":"74b668f9736b9b849fb9f7012db96f1df1f80fc4","headSha":"c2a07f73d90becf45313f6b09618e40829c127dd","changedFiles":21,"generated":"2026-09-21T15:10:00Z","steps":[{"id":"overview","title":"Five observer callbacks block, and everything behind them waits","covers":"the problem, what serialises delivery, and the shape of the change","body":["An in-process event is delivered to its observers one at a time. A callback that blocks therefore delays its peers, the next event of the same type, and event delivery in general. Telemetry puts stalls of 5 s or more at about **520,000 households** in 30 days.","Five callbacks do blocking work. Three wait on a driver, a cloud round trip, or `wpa_supplicant`. One waits on the AVT write lock, which delegation can hold for seconds. This change makes each of them return promptly.",{"heading":"Four things serialise delivery"},"This matters because it decides where the fix belongs. A framework change would address only part of it.",{"list":["**The delivery loop.** `notify` posts one task per event, and a `for` loop inside it visits the observers in turn (`subject.h:217`). Observers after the slow one wait. This is the peer stall.","**The per-type strand.** `s_strand` is one `asio::Strand` per event type (`subject.h:308`). The next event of that type reaches nobody until the current delivery finishes.","**`s_observerMutex`.** It is held across the callbacks, so it blocks `registerObserver` and `unregisterObserver` for that type.","**Thread occupancy.** The callback runs on one of two event-loop threads, so two slow callbacks on different strands stop all delivery."]},"Narrowing the mutex would fix only the third. Delivering to observers in parallel would fix the first, but it would drop in-order delivery per type and make every `onEvent` in the player safe for concurrent calls. Making the callbacks return promptly is the only change that reaches all four.",{"heading":"Two ways to return promptly"},"The site decides which one applies. A callback that does slow I/O hands the work to `RTimedJobManager`. A callback that only needs the AVT write lock fires a new request event instead, because that costs no thread.",{"svg":"<svg viewBox=\"0 0 760 300\" role=\"img\"><title>Delivery before and after the change<\/title><text class=\"d-cap\" x=\"8\" y=\"16\">BEFORE<\/text><rect class=\"d-box\" x=\"8\" y=\"30\" width=\"120\" height=\"34\" rx=\"4\"/><text class=\"d-sub\" x=\"18\" y=\"51\">GroupChangedEvent<\/text><line class=\"d-arrow\" x1=\"128\" y1=\"47\" x2=\"168\" y2=\"47\" marker-end=\"url(#ah)\"/><rect class=\"d-box\" x=\"168\" y=\"30\" width=\"70\" height=\"34\" rx=\"4\"/><text class=\"d-sub\" x=\"186\" y=\"51\">strand<\/text><line class=\"d-arrow\" x1=\"238\" y1=\"47\" x2=\"278\" y2=\"47\" marker-end=\"url(#ah)\"/><rect class=\"d-box\" x=\"278\" y=\"22\" width=\"470\" height=\"52\" rx=\"4\"/><text class=\"d-cap\" x=\"288\" y=\"38\">DELIVERY LOOP<\/text><rect class=\"d-box\" x=\"288\" y=\"44\" width=\"56\" height=\"22\" rx=\"3\"/><text class=\"d-sub\" x=\"302\" y=\"59\">obs 1<\/text><rect class=\"d-del\" x=\"350\" y=\"44\" width=\"92\" height=\"22\" rx=\"3\"/><text class=\"d-sub\" x=\"360\" y=\"59\">gm_impl0<\/text><rect class=\"d-box\" x=\"448\" y=\"44\" width=\"56\" height=\"22\" rx=\"3\"/><text class=\"d-sub\" x=\"462\" y=\"59\">obs 3<\/text><rect class=\"d-box\" x=\"510\" y=\"44\" width=\"56\" height=\"22\" rx=\"3\"/><text class=\"d-sub\" x=\"524\" y=\"59\">obs 4<\/text><text class=\"d-sub\" x=\"576\" y=\"59\">... 6 more<\/text><line class=\"d-arrow\" x1=\"396\" y1=\"74\" x2=\"396\" y2=\"104\" marker-end=\"url(#ah)\"/><rect class=\"d-del\" x=\"300\" y=\"104\" width=\"192\" height=\"30\" rx=\"4\"/><text class=\"d-sub\" x=\"310\" y=\"123\">waits for avt0 write lock<\/text><text class=\"d-sub\" x=\"506\" y=\"123\">obs 3 and 4 wait too<\/text><line class=\"d-rule\" x1=\"8\" y1=\"156\" x2=\"748\" y2=\"156\"/><text class=\"d-cap\" x=\"8\" y=\"180\">AFTER<\/text><rect class=\"d-box\" x=\"278\" y=\"190\" width=\"470\" height=\"52\" rx=\"4\"/><text class=\"d-cap\" x=\"288\" y=\"206\">DELIVERY LOOP<\/text><rect class=\"d-box\" x=\"288\" y=\"212\" width=\"56\" height=\"22\" rx=\"3\"/><text class=\"d-sub\" x=\"302\" y=\"227\">obs 1<\/text><rect class=\"d-add\" x=\"350\" y=\"212\" width=\"92\" height=\"22\" rx=\"3\"/><text class=\"d-sub\" x=\"360\" y=\"227\">gm_impl0<\/text><rect class=\"d-box\" x=\"448\" y=\"212\" width=\"56\" height=\"22\" rx=\"3\"/><text class=\"d-sub\" x=\"462\" y=\"227\">obs 3<\/text><rect class=\"d-box\" x=\"510\" y=\"212\" width=\"56\" height=\"22\" rx=\"3\"/><text class=\"d-sub\" x=\"524\" y=\"227\">obs 4<\/text><text class=\"d-sub\" x=\"576\" y=\"227\">... 6 more<\/text><text class=\"d-sub\" x=\"576\" y=\"206\">none of them wait<\/text><line class=\"d-arrow\" x1=\"396\" y1=\"242\" x2=\"396\" y2=\"266\" marker-end=\"url(#ah)\"/><rect class=\"d-add\" x=\"300\" y=\"266\" width=\"192\" height=\"30\" rx=\"4\"/><text class=\"d-sub\" x=\"310\" y=\"285\">AvtDeferredWorkEvent<\/text><text class=\"d-sub\" x=\"506\" y=\"285\">its own strand takes the lock<\/text><defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\"><path class=\"d-head\" d=\"M 0 0 L 10 5 L 0 10 z\"/><\/marker><\/defs><\/svg>"},{"glossary":[{"term":"AVT","def":"`RAVTMediaRenderer`, the AVTransport service. Play, pause, seek, URI dispatch and queue management."},{"term":"CHSRC","def":"`RChannelSource`, the audio source. It frames, encodes and transmits audio to the group."},{"term":"CHSNK","def":"`RChannelSink`, the audio sink. It decodes, syncs and writes to the output stream."},{"term":"HTAP","def":"The home-theatre audio path. On a player with a TV input it runs beside CHSRC, and the two must stop in order."},{"term":"avt0","def":"The AVT read-write lock. Delegation holds it for write across a crossfade sleep and a UPnP action."},{"term":"strand","def":"An `asio::Strand`. It serialises the tasks posted to it, which is what gives in-order delivery per event type."},{"term":"VLI","def":"Virtual line-in, the path an AirPlay session uses."},{"term":"TRANSITION_TIMEDOUT","def":"A `TransitionResult` meaning the channel-source transition is in flight, not that it failed. The AVT reports it to its client as success."},{"term":"RTimedJobManager","def":"One serialized thread that runs registered jobs at second resolution. It already does blocking network work."}]},{"steplist":true},{"filemap":true}],"slices":[]},{"id":"the-request-event","title":"A new event carries work that needs the AVT lock","covers":"the interface the later steps use","body":["Read this first. Three later steps fire this event or handle it.","`AvtDeferredWorkEvent` is a request, not a notification. A callback that needs the AVT write lock fires it and returns. A handler on this event's own strand then takes the lock and does the work. The pattern follows `WakeOnLANRequestEvent`, which this codebase already uses to ask for work.","The enum names the work, so the two observers can share one event type. `RGMZonePlayer` owns `GroupTxConfig`, and the AVT owns `TvTransitionAfterChsrcSettle`. Each handler ignores the other's value.",{"note":"This does not make the wait free. The handler still occupies one of the two event-loop threads while it waits for the lock. What it buys is that the peers of the original event, and the next delivery of that event, no longer wait. The header says so, and a reviewer should hold the change to that claim and no more."},"`ChsrcEvent` gains `TRANSITION_SETTLED` in the same spirit. The channel source fires it when a transition that already reported `TRANSITION_TIMEDOUT` reaches a settled state.","The two headers are small. Read the doc comments, because the rest of the walkthrough relies on the distinction they draw."],"slices":[{"path":"all/oc/zone/common/avt_deferred_work_evt.h","hunks":"all","note":"the whole new file: the rationale, the enum, and the event"},{"path":"all/oc/zone/zoneplayer/chsrc_events.h","hunks":[0],"note":"one new ChsrcEvent type"}]},{"id":"site-1-cloud-registration","title":"Cloud registration stops asking the wifi driver mid-reconfigure","covers":"251,113 households, p95 19,965 ms — the largest single win","body":["`onEvent(DeviceNetInterfaceStateEvent)` reached `readStationWifiInfo()`, which calls `WiFiFuncsGetState()`. The event is a network-interface state change, so the callback asked the wifi driver for station state exactly while that driver was reconfiguring.","On shipping players that call is a generic-netlink round trip to an in-kernel module. It opens a fresh socket, makes two kernel round trips, and runs an untimed blocking receive loop, all serialised behind the global `genl_lock`. The 20 s ceiling comes from the driver, not from this code.","All eleven `CloudRegistration::onEvent` overloads reach the same call through `fireCloudRegistrationEventLocked()`.",{"heading":"The fix reads the cache the poll already fills"},"`makeMuseCloudRegistrationStatus()` now reads `m_lastWifiBssid` and `m_lastWifiSignalStrength`. The 15-minute `pollWifiStation` job already fires a registration event when either value changes, so the cache loses no information.","Three details carry the change, and each one is a place to look closely.",{"list":["**The poll drops the mutex for the driver read**, then takes it again and re-checks before it caches. Holding it across the read would make the fix useless, because every `onEvent` in the class takes that mutex.","**The cache is cleared when polling stops.** Without that, a station to non-station to station change republishes the previous network's BSSID, because registration fires before the first poll of the new network.","**The first poll waits `WIFI_POLL_SETTLE_SECS`, five seconds.** Polling immediately would hit the driver at the moment that made the poll wanted, which is when it blocks longest."]},"`shouldPollWifiLocked()` is new and names the condition in one place, because the schedule path and the poll itself both need it.","One open question a reviewer should weigh. A roam between two access points keeps the connection type at station, so the schedule path takes neither the reschedule branch nor the clear branch. The cached BSSID then describes the previous access point until the next poll, up to 15 minutes. `bssid` is not in the required-data set, so registration still goes out — with the old value. Whether that matters depends on what consumes BSSID, which this change does not establish."],"slices":[{"path":"all/oc/zone/common/cloudregistration.cxx","hunks":[1],"note":"the driver read becomes a cache read"},{"path":"all/oc/zone/common/cloudregistration.cxx","hunks":[2,3,4],"note":"the new predicate, the settle delay, and clearing the cache when polling stops"},{"path":"all/oc/zone/common/cloudregistration.cxx","hunks":[5],"note":"the poll: read with the mutex released, then re-check before caching"},{"path":"all/oc/zone/common/cloudregistration.cxx","hunks":[0],"note":"WIFI_POLL_SETTLE_SECS and why it is not zero"},{"path":"all/oc/zone/common/cloudregistration.h","hunks":"all"}]},{"id":"site-1b-wireless-network-status","title":"WirelessNetworkStatus hands the same driver read to its existing job","covers":"21,878 households, p95 20,000 ms","body":["This callback reached the same driver through `updateStatus()`, by a path of its own. It now schedules `modZPPollWirelessNetworkStatus`, the timed job that `onSubscribe` already uses, and returns.","The callback already returned early when the netmode had not changed, so only the change case pays anything.","Two things here deserve a reviewer's attention, and neither is settled by the diff. The job carries `TJR_FLAG_DISABLE_IN_OLG_MODE` and does not carry `TJR_FLAG_RUN_WITH_RECOVERY_AP`, so the timed-job loop skips it off-LAN and on a recovery access point. The inline `updateStatus()` had no such gate. The return value of the schedule call is also not checked here, while the sibling deferral in this same PR logs its result."],"slices":[{"path":"all/oc/zone/zoneplayer/wirelessnetworkstatus.cxx","hunks":[0]}]},{"id":"site-2-gain-trim","title":"A bonded secondary stops making an unconditional Muse round trip","covers":"136,686 households, and the smallest change in the PR","body":["On a bonded secondary, `updateLocalZoneMemberGainTrimdBSetting()` sends gain trim to the primary by design. It made that synchronous Muse call with no check that the value had changed.","The event is not change-driven. `RRCMediaRenderer::saveSettings()` re-fires it on every rendering-settings flush, not only when gain trim moves, which is why 27.9 million records sit at a median of 156 ms.","The function already reads the current member settings into `zms`, so the fix is one comparison and an early return. The primary branch applied the same comparison already, inside `updateZoneMemberGainTrimDBSetting()`, so this restores a symmetry that existed on one side only.","Two points of correctness. An unset `std::optional` never compares equal, so a player with no gain trim recorded yet still sends its first update. The comparison is exact because the value is not computed here; it propagates unchanged from the renderer's own `double`.","Nothing follows the branch except the return, so the early return skips only the push."],"slices":[{"path":"all/oc/zone/zoneplayer/zones_mgr.cxx","hunks":[0]}]},{"id":"site-3-gm-impl","title":"gm_impl asks for the AVT work instead of waiting for the lock","covers":"101,989 households, p95 20,119 ms — the first user of the new event","body":["This callback is different from the others. It does no I/O. `updateSourceTXConfig(false)` counts valid entries in a fixed array, does one IP lookup, and picks unicast or multicast. That is microseconds of work.","It was slow because it took the AVT write lock first, and delegation holds that lock across a crossfade sleep, an unbounded channel-source transition, and a UPnP action with a 45 s client timeout. The callback was not doing slow work. It was parked on a mutex.","It now fires `AvtDeferredWorkEvent` with `GroupTxConfig` and returns. `GroupChangedEvent` has ten observers, so nine peers stop waiting.",{"heading":"Worth confirming against the telemetry"},"The body of this callback runs only when `gce.m_vliGrpId.has_value()`. That field is set in one place, `topology.cxx:972`, when the local player sees a remote player's `GM_HASCHANGED_VLI_GROUP_ID`. Ordinary grouping and delegation set only `m_numberOfMembers`. So this site fires for virtual line-in group changes, which narrows who the 101,989 households are. The PR does not close that question.",{"heading":"One callback is deliberately left inline"},"`onEvent(TopologyGroupMemberRemovedEvent)` accounts for 18,617 households and is not changed. gm_impl is its only observer, so no peer is stalled, and the only cost is thread occupancy.","Deferring it would open a lost-rejoin window. The member table would be changed after a topology snapshot taken on another thread, and `onEvent(TopologyGroupMemberPresentEvent)` does nothing while the member is still in the table. A member that rejoined in between could be removed and never added back. Closing that needs the check and the change under one lock, which is more risk than the thread occupancy is worth.","A reviewer should also note what this does not fix. The new handler still waits for the lock, and it holds an event-loop thread while it waits."],"slices":[{"path":"all/oc/zone/zoneplayer/gm_impl.cxx","hunks":[2],"note":"the callback fires the request; the new handler does the work under the lock"},{"path":"all/oc/zone/zoneplayer/gm_impl.cxx","hunks":[0,1],"note":"register and unregister for the new event type"},{"path":"all/oc/zone/zoneplayer/gm_impl.h","hunks":"all"}]},{"id":"site-5-netsettings","title":"SSID protection leaves the delivery thread, and the wpa_supplicant wait gets a deadline","covers":"48,237 households at a median of 10,002 ms — deterministic, not a tail","body":["A median of about 10,002 ms means nearly every occurrence is a hard ten seconds. That points at a fixed timeout rather than variable load.","The source is `protectCurrentSsid()`, which asks `wpa_supplicant` which network the player is on. `wpa_ctrl_request()` polls with a 10 s timeout, and two paths re-enter the loop with a fresh budget: `EINTR`, and an unsolicited `wpa_supplicant` message, which arrives routinely during a scan or a roam. The worst case is unbounded.","Both callbacks now call `unregisterObserver` synchronously and then schedule a timed job. The timed-job thread is acceptable here because it already does blocking network work — `renewSubs` issues a UPnP SUBSCRIBE — and SSID-protection latency does not matter.",{"heading":"Why the C file changes too"},"The timed-job thread is single and serialized, and it also runs subscription renewal. An unbounded wait there moves the stall rather than removing it. So the receive loop gets one deadline instead of a fresh timeout per poll, and returns the existing `-2` when the budget is gone. Both in-tree callers already handle a negative return.","Upstream will not fix this. The unbounded re-arm is original hostap behaviour: the `select()` version that this replaced reset its `timeval` inside the loop. wpa_supplicant 2.10, which this image already builds as a separate recipe, has the same per-iteration reset. It does bound its send retry with `os_reltime_expired()`, so the deadline is upstream's own idiom applied where it was missed.",{"note":"Read the bound precisely. The deadline covers the receive loop and nothing above it. The send retry at `retry_send` keeps its own budget of up to five one-second sleeps, so the worst case for `wpa_ctrl_request()` as a whole is about 15 s, not 10 s. The comment in the file says this. Note also that the image contains two `wpa_ctrl` implementations, and only the vendored `libwifi` copy that anacapa links is patched."},"One consequence is worth weighing. `protectCurrentSsidTimedJob` sets its next run to `LONG_MAX`, and re-arming comes only from the next netstartd message. A single timeout therefore uses the only attempt for that arming, and the SSID stays unprotected until something re-arms it."],"slices":[{"path":"all/oc/zone/common/netsettings_mgr.cxx","hunks":[0],"note":"both callbacks unregister, then schedule"},{"path":"all/oc/zone/common/netsettings_mgr.h","hunks":[0]},{"path":"all/oc/zone/zoneplayer/mod_zp.cxx","hunks":"all","note":"the job is registered dormant at LONG_MAX; addJob must run before scheduleJobNow will find it"},{"path":"all/cc/wifi/libwifi/wpa_ctrl.c","hunks":[1],"note":"one deadline for the receive loop; read the comment on what it does not cover"},{"path":"all/cc/wifi/libwifi/wpa_ctrl.c","hunks":[0],"note":"the include for clock_gettime"}]},{"id":"chsrc-bound","title":"The channel-source transition wait gets a bound, seven years late","covers":"why a 2018 experiment was never finished, and what the bound exposes","body":["`MUSE_CHSRC_TRANSITION_TIMEOUT_MILLIS` was aliased to `WAIT_FOR_TRANSITION`, the unbounded value, in 2018. The comment says it was disabled \"for the next mainline alpha\" to test whether a bounded wait caused the SWPBL-113034 watchdogs. Nobody revisited it, and the alias then stood unchanged across the whole git history. SWPBL-110209 was filed for the regression that cost.","The bound was not the 2018 root cause. The AVT treated `TRANSITION_TIMEDOUT` as plain success and carried on with its local sequencing, so a timed-out pause moved the TV path while the channel source was still playing. That stopped HTAP before CHSNK had stopped. Every device on that ticket had a TV input.","The constant has nine live call sites through `internalPlay` and `internalPause`. Only the bool-returning `RChannelSource::enterState` hard-codes the unbounded value.",{"heading":"The client answer and the local sequencing are now separate"},"The client still gets success promptly, because SWPBL-110209 needs that. The TV transition is held back instead: `internalPause` records the deferral rather than calling `transitionTvTo` at the end of the function.","`bChsrcTransitionSettled` is the local guard for that, and `m_bTvPauseDeferred` is the request the later handler reads. The next step shows how the request is completed.",{"note":"The bound is 5 s: below the roughly 6 s cloud-caller timeout in SWPBL-110209, and far above a healthy transition. A reviewer should check that choice against the slowest legitimate transition they know of, because a bound that is too tight turns normal behaviour into a deferral on every pause."},"One scope question. All nine call sites are Muse command handlers, not observer callbacks. Re-enabling a branch that has been dead for seven years is the largest behaviour change in this PR, and it is reasonable to ask whether it belongs here or on its own ticket with its own soak."],"slices":[{"path":"all/oc/zone/zoneplayer/avt_impl.cxx","hunks":[0],"note":"the constant, and the 2018 comment it replaces"},{"path":"all/oc/zone/zoneplayer/avt_impl.cxx","hunks":[8,9,10],"note":"internalPause: record the deferral, and hold back the TV transition"}]},{"id":"dropped-command","title":"Bounding the wait exposed a dropped-command defect","covers":"a request that nothing recorded, and a result that described a different transition","body":["`m_state` is the only place a state-change request can be recorded. A caller writes `RCSRCS_TRANSITION_TO_X` into it and waits for the channel-source thread to reach `X`.","The guard that protects a transition in progress had no `else`. A request that arrived mid-transition was discarded in silence, and the caller then received a result describing the **other** transition. For a bounded caller that result is `TRANSITION_TIMEDOUT`, which the AVT reports as success.","So a play issued during a slow pause was dropped, cost the caller its whole timeout, and still reported success. The player stayed paused and no error was raised. A second press worked, because by then `m_state` was settled. The symptom is \"the first press did nothing\".","The code is original mainline, present at the 2020 git import, so this is design behaviour rather than a recent regression. Before this PR the bounded branch was unreachable, so every caller took the honest-error path instead.",{"heading":"What the fix does"},{"list":["It computes one absolute deadline for both waits, so the settle wait and the transition wait share the caller's budget instead of each getting a whole one.","It waits for the source to settle, then records the request. Only a bounded caller waits, because an unbounded settle wait would hold the AVT write lock for as long as the transition in progress takes.","It separates the two kinds of failure. `TRANSITION_TIMEDOUT` now means a transition in flight targets what the caller asked for. `TRANSITION_FAIL` means nothing in flight will satisfy the request."]},"The inline condition that listed the five settled states is replaced by a named predicate, so the set has one definition. `isSettled` is a lambda shared by the wait and the result, so those two cannot drift apart.","Two deliberate choices to check. The result of the settle wait is not used, because the gate below re-reads `m_state` under the same mutex, which is the authoritative test. A failing `clock_gettime` returns `TRANSITION_FAIL` rather than waiting against a deadline in the past, which would report `TIMEDOUT` on every bounded transition without waiting at all.",{"note":"One pre-existing defect is left alone and named in the PR body. The bookkeeping above the decision — `m_bCallbackOnPlayEnd`, `m_lAVTContextId`, the error policy — runs before the request is recorded, and the settle wait releases `m_mutex` between the two. A second caller entering during that window overwrites those fields. Moving them would change behaviour on the early-return paths, so it stays for another change."}],"slices":[{"path":"all/oc/zone/zoneplayer/chsrc.cxx","hunks":[2],"note":"the shared deadline and the settle wait; the comments carry the reasoning","focus":{"side":"new","from":807,"to":867}},{"path":"all/oc/zone/zoneplayer/chsrc.cxx","hunks":[3],"note":"the inline five-state condition becomes the named predicate"},{"path":"all/oc/zone/zoneplayer/chsrc.cxx","hunks":[4,5],"note":"the predicate wait, the corrected sense, and the honest result mapping"}]},{"id":"settle-notification","title":"The held-back TV transition is completed later, and revalidated first","covers":"how a deferred pause finishes, and the four defects a review of this branch found","body":["`switchState()` fires one `TRANSITION_SETTLED` when a transition that reported `TIMEDOUT` reaches a settled state. `onEvent(ChsrcEvent)` turns that into `AvtDeferredWorkEvent`, and the handler takes the AVT write lock and finishes the TV transition.","The handler revalidates rather than replays. The pause was reported to the client seconds earlier, so the source may have been asked to play again since. It reads the current state and decides from there.",{"heading":"Four defects a code review of this branch found"},"These are worth a careful read, because three of them were introduced by the earlier commits of this same PR and the fixes are subtle.",{"list":["**`notifyOne` became `notifyAll`.** `int_enterState` now parks up to three waiters on `m_condStateChanged` with three different exit conditions, and `Cond::waitUntilWithPredicate` loops on its predicate. A waiter woken with a false predicate sleeps again and consumes the token. `notifyOne` could therefore leave the settled waiter asleep — with no deadline at all on the unbounded path `kill()` takes.","**The revalidation predicate.** `isCSStatePlaying()` is false for `RCSRCS_TRANSITION_TO_PAUSED` and `RCSRCS_TRANSITION_TO_STOPPED`, which are exactly the states where the source has not stopped feeding. Using it moved the TV path mid-transition, which is the HTAP-before-CHSNK order this deferral exists to avoid. The handler now asks whether the source has settled, through the new `isCSStateSettled()`.","**The settle latch was one-way.** It fired only on the exact state requested, but the channel source redirects a transition in flight: a cloud-queue error, a content expiry, a framer error and the end of the queue all reach `RCSRCS_STOPPED`. A pause that was overtaken left the TV transition held back for the life of the object. Any settled state now fires it.","**A discarded `clock_gettime` result**, covered in the previous step."]},"The handler has three branches, and the middle one is the interesting case. When the source is still in a transition it logs and **leaves the request armed**, because the transition running now is a newer request that will fire its own notification. Clearing the flag there would swallow that newer request's deferral as well.","A reviewer should push on the residual risk in that branch. Leaving the request armed relies on the newer transition also timing out. If the newer pause settles promptly it does the TV transition inline, and the flag survives until some later timed-out transition settles. The result is a redundant transition to a state the TV path already holds, not a desync — but it is a loose end, and closing it properly probably needs a counter rather than a bool.","The two `gunitSet`/`gunitIs` accessors are test seams, beside the two that already exist in that block. They are needed because `internalPause` arms the request only on a transition that exceeds 5 s, which a test cannot arrange without sleeping that long.",{"heading":"One gate is deliberately narrower than the others"},"The four new deferral sites carry `SONOS_ARCH_ATTR_HAS_TV_INPUT || SONOS_IS_GUNIT_BUILD`, the hatch `transitionTvTo()` and `htSetTVPlaybackMode()` already use, so the mechanism compiles on amd64 and can be tested without a TV input.","`bChsrcTransitionSettled` keeps the bare arch gate. Enabling that one on a gunit build would call `transitionTvTo()` on every pause and move the stream-GC state the existing pause tests assert on. That is why the single `#if` in the `TRANSITION_TIMEDOUT` case became two."],"slices":[{"path":"all/oc/zone/zoneplayer/chsrc.cxx","hunks":[6],"note":"the one-shot notification, fired on any settled state, plus notifyAll"},{"path":"all/oc/zone/zoneplayer/chsrc.cxx","hunks":[1],"note":"the same notifyAll reasoning on the kill path"},{"path":"all/oc/zone/zoneplayer/chsrc.cxx","hunks":[0,7],"note":"the state predicates: inFlightTarget, isTransitionInFlight, isCSStateSettled"},{"path":"all/oc/zone/zoneplayer/chsrc.h","hunks":"all","note":"the shared predicate and the pending-notify slot"},{"path":"all/oc/zone/zoneplayer/avt_impl.cxx","hunks":[3],"note":"the ChsrcEvent case, and the handler with its three branches"},{"path":"all/oc/zone/zoneplayer/avt_impl.cxx","hunks":[1,2,4],"note":"register, unregister, and the two test seams"},{"path":"all/oc/zone/zoneplayer/avt_impl.h","hunks":"all"}]},{"id":"upnp-notify-fast-path","title":"An inbound NOTIFY no longer takes the AVT lock to ask whether it is ours","covers":"an independent fix, found in the same code","body":["Every inbound UPnP NOTIFY reached `handlePossibleAudioInputEvent` and `handlePossibleVLIEvent` first, and nearly all of them belong to another handler. Both took the AVT lock for read just to ask \"is this event for me?\".","So any thread holding that lock for write parked the whole NOTIFY worker pool. The player accepted its peers' connections and answered none of them. To a peer that looks like a black hole, and the peer burns its own eventing deadline waiting.","`RUpnpClient::isLogicalSID()` answers from an atomic instead. The write side keeps the lock it already had — `RSubscriptionRenewal`'s mutex orders the writers — and the atomic exists only so readers need no lock. A SID that does not parse stores 0, which matches nothing.","The `+ 1` in `m_logicalSIDPlusOne` is not decoration. `RSubscriptionRenewal` numbers logical SIDs from zero, so zero has to stay available as \"no subscription\".","One thing to look at closely. Both the store and the load use `std::memory_order_relaxed`, and the string buffer is written on the line before the store. On a weakly ordered target a reader could see the new number with the old string. The callers still re-check with `strcmp` under the lock, so the effect would be a NOTIFY claimed and then dropped rather than misrouted. A release store paired with an acquire load would close the window at no measurable cost on this path."],"slices":[{"path":"all/oc/protocol/client/include/common_client.h","hunks":"all","note":"the new question, and why the value is offset by one"},{"path":"all/oc/protocol/client/src/common_client.cxx","hunks":[2],"note":"the write side, under the caller's existing mutex"},{"path":"all/oc/protocol/client/src/common_client.cxx","hunks":[0,1,3],"note":"copy, assign and unsubscribe reset the atomic"},{"path":"all/oc/zone/zoneplayer/avt_impl.cxx","hunks":[5,6],"note":"the two callers lose their read lock"}]},{"id":"gcq-inverted-wait","title":"An inverted wait result, and a second bug behind it","covers":"a second independent fix, unrelated to observer blocking","body":["`waitForRefreshTxForAccount()` assigned `Cond::waitFor()`'s result straight to `bTimedOut`. That inverts it: `waitFor` returns true when the wait was **signalled**. Both arms of the loop therefore ran backwards. A genuine failure reported a timeout, and a real timeout reported success.","Correcting the sense exposed a second bug that the first one hid. The remaining-time recomputation subtracted elapsed-since-start from a budget that had already been reduced, so repeated signals made the wait expire early. The remainder is now computed from the original budget.","The inversion arrived with the sonos-concurrency conversion in `955c8edaf76`. The function it replaced wrote the flag as an out-parameter, and the new one returns the opposite sense.","This has nothing to do with observer blocking. It is easy to split onto its own PR if a reviewer would rather see it separately."],"slices":[{"path":"all/oc/zone/zoneplayer/gcq_cprovider.cxx","hunks":[1],"note":"the corrected sense, and the remainder computed from the original budget"}]},{"id":"tests","title":"What the tests pin down, and what they do not","covers":"five new cases, and one branch left uncovered on purpose","body":["The channel-source tests run against a live source, so they assert the state it reaches rather than the interleaving. That keeps them correct whichever thread wins.",{"list":["`PlayDuringUnsettledPauseIsNotDropped` — a zero-timeout pause leaves the source in a transition, then a play arrives. With the settle wait removed this test fails and takes **5521 ms**, because the discarded play waits out its whole budget on a predicate that can never match. With the fix it passes in **21 ms**.","`DuplicatePauseWhileTransitioningToPausedIsNotFailure` — pins the coalescing case that the `FAIL` correction must not break. Only `timeoutMillis == 0` reaches the branch under test.","`UnsettledPauseReportsTimedOutThenCompletes` — covers the bounded branch that was dead while the constant aliased `WAIT_FOR_TRANSITION`, and pins the distinction the AVT depends on.","`DeferredTvPauseRunsWhenTheSourceHasSettled` and `DeferredTvPauseIsDroppedWhenTheSourcePlaysAgain` — the two answers revalidation can give from a settled source, driven through the handler. Each asserts the stream-GC state as well as the flag, because the flag alone cannot tell them apart: both branches consume the request.","`ATransitionIsNotSettledAlthoughItIsNotPlaying` — pins the predicate distinction across all nine states, which is the distinction the revalidation defect turned on.","`ForeignNotifyDoesNotWaitOnAvtWriteLock` and `ChsrcEventHandlerDoesNotWaitOnAvtWriteLock` — hold the write lock on one thread, then time the answer on another."]},{"note":"The two `DeferredTvPause` tests would not have caught the revalidation defect. Both drive a settled source, and the old predicate passes both. Their value is that the mechanism is not inert and does not pause the TV path when the source resumed. The defect lives in the third branch — a source still mid-transition — and that branch has no end-to-end test. Parking a live channel source in a transition for the length of an assertion is a race, and `RChannelSource` has no test seam to force a state. The branch rests on the predicate test and on reading the code."},"Two notes on the timing tests. `ASSERT_TRUE` in a body that owns a joinable `std::thread` calls `std::terminate` on failure, which aborts the whole suite instead of failing one case; the sibling test 52 lines earlier uses `EXPECT_TRUE` for the same check. The file also uses `std::thread`, `std::atomic` and `std::chrono` while its own include block lists only `<memory>`, `<stddef.h>` and `<string>`, so it compiles on a transitive chain it never asked for."],"slices":[{"path":"all/oc/zone/zoneplayer/gunit/chsrc_runtest_gtest.cxx","hunks":[0],"note":"the three channel-source cases, with the negative-control numbers in the comments"},{"path":"all/oc/zone/zoneplayer/gunit/avt_gtest.cxx","hunks":[0],"note":"the deferral cases and the predicate case"},{"path":"all/oc/zone/zoneplayer/gunit/avt_gtest.cxx","hunks":[1],"note":"the two lock-timing cases; note ASSERT_TRUE beside a joinable thread"}]},{"id":"the-rest","title":"The rest","covers":"everything the steps above did not show","body":["Two hunks remain. Neither changes the behaviour this PR is about.","The `WakeOnLANRequestEvent` call in `internalPlay` is moved, not added. It sat in one arm of a switch and now runs once after it, on the success path. The move became visible because the bounded wait made a previously dead result reachable.","The `gcq_cprovider.cxx` copyright line is reformatted. It is a stray edit in a file this PR changes for other reasons, and it carries no behaviour."],"slices":[{"path":"all/oc/zone/zoneplayer/avt_impl.cxx","hunks":[7],"note":"the WakeOnLAN request consolidated to one call site after the switch"},{"path":"all/oc/zone/zoneplayer/gcq_cprovider.cxx","hunks":[0],"note":"copyright line reformat only"}]}],"files":[{"filename":"all/cc/wifi/libwifi/wpa_ctrl.c","status":"modified","additions":48,"deletions":1},{"filename":"all/oc/protocol/client/include/common_client.h","status":"modified","additions":14,"deletions":0},{"filename":"all/oc/protocol/client/src/common_client.cxx","status":"modified","additions":22,"deletions":0},{"filename":"all/oc/zone/common/avt_deferred_work_evt.h","status":"added","additions":56,"deletions":0},{"filename":"all/oc/zone/common/cloudregistration.cxx","status":"modified","additions":77,"deletions":32},{"filename":"all/oc/zone/common/cloudregistration.h","status":"modified","additions":8,"deletions":3},{"filename":"all/oc/zone/common/netsettings_mgr.cxx","status":"modified","additions":39,"deletions":3},{"filename":"all/oc/zone/common/netsettings_mgr.h","status":"modified","additions":8,"deletions":0},{"filename":"all/oc/zone/zoneplayer/avt_impl.cxx","status":"modified","additions":186,"deletions":35},{"filename":"all/oc/zone/zoneplayer/avt_impl.h","status":"modified","additions":22,"deletions":0},{"filename":"all/oc/zone/zoneplayer/chsrc.cxx","status":"modified","additions":159,"deletions":13},{"filename":"all/oc/zone/zoneplayer/chsrc.h","status":"modified","additions":17,"deletions":0},{"filename":"all/oc/zone/zoneplayer/chsrc_events.h","status":"modified","additions":7,"deletions":1},{"filename":"all/oc/zone/zoneplayer/gcq_cprovider.cxx","status":"modified","additions":15,"deletions":5},{"filename":"all/oc/zone/zoneplayer/gm_impl.cxx","status":"modified","additions":43,"deletions":1},{"filename":"all/oc/zone/zoneplayer/gm_impl.h","status":"modified","additions":15,"deletions":3},{"filename":"all/oc/zone/zoneplayer/gunit/avt_gtest.cxx","status":"modified","additions":222,"deletions":0},{"filename":"all/oc/zone/zoneplayer/gunit/chsrc_runtest_gtest.cxx","status":"modified","additions":155,"deletions":0},{"filename":"all/oc/zone/zoneplayer/mod_zp.cxx","status":"modified","additions":15,"deletions":0},{"filename":"all/oc/zone/zoneplayer/wirelessnetworkstatus.cxx","status":"modified","additions":13,"deletions":1},{"filename":"all/oc/zone/zoneplayer/zones_mgr.cxx","status":"modified","additions":20,"deletions":0}]};
+
+const TOKEN_KEY = "prdash_token";       /* shared with index.html and open-prs.html */
+const API = "https://api.github.com";
+const GAP_CHUNK = 20;                   /* lines a gap expander reveals per click */
+
+const W = WALKTHROUGH;
+const PROG_KEY = "prprof_done_" + W.repo + "#" + W.pr;
+
+const state = {
+  cmp: null,          /* the pinned compare payload */
+  prLive: null,       /* live PR metadata, for drift detection */
+  stepIdx: 0,
+  files: new Map(),   /* path -> compare file entry */
+  blobs: new Map(),   /* path -> array of whole-file lines */
+  expand: new Map(),  /* "stepId|path|gapIdx" -> lines revealed */
+  whole: new Set(),   /* "stepId|path" showing the whole file */
+  done: new Set(),
+  loading: false,
+};
+
+const $ = (id) => document.getElementById(id);
+const tok = () => localStorage.getItem(TOKEN_KEY);
+
+/* ------------------------------------------------------------------ text */
+function esc(s) {
+  return String(s === null || s === undefined ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/* Inline formatting only: `code`, **bold**, *italic*, [text](url). Escape first, so
+   the walkthrough can never inject markup into the page. */
+function inline(s) {
+  let out = esc(s);
+  out = out.replace(/`([^`]+)`/g, (_m, c) => "<code>" + c + "</code>");
+  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  out = out.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,
+    (_m, t, u) => '<a href="' + u + '" target="_blank" rel="noopener">' + t + "</a>");
+  return out;
+}
+
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+
+/* ------------------------------------------------------------ svg diagrams */
+/* A walkthrough's diagram is authored markup, and a walkthrough is written from
+   pull-request content, which an attacker can influence. So the diagram is never
+   handed to innerHTML. It is parsed, then rebuilt element by element against a
+   fixed allowlist: anything not named here — every event handler, every href,
+   every unknown element — is dropped rather than escaped, and no node from the
+   parsed document is ever adopted into this one. */
+const SVG_NS = "http://www.w3.org/2000/svg";
+const SVG_TAGS = new Set([
+  "svg", "g", "defs", "marker", "title", "desc",
+  "rect", "circle", "ellipse", "line", "polyline", "polygon", "path",
+  "text", "tspan",
+]);
+const SVG_ATTRS = new Set([
+  "viewbox", "width", "height", "x", "y", "dx", "dy", "rx", "ry",
+  "cx", "cy", "r", "d", "points", "x1", "y1", "x2", "y2", "transform",
+  "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-dasharray",
+  "stroke-linecap", "stroke-linejoin", "stroke-opacity", "opacity",
+  "font-family", "font-size", "font-weight", "font-style", "letter-spacing",
+  "text-anchor", "dominant-baseline", "marker-end", "marker-start", "marker-mid",
+  "refx", "refy", "markerwidth", "markerheight", "orient", "markerunits",
+  "preserveaspectratio", "role", "aria-label", "id", "class",
+]);
+const SVG_ATTR_CASE = {
+  viewbox: "viewBox",
+  refx: "refX",
+  refy: "refY",
+  markerwidth: "markerWidth",
+  markerheight: "markerHeight",
+  markerunits: "markerUnits",
+  preserveaspectratio: "preserveAspectRatio",
+};
+/* Only these may carry a url(#id) reference, and only to a local fragment. */
+const SVG_REF_ATTRS = new Set(["marker-end", "marker-start", "marker-mid", "fill", "stroke"]);
+
+function safeAttrValue(name, value) {
+  const v = String(value);
+  if (/[<>]/.test(v)) return null;
+  if (/url\s*\(/i.test(v)) {
+    /* A local fragment reference is the only url() a diagram needs. */
+    if (!SVG_REF_ATTRS.has(name) || !/^url\(#[A-Za-z0-9_:.-]+\)$/.test(v.trim())) return null;
+  }
+  if (/(^|[^a-z])(javascript|vbscript)\s*:/i.test(v)) return null;
+  return v;
+}
+
+function rebuildSvg(src, out) {
+  for (const node of src.childNodes) {
+    if (node.nodeType === 3) { out.appendChild(document.createTextNode(node.nodeValue)); continue; }
+    if (node.nodeType !== 1) continue;                    /* comments, CDATA, PIs */
+    const tag = node.localName ? node.localName.toLowerCase() : "";
+    if (!SVG_TAGS.has(tag)) continue;                     /* script, style, use, image, foreignObject … */
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const attr of node.attributes) {
+      const name = attr.localName ? attr.localName.toLowerCase() : "";
+      if (name.startsWith("on") || !SVG_ATTRS.has(name)) continue;   /* href, xlink:href included */
+      const value = safeAttrValue(name, attr.value);
+      if (value !== null) el.setAttribute(SVG_ATTR_CASE[name] || name, value);
+    }
+    rebuildSvg(node, el);
+    out.appendChild(el);
+  }
+}
+
+function renderDiagrams(root) {
+  for (const holder of root.querySelectorAll(".diagram[data-svg]")) {
+    const markup = holder.dataset.svg;
+    holder.removeAttribute("data-svg");
+    holder.textContent = "";
+    let doc = null;
+    try {
+      doc = new DOMParser().parseFromString(markup, "image/svg+xml");
+    } catch (_e) {
+      doc = null;
+    }
+    const src = doc && doc.documentElement;
+    if (!src || src.localName !== "svg" || doc.getElementsByTagName("parsererror").length) {
+      holder.className = "diagram sub";
+      holder.textContent = "(the diagram could not be parsed)";
+      continue;
+    }
+    const svg = document.createElementNS(SVG_NS, "svg");
+    for (const attr of src.attributes) {
+      const name = attr.localName ? attr.localName.toLowerCase() : "";
+      if (name.startsWith("on") || !SVG_ATTRS.has(name)) continue;
+      const value = safeAttrValue(name, attr.value);
+      if (value !== null) svg.setAttribute(SVG_ATTR_CASE[name] || name, value);
+    }
+    rebuildSvg(src, svg);
+    holder.appendChild(svg);
+  }
+}
+/* ---------------------------------------------------------------- sha256 */
+/* GitHub's per-file diff anchor is "diff-" + hex sha256 of the file path, so the page
+   needs a hash. This is synchronous on purpose: crypto.subtle is async and the anchors
+   are needed while rendering. */
+const SHA_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+const rotr = (x, n) => ((x >>> n) | (x << (32 - n))) >>> 0;
+
+function sha256hex(str) {
+  const msg = new TextEncoder().encode(str);
+  const total = ((msg.length + 9 + 63) >> 6) << 6;   /* 0x80 + zeros + 8-byte length */
+  const buf = new Uint8Array(total);
+  buf.set(msg);
+  buf[msg.length] = 0x80;
+  const dv = new DataView(buf.buffer);
+  const bits = msg.length * 8;
+  dv.setUint32(total - 8, Math.floor(bits / 4294967296));
+  dv.setUint32(total - 4, bits >>> 0);
+
+  const h = new Uint32Array([
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+  ]);
+  const w = new Uint32Array(64);
+
+  for (let off = 0; off < total; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const a15 = w[i - 15], a2 = w[i - 2];
+      const s0 = (rotr(a15, 7) ^ rotr(a15, 18) ^ (a15 >>> 3)) >>> 0;
+      const s1 = (rotr(a2, 17) ^ rotr(a2, 19) ^ (a2 >>> 10)) >>> 0;
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+    for (let i = 0; i < 64; i++) {
+      const S1 = (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) >>> 0;
+      const ch = ((e & f) ^ (~e & g)) >>> 0;
+      const t1 = (hh + S1 + ch + SHA_K[i] + w[i]) >>> 0;
+      const S0 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) >>> 0;
+      const mj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+      const t2 = (S0 + mj) >>> 0;
+      hh = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h[0] = (h[0] + a) >>> 0; h[1] = (h[1] + b) >>> 0; h[2] = (h[2] + c) >>> 0; h[3] = (h[3] + d) >>> 0;
+    h[4] = (h[4] + e) >>> 0; h[5] = (h[5] + f) >>> 0; h[6] = (h[6] + g) >>> 0; h[7] = (h[7] + hh) >>> 0;
+  }
+  let out = "";
+  for (let i = 0; i < 8; i++) out += h[i].toString(16).padStart(8, "0");
+  return out;
+}
+
+const anchorCache = new Map();
+function fileAnchor(path) {
+  if (!anchorCache.has(path)) anchorCache.set(path, "diff-" + sha256hex(path));
+  return anchorCache.get(path);
+}
+
+/* ----------------------------------------------------------------- heading */
+/* A PR title normally opens with its ticket key, so the key becomes a link to the
+   ticket and the PR number becomes a link to the pull request. */
+const JIRA_BROWSE = "https://sonosinc.atlassian.net/browse/";
+const JIRA_KEY_RE = /\b[A-Z][A-Z0-9]+-\d+\b/;
+
+function headingHtml(title) {
+  /* Escape first, then wrap the matched key: the title is walkthrough-controlled text,
+     and a ticket key survives escaping unchanged, so the match still lands. */
+  const safe = esc(title || "PR Professor");
+  return safe.replace(JIRA_KEY_RE, (key) =>
+    '<a href="' + JIRA_BROWSE + encodeURIComponent(key) + '" target="_blank" rel="noopener"' +
+    ' title="Open ' + key + ' in Jira">' + key + "</a>");
+}
+
+/* --------------------------------------------------------------- gh links */
+const ghBase = () => "https://github.com/" + W.repo;
+
+/* The pinned Files-changed view: its line numbers match what this walkthrough
+   describes, whatever commits the PR gains later. */
+function lineUrl(path, side, n) {
+  return ghBase() + "/pull/" + W.pr + "/files/" + W.headSha +
+    "#" + fileAnchor(path) + (side === "old" ? "L" : "R") + n;
+}
+const latestFileUrl = (path) => ghBase() + "/pull/" + W.pr + "/files#" + fileAnchor(path);
+const blobUrl = (path) => ghBase() + "/blob/" + W.headSha + "/" + path;
+const blameUrl = (path) => ghBase() + "/blame/" + W.headSha + "/" + path;
+const historyUrl = (path) => ghBase() + "/commits/" + W.headSha + "/" + path;
+
+/* ------------------------------------------------------------ diff parsing */
+const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: ?(.*))?$/;
+
+/* A GitHub `patch` is hunks only: no `diff --git`, no ---/+++ headers, and no
+   trailing newline.
+
+   Parsing is memoised per file: a step can hold several slices of one file, and
+   navigation and gap expansion re-render, so an un-cached parse would walk the same
+   patch repeatedly. The pinned compare is immutable, so the cache never goes stale. */
+const patchCache = new Map();
+function parsePatchCached(path, patch) {
+  if (!patchCache.has(path)) patchCache.set(path, parsePatch(patch));
+  return patchCache.get(path);
+}
+
+function parsePatch(patch) {
+  const hunks = [];
+  let cur = null;
+  for (const line of String(patch || "").split("\n")) {
+    const m = HUNK_RE.exec(line);
+    if (m) {
+      cur = {
+        oldStart: +m[1], oldCount: m[2] === undefined ? 1 : +m[2],
+        newStart: +m[3], newCount: m[4] === undefined ? 1 : +m[4],
+        heading: m[5] || "", rows: [],
+      };
+      cur.oldNo = cur.oldStart;
+      cur.newNo = cur.newStart;
+      hunks.push(cur);
+      continue;
+    }
+    if (!cur) continue;                       /* nothing before the first @@ */
+    const c = line.charAt(0);
+    if (c === "\\") {                          /* "\ No newline at end of file" */
+      const prev = cur.rows[cur.rows.length - 1];
+      if (prev) prev.noNewline = true;
+      continue;
+    }
+    if (c === "+") cur.rows.push({ kind: "add", old: null, new: cur.newNo++, text: line.slice(1) });
+    else if (c === "-") cur.rows.push({ kind: "del", old: cur.oldNo++, new: null, text: line.slice(1) });
+    else cur.rows.push({ kind: "ctx", old: cur.oldNo++, new: cur.newNo++, text: line.slice(1) });
+  }
+  for (const h of hunks) {
+    h.oldEnd = h.oldStart + h.oldCount - 1;
+    h.newEnd = h.newStart + h.newCount - 1;
+  }
+  return hunks;
+}
+
+function whyNoPatch(f) {
+  if (f.changes === 0 && f.additions === 0 && f.deletions === 0) return "This file is empty — there is nothing to diff.";
+  if (/\.(png|jpe?g|gif|zip|gz|tgz|bin|so|a|o|pdf|ico|woff2?|ttf|mp3|wav|upd)$/i.test(f.filename)) return "GitHub reports no text diff for this file, so it is binary.";
+  return "GitHub returned no patch for this file — it is probably too large to diff in the API.";
+}
+
+/* ------------------------------------------------------------------ fetch */
+async function api(path, accept) {
+  const t = tok();
+  const headers = { Accept: accept || "application/vnd.github+json" };
+  if (t) headers.Authorization = "Bearer " + t;
+  const r = await fetch(API + path, { headers });
+  if (!r.ok) {
+    let msg = "";
+    try { msg = (await r.json()).message || ""; } catch (_e) { msg = ""; }
+    const e = new Error(msg || r.statusText || ("HTTP " + r.status));
+    e.status = r.status;
+    e.remaining = r.headers.get("x-ratelimit-remaining");
+    e.reset = r.headers.get("x-ratelimit-reset");
+    throw e;
+  }
+  return accept === "application/vnd.github.raw" ? r.text() : r.json();
+}
+
+function classify(e) {
+  if (e.status === 401) return "GitHub rejected the token (401 Bad credentials). It may be expired or revoked — open Token… and paste a fresh one.";
+  if (e.status === 403 && e.remaining === "0") {
+    const at = e.reset ? new Date(+e.reset * 1000).toLocaleTimeString() : "shortly";
+    return "GitHub rate limit reached. It resets at " + at + ".";
+  }
+  if (e.status === 403) return "GitHub refused the request (403). Your token may lack the repository grant it needs.";
+  if (e.status === 404) {
+    return "Your token cannot reach " + W.repo + " (404 — GitHub hides repositories a token cannot read). " +
+      "A classic token needs the repo scope; a fine-grained token needs this repository granted, with Contents and Pull requests set to Read.";
+  }
+  return e.message || "The request failed.";
+}
+
+const cacheKey = () => "prprof:" + W.repo + ":" + W.pr + ":" + W.baseSha + "..." + W.headSha;
+
+async function loadCompare() {
+  try {
+    const hit = sessionStorage.getItem(cacheKey());
+    if (hit) return JSON.parse(hit);
+  } catch (_e) { /* private mode, or a full quota — fetch instead */ }
+  const data = await api("/repos/" + W.repo + "/compare/" + W.baseSha + "..." + W.headSha + "?per_page=100");
+  try { sessionStorage.setItem(cacheKey(), JSON.stringify(data)); } catch (_e) { /* fine */ }
+  return data;
+}
+
+async function load() {
+  if (!tok() || state.loading) return;
+  state.loading = true;
+  $("err").classList.add("hidden");
+  try {
+    /* The PR call is the auth canary and the drift check; the compare call is the
+       diff, and it is immutable so it is cached for the session. They do not depend
+       on each other, so they go out together rather than one after the other. */
+    const [prLive, cmp] = await Promise.all([
+      api("/repos/" + W.repo + "/pulls/" + W.pr),
+      loadCompare(),
+    ]);
+    state.prLive = prLive;
+    state.cmp = cmp;
+    state.files = new Map((state.cmp.files || []).map((f) => [f.filename, f]));
+  } catch (e) {
+    const extra = e.status === 404 && state.prLive
+      ? " The commit this walkthrough was written against (" + W.headSha.slice(0, 7) +
+        ") may no longer exist — the branch was force-pushed or rebased. The text below " +
+        "still describes that commit; the code shown on GitHub may have moved."
+      : "";
+    $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + esc(extra) + "</div>";
+    $("err").classList.remove("hidden");
+  } finally {
+    state.loading = false;
+    render();
+  }
+}
+
+async function loadBlob(path) {
+  if (state.blobs.has(path)) return state.blobs.get(path);
+  const f = state.files.get(path);
+  if (!f || !f.sha) throw new Error("no blob id for " + path);
+  /* By blob id, not by path: no path escaping, and it is immune to renames. */
+  const text = await api("/repos/" + W.repo + "/git/blobs/" + f.sha, "application/vnd.github.raw");
+  const lines = text.split("\n");
+  if (lines.length && lines[lines.length - 1] === "") lines.pop();
+  state.blobs.set(path, lines);
+  return lines;
+}
+
+/* ------------------------------------------------------------------ render */
+function stepFiles(step) {
+  const out = [];
+  for (const s of step.slices || []) if (!out.includes(s.path)) out.push(s.path);
+  return out;
+}
+
+function renderRail() {
+  const rail = [];
+  rail.push('<input class="jump" id="jump" list="paths" placeholder="Jump to a file…" spellcheck="false">');
+  rail.push('<datalist id="paths">');
+  for (const p of coveredPaths()) rail.push("<option>" + esc(p) + "</option>");
+  rail.push("</datalist>");
+  rail.push("<h2>Steps</h2><ol>");
+  W.steps.forEach((s, i) => {
+    const files = stepFiles(s);
+    const cls = "st" + (i === state.stepIdx ? " on" : "") + (state.done.has(s.id) ? " done" : "");
+    rail.push(
+      '<li><a class="' + cls + '" href="#' + esc(s.id) + '">' +
+      '<span class="n"><i>' + (i + 1) + "</i></span><span><span>" + esc(s.title) + "</span>" +
+      (files.length ? '<div class="files">' + esc(files.length === 1 ? files[0].split("/").pop() : plural(files.length, "file", "files")) + "</div>" : "") +
+      "</span></a></li>"
+    );
+  });
+  rail.push("</ol>");
+  rail.push('<h2>The pull request</h2><div class="sub">');
+  rail.push('<a href="' + esc(W.url || (ghBase() + "/pull/" + W.pr)) + '" target="_blank" rel="noopener">Open PR #' + W.pr + " on GitHub</a><br>");
+  rail.push('<a href="' + esc(ghBase() + "/pull/" + W.pr + "/files/" + W.headSha) + '" target="_blank" rel="noopener">Files changed, pinned to ' + esc(W.headSha.slice(0, 7)) + "</a><br>");
+  if (W.baseRef) rail.push("base <code>" + esc(W.baseRef) + "</code><br>");
+  rail.push("</div>");
+  $("rail").innerHTML = rail.join("");
+
+  const jump = $("jump");
+  jump.onchange = () => {
+    const p = jump.value.trim();
+    const idx = W.steps.findIndex((s) => stepFiles(s).includes(p));
+    if (idx >= 0) go(idx);
+    jump.value = "";
+  };
+}
+
+function coveredPaths() {
+  const set = [];
+  for (const s of W.steps) for (const p of stepFiles(s)) if (!set.includes(p)) set.push(p);
+  return set.sort();
+}
+
+function blocks(list) {
+  const out = [];
+  for (const b of list || []) {
+    if (typeof b === "string") { out.push("<p>" + inline(b) + "</p>"); continue; }
+    if (b.heading) { out.push("<h3>" + inline(b.heading) + "</h3>"); continue; }
+    if (b.list) { out.push("<ul>" + b.list.map((x) => "<li>" + inline(x) + "</li>").join("") + "</ul>"); continue; }
+    if (b.note) { out.push('<div class="note">' + inline(b.note) + "</div>"); continue; }
+    if (b.code) { out.push("<pre><code>" + esc(b.code) + "</code></pre>"); continue; }
+    if (b.glossary) {
+      out.push('<dl class="gloss">' + b.glossary.map((g) =>
+        "<dt>" + esc(g.term) + "</dt><dd>" + inline(g.def) + "</dd>").join("") + "</dl>");
+      continue;
+    }
+    if (b.svg) { out.push('<div class="diagram" data-svg="' + esc(b.svg) + '"></div>'); continue; }
+    if (b.steplist) { out.push(stepListHtml()); continue; }
+    if (b.filemap) { out.push(fileMapHtml()); continue; }
+  }
+  return out.join("");
+}
+
+function stepListHtml() {
+  const rows = W.steps.slice(1).map((s, i) =>
+    '<tr><td class="n">' + (i + 2) + '</td><td><a href="#' + esc(s.id) + '">' + esc(s.title) + "</a>" +
+    (s.covers ? '<div class="sub">' + esc(s.covers) + "</div>" : "") + "</td></tr>"
+  );
+  return '<table class="map"><thead><tr><th></th><th>Step</th></tr></thead><tbody>' + rows.join("") + "</tbody></table>";
+}
+
+function fileMapHtml() {
+  /* Prefers the live compare payload, and falls back to the file list baked in at
+     publish time. Filenames and churn counts are not code, and every path is already
+     on the page as a slice, so baking them costs nothing and lets the overview render
+     in full without a token. */
+  const files = (state.cmp && state.cmp.files) || W.files || [];
+  if (!files.length) {
+    return '<div class="note">The file map is not available for this walkthrough.</div>';
+  }
+  const owner = new Map();
+  W.steps.forEach((s, i) => { for (const p of stepFiles(s)) if (!owner.has(p)) owner.set(p, i); });
+  const rows = files.map((f) => {
+    const i = owner.get(f.filename);
+    const step = i === undefined ? '<span class="sub">not covered</span>'
+      : '<a href="#' + esc(W.steps[i].id) + '">' + (i + 1) + ". " + esc(W.steps[i].title) + "</a>";
+    return "<tr><td><code>" + esc(f.filename) + "</code></td>" +
+      '<td class="n"><span class="chip add">+' + f.additions + '</span> <span class="chip del">−' + f.deletions + "</span></td>" +
+      '<td class="step">' + step + "</td></tr>";
+  });
+  return '<table class="map"><thead><tr><th>File</th><th class="n">Churn</th><th>Step</th></tr></thead><tbody>' +
+    rows.join("") + "</tbody></table>";
+}
+
+/* ------------------------------------------------------------- diff cards */
+function menuHtml(path) {
+  return '<details><summary>⋯</summary><div class="menu">' +
+    '<a href="' + esc(lineUrl(path, "new", 1)) + '" target="_blank" rel="noopener">Open in the PR (pinned)</a>' +
+    '<a href="' + esc(latestFileUrl(path)) + '" target="_blank" rel="noopener">Open in the PR (latest)</a>' +
+    '<a href="' + esc(blobUrl(path)) + '" target="_blank" rel="noopener">View whole file on GitHub</a>' +
+    '<a href="' + esc(historyUrl(path)) + '" target="_blank" rel="noopener">View file history</a>' +
+    '<a href="' + esc(blameUrl(path)) + '" target="_blank" rel="noopener">View blame</a><hr>' +
+    '<button data-act="whole" data-path="' + esc(path) + '">Show whole file here</button>' +
+    '<button data-act="copypath" data-path="' + esc(path) + '">Copy path</button>' +
+    '<button data-act="copyperma" data-path="' + esc(path) + '">Copy permalink</button>' +
+    "</div></details>";
+}
+
+function pathHtml(path) {
+  const i = path.lastIndexOf("/");
+  return i < 0 ? "<b>" + esc(path) + "</b>"
+    : '<span class="dir">' + esc(path.slice(0, i + 1)) + "</span><b>" + esc(path.slice(i + 1)) + "</b>";
+}
+
+function rowHtml(path, r, focus) {
+  /* focus.side selects which gutter the range is measured against, so a
+     deletions-only region can be highlighted too. */
+  const fLine = focus && focus.side === "old" ? r.old : r.new;
+  const foc = focus && fLine !== null && fLine >= focus.from && fLine <= focus.to ? " focus" : "";
+  const oldCell = r.old === null ? '<td class="ln"></td>'
+    : '<td class="ln"><a href="' + esc(lineUrl(path, "old", r.old)) + '" target="_blank" rel="noopener" title="Comment on this line in the PR">' + r.old + "</a></td>";
+  const newCell = r.new === null ? '<td class="ln"></td>'
+    : '<td class="ln"><a href="' + esc(lineUrl(path, "new", r.new)) + '" target="_blank" rel="noopener" title="Comment on this line in the PR">' + r.new + "</a></td>";
+  const sign = r.kind === "add" ? "+" : r.kind === "del" ? "-" : " ";
+  return '<tr class="' + r.kind + foc + '">' + oldCell + newCell +
+    '<td class="tx">' + esc(sign + r.text) + "</td></tr>" +
+    (r.noNewline ? '<tr class="nonl"><td></td><td></td><td>\\ No newline at end of file</td></tr>' : "");
+}
+
+function gapRow(key, from, to, lines) {
+  const n = to - from + 1;
+  if (n <= 0) return "";
+  if (!lines) {
+    return '<tr class="gap"><td colspan="3"><button data-act="gap" data-key="' + esc(key) +
+      '">Expand ' + plural(n, "line", "lines") + "</button></td></tr>";
+  }
+  return '<tr class="gap"><td colspan="3"><button data-act="gap" data-key="' + esc(key) +
+    '">Expand ' + plural(Math.min(GAP_CHUNK, n), "line", "lines") + " of " + n + "</button></td></tr>";
+}
+
+function contextRows(path, from, to, lines) {
+  /* Whole-file lines are new-side content, so both gutters cannot be known here.
+     Only the new-side number is real; the old gutter stays blank. */
+  const out = [];
+  for (let n = from; n <= to; n++) {
+    const text = lines[n - 1];
+    if (text === undefined) break;
+    out.push(rowHtml(path, { kind: "ctx", old: null, new: n, text: text }, null));
+  }
+  return out.join("");
+}
+
+function diffCard(step, slice) {
+  const path = slice.path;
+  const f = state.files.get(path);
+  const head = [];
+  head.push('<div class="card" data-path="' + esc(path) + '">');
+  head.push('<div class="fh"><span class="path">' + pathHtml(path) + "</span>");
+  if (f) {
+    head.push('<span class="chip">' + esc(f.status) + "</span>");
+    head.push('<span class="chip add">+' + f.additions + "</span>");
+    head.push('<span class="chip del">−' + f.deletions + "</span>");
+  }
+  head.push('<span class="spacer"></span>' + menuHtml(path) + "</div>");
+  if (slice.note) head.push('<div class="slicenote">' + inline(slice.note) + "</div>");
+
+  if (!tok()) {
+    head.push('<div class="pane">The diff loads from the GitHub API in your browser. ' +
+      '<button data-act="token">Add a token</button> to show it, or ' +
+      '<a href="' + esc(lineUrl(path, "new", 1)) + '" target="_blank" rel="noopener">read this file in the PR</a>.' +
+      '<div class="why">Everything else on this page — the explanation, the steps, every link — works without one.</div></div>');
+    return head.join("") + "</div>";
+  }
+  if (!state.cmp) {
+    head.push('<div class="pane">Loading the diff…</div>');
+    return head.join("") + "</div>";
+  }
+  if (!f) {
+    head.push('<div class="pane">This file is not in the pinned diff. ' +
+      '<a href="' + esc(latestFileUrl(path)) + '" target="_blank" rel="noopener">Open it in the PR</a>.</div>');
+    return head.join("") + "</div>";
+  }
+  if (!f.patch) {
+    head.push('<div class="pane">' + esc(whyNoPatch(f)) +
+      ' <a href="' + esc(blobUrl(path)) + '" target="_blank" rel="noopener">View it at ' + esc(W.headSha.slice(0, 7)) + "</a>.</div>");
+    return head.join("") + "</div>";
+  }
+
+  const wholeKey = step.id + "|" + path;
+  if (state.whole.has(wholeKey)) {
+    const lines = state.blobs.get(path);
+    if (!lines) {
+      head.push('<div class="pane">Loading the whole file…</div>');
+      return head.join("") + "</div>";
+    }
+    const added = new Set();
+    for (const h of parsePatchCached(path, f.patch)) for (const r of h.rows) if (r.kind === "add") added.add(r.new);
+    const rows = lines.map((text, i) => rowHtml(path, { kind: added.has(i + 1) ? "add" : "ctx", old: null, new: i + 1, text: text }, slice.focus));
+    head.push('<table class="diff"><tbody>');
+    head.push('<tr class="hunk"><td colspan="3">whole file at ' + esc(W.headSha.slice(0, 7)) +
+      " — " + plural(lines.length, "line", "lines") + ", " + plural(added.size, "added line", "added lines") + " highlighted" +
+      ' <button data-act="unwhole" data-path="' + esc(path) + '" data-step="' + esc(step.id) + '">back to the diff</button></td></tr>');
+    head.push(rows.join(""));
+    head.push("</tbody></table>");
+    return head.join("") + "</div>";
+  }
+
+  const hunks = parsePatchCached(path, f.patch);
+  const want = slice.hunks === undefined || slice.hunks === "all"
+    ? hunks.map((_h, i) => i)
+    : slice.hunks.filter((i) => i >= 0 && i < hunks.length);
+  const lines = state.blobs.get(path);
+  const body = [];
+
+  if (slice.hunks !== undefined && slice.hunks !== "all" && want.length < hunks.length) {
+    body.push('<tr class="omit"><td colspan="3">' +
+      plural(hunks.length - want.length, "other hunk", "other hunks") + " in this file " +
+      (hunks.length - want.length === 1 ? "is" : "are") + " shown in another step. " +
+      '<button data-act="allhunks" data-path="' + esc(path) + '" data-step="' + esc(step.id) + '">Show them all here</button></td></tr>');
+  }
+
+  want.forEach((hi, n) => {
+    const h = hunks[hi];
+    const prev = n === 0 ? null : hunks[want[n - 1]];
+    const gapKey = step.id + "|" + path + "|" + hi;
+    const revealed = state.expand.get(gapKey) || 0;
+    const gapFrom = prev ? prev.newEnd + 1 : 1;
+    const gapTo = h.newStart - 1;
+    if (gapTo >= gapFrom) {
+      const shownFrom = Math.max(gapFrom, gapTo - revealed + 1);
+      if (revealed && lines) body.push(contextRows(path, shownFrom, gapTo, lines));
+      if (shownFrom > gapFrom) body.push(gapRow(gapKey, gapFrom, shownFrom - 1, lines));
+    }
+    body.push('<tr class="hunk"><td colspan="3">@@ -' + h.oldStart + "," + h.oldCount +
+      " +" + h.newStart + "," + h.newCount + " @@" +
+      (h.heading ? ' <span class="sect">' + esc(h.heading) + "</span>" : "") + "</td></tr>");
+    for (const r of h.rows) body.push(rowHtml(path, r, slice.focus));
+  });
+
+  head.push('<table class="diff"><tbody>' + body.join("") + "</tbody></table>");
+  return head.join("") + "</div>";
+}
+
+/* ------------------------------------------------------------------- step */
+function renderStep() {
+  const step = W.steps[state.stepIdx];
+  const out = [];
+  out.push('<div class="stephead"><div>');
+  out.push('<div class="stepno">Step ' + (state.stepIdx + 1) + " of " + W.steps.length + "</div>");
+  out.push('<h2 class="title">' + esc(step.title) + "</h2>");
+  if (step.covers) out.push('<p class="covers">' + inline(step.covers) + "</p>");
+  out.push("</div></div>");
+  out.push('<div class="prose">' + blocks(step.body) + "</div>");
+  for (const slice of step.slices || []) out.push(diffCard(step, slice));
+  out.push('<div class="nav">');
+  out.push('<button id="prev"' + (state.stepIdx === 0 ? " disabled" : "") + ">← Previous</button>");
+  out.push('<button id="next"' + (state.stepIdx === W.steps.length - 1 ? " disabled" : "") + ">Next →</button>");
+  out.push('<button id="mark">' + (state.done.has(step.id) ? "✓ Reviewed" : "Mark reviewed") + "</button>");
+  out.push('<span class="spacer"></span><span class="sub">' + plural(state.done.size, "step", "steps") + " of " + W.steps.length + " reviewed</span>");
+  out.push("</div>");
+  out.push('<span class="hidden" id="PROBE">steps=' + W.steps.length +
+    ";slices=" + (step.slices || []).length +
+    ";files=" + (state.cmp ? (state.cmp.files || []).length : 0) +
+    ";covered=" + coveredPaths().length +
+    ";token=" + (tok() ? "1" : "0") + "</span>");
+  $("step").innerHTML = out.join("");
+  renderDiagrams($("step"));
+
+  $("prev").onclick = () => go(state.stepIdx - 1);
+  $("next").onclick = () => go(state.stepIdx + 1);
+  $("mark").onclick = () => {
+    if (state.done.has(step.id)) state.done.delete(step.id); else state.done.add(step.id);
+    try { localStorage.setItem(PROG_KEY, JSON.stringify([...state.done])); } catch (_e) { /* fine */ }
+    render();
+  };
+}
+
+function renderChrome() {
+  $("hTitle").innerHTML = headingHtml(W.title);
+  const prUrl = W.url || (ghBase() + "/pull/" + W.pr);
+  $("hPr").innerHTML = '<a href="' + esc(prUrl) + '" target="_blank" rel="noopener"' +
+    ' title="Open pull request #' + W.pr + ' on GitHub">#' + esc(W.pr) + "</a>";
+  document.title = "PR #" + W.pr + " — " + (W.title || "walkthrough");
+
+  const repo = $("cRepo");
+  repo.textContent = W.repo.split("/")[1] || W.repo;
+  repo.href = W.url || (ghBase() + "/pull/" + W.pr);
+  repo.classList.remove("hidden");
+
+  if (state.cmp) {
+    const files = state.cmp.files || [];
+    let a = 0, d = 0;
+    for (const f of files) { a += f.additions || 0; d += f.deletions || 0; }
+    $("cChurn").innerHTML = plural(files.length, "file", "files") +
+      ' <span class="add">+' + a + '</span> <span class="del">−' + d + "</span>";
+    $("cChurn").classList.remove("hidden");
+  }
+  if (state.prLive) {
+    const s = state.prLive.merged_at ? "merged" : state.prLive.state;
+    $("cState").textContent = s;
+    $("cState").classList.remove("hidden");
+  }
+  $("progBar").style.width = (W.steps.length ? (state.done.size / W.steps.length) * 100 : 0) + "%";
+  $("tokenState").textContent = tok() ? "saved in this browser" : "not set";
+
+  /* Drift: the text describes the pinned commit, so say so plainly rather than
+     quietly rendering a diff the words no longer match. */
+  const live = state.prLive && state.prLive.head && state.prLive.head.sha;
+  if (live && live !== W.headSha) {
+    $("drift").innerHTML = '<div class="note warn">This walkthrough describes commit <code>' +
+      esc(W.headSha.slice(0, 7)) + "</code>. The PR now points at <code>" + esc(live.slice(0, 7)) +
+      "</code>. The diff below is the pinned one, so it still matches the text. " +
+      '<a href="' + esc(ghBase() + "/pull/" + W.pr + "/files/" + W.headSha + ".." + live) +
+      '" target="_blank" rel="noopener">See what changed since</a>.</div>';
+    $("drift").classList.remove("hidden");
+  } else {
+    $("drift").classList.add("hidden");
+  }
+
+  const when = W.generated ? new Date(W.generated).toLocaleString() : "";
+  $("foot").innerHTML = "Written for " + esc(W.repo) + " PR #" + W.pr +
+    (W.author ? ", by " + esc(W.author) : "") + (when ? ", on " + esc(when) : "") +
+    ". Pinned to <code>" + esc(W.baseSha.slice(0, 7)) + "…" + esc(W.headSha.slice(0, 7)) +
+    "</code>. The diff is fetched in your browser with your own token; this page stores nothing on a server.";
+}
+
+function syncTopHeight() {
+  const h = document.querySelector(".top").getBoundingClientRect().height;
+  document.documentElement.style.setProperty("--topH", Math.round(h) + "px");
+}
+
+function render() {
+  renderChrome();
+  renderRail();
+  renderStep();
+  syncTopHeight();
+  $("tokenPanel").classList.toggle("hidden", !!tok() && !$("tokenPanel").dataset.pinned);
+}
+
+function go(i) {
+  if (i < 0 || i >= W.steps.length) return;
+  state.stepIdx = i;
+  history.replaceState(null, "", "#" + W.steps[i].id);
+  render();
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function fromHash() {
+  const id = decodeURIComponent(location.hash.replace(/^#/, ""));
+  const i = W.steps.findIndex((s) => s.id === id);
+  state.stepIdx = i >= 0 ? i : 0;
+}
+
+/* ----------------------------------------------------------------- wiring */
+document.addEventListener("click", async (ev) => {
+  const el = ev.target.closest("[data-act]");
+  if (!el) return;
+  const act = el.dataset.act;
+  const path = el.dataset.path;
+
+  if (act === "token") {
+    $("tokenPanel").dataset.pinned = "1";
+    $("tokenPanel").classList.remove("hidden");
+    $("tokenInput").focus();
+    return;
+  }
+  if (act === "copypath" || act === "copyperma") {
+    const text = act === "copypath" ? path : blobUrl(path);
+    try { await navigator.clipboard.writeText(text); el.textContent = "Copied"; }
+    catch (_e) { el.textContent = "Copy failed"; }
+    setTimeout(() => { el.textContent = act === "copypath" ? "Copy path" : "Copy permalink"; }, 1400);
+    return;
+  }
+  if (act === "whole") {
+    const step = W.steps[state.stepIdx];
+    state.whole.add(step.id + "|" + path);
+    render();
+    try { await loadBlob(path); } catch (e) { $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + "</div>"; $("err").classList.remove("hidden"); }
+    render();
+    return;
+  }
+  if (act === "unwhole") {
+    state.whole.delete(el.dataset.step + "|" + path);
+    render();
+    return;
+  }
+  if (act === "allhunks") {
+    const step = W.steps.find((s) => s.id === el.dataset.step);
+    for (const s of step.slices || []) if (s.path === path) s.hunks = "all";
+    render();
+    return;
+  }
+  if (act === "gap") {
+    const key = el.dataset.key;
+    const p = key.split("|")[1];
+    state.expand.set(key, (state.expand.get(key) || 0) + GAP_CHUNK);
+    if (!state.blobs.has(p)) {
+      el.textContent = "Loading…";
+      try { await loadBlob(p); }
+      catch (e) {
+        state.expand.delete(key);
+        $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + "</div>";
+        $("err").classList.remove("hidden");
+      }
+    }
+    render();
+  }
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  const t = ev.target.tagName;
+  if (t === "INPUT" || t === "TEXTAREA" || t === "SELECT") return;
+  if (ev.key === "j" || ev.key === "ArrowRight") go(state.stepIdx + 1);
+  else if (ev.key === "k" || ev.key === "ArrowLeft") go(state.stepIdx - 1);
+});
+
+window.addEventListener("hashchange", () => { fromHash(); render(); });
+window.addEventListener("resize", syncTopHeight);
+
+$("tokenBtn").onclick = () => {
+  const p = $("tokenPanel");
+  const show = p.classList.contains("hidden");
+  p.classList.toggle("hidden", !show);
+  if (show) p.dataset.pinned = "1"; else delete p.dataset.pinned;
+  $("tokenState").textContent = tok() ? "saved in this browser" : "not set";
+};
+$("tokenSave").onclick = () => {
+  const v = $("tokenInput").value.trim();
+  $("tokenInput").value = "";
+  if (!v) return;
+  localStorage.setItem(TOKEN_KEY, v);
+  delete $("tokenPanel").dataset.pinned;
+  $("tokenPanel").classList.add("hidden");
+  load();
+};
+$("tokenClear").onclick = () => {
+  localStorage.removeItem(TOKEN_KEY);
+  state.cmp = null; state.prLive = null; state.files = new Map(); state.blobs = new Map();
+  try { sessionStorage.removeItem(cacheKey()); } catch (_e) { /* fine */ }
+  render();
+};
+$("tokenInput").onkeydown = (e) => { if (e.key === "Enter") $("tokenSave").click(); };
+$("copyCmd").onclick = async (e) => {
+  try { await navigator.clipboard.writeText("gh auth token"); e.target.textContent = "Copied"; }
+  catch (_e) { e.target.textContent = "Copy failed"; }
+  setTimeout(() => { e.target.textContent = "Copy"; }, 1500);
+};
+
+try {
+  const saved = JSON.parse(localStorage.getItem(PROG_KEY) || "[]");
+  if (Array.isArray(saved)) state.done = new Set(saved.filter((id) => W.steps.some((s) => s.id === id)));
+} catch (_e) { /* fine */ }
+
+fromHash();
+render();
+load();
+</script>
+</body>
+</html>

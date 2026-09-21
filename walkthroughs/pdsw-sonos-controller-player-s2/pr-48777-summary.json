@@ -1,0 +1,186 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 48777,
+  "title": "SWPBL-274092: [player] Event-client fixes: blocking I/O in in-process observer callbacks, and the unbounded AVT write holds behind them (~520K households)",
+  "author": "ronkupersonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/48777",
+  "baseRef": "main",
+  "headRef": "topic/swpbl-274092-observer-blocking-io",
+  "baseSha": "74b668f9736b9b849fb9f7012db96f1df1f80fc4",
+  "headSha": "c2a07f73d90becf45313f6b09618e40829c127dd",
+  "changedFiles": 21,
+  "fetchedFiles": 21,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "all/cc/wifi/libwifi/wpa_ctrl.c",
+      "status": "modified",
+      "additions": 48,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/protocol/client/include/common_client.h",
+      "status": "modified",
+      "additions": 14,
+      "deletions": 0,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/protocol/client/src/common_client.cxx",
+      "status": "modified",
+      "additions": 22,
+      "deletions": 0,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/avt_deferred_work_evt.h",
+      "status": "added",
+      "additions": 56,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/cloudregistration.cxx",
+      "status": "modified",
+      "additions": 77,
+      "deletions": 32,
+      "hunks": 6,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/cloudregistration.h",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 3,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/netsettings_mgr.cxx",
+      "status": "modified",
+      "additions": 39,
+      "deletions": 3,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/netsettings_mgr.h",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/avt_impl.cxx",
+      "status": "modified",
+      "additions": 186,
+      "deletions": 35,
+      "hunks": 11,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/avt_impl.h",
+      "status": "modified",
+      "additions": 22,
+      "deletions": 0,
+      "hunks": 6,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/chsrc.cxx",
+      "status": "modified",
+      "additions": 159,
+      "deletions": 13,
+      "hunks": 8,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/chsrc.h",
+      "status": "modified",
+      "additions": 17,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/chsrc_events.h",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gcq_cprovider.cxx",
+      "status": "modified",
+      "additions": 15,
+      "deletions": 5,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gm_impl.cxx",
+      "status": "modified",
+      "additions": 43,
+      "deletions": 1,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gm_impl.h",
+      "status": "modified",
+      "additions": 15,
+      "deletions": 3,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gunit/avt_gtest.cxx",
+      "status": "modified",
+      "additions": 222,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gunit/chsrc_runtest_gtest.cxx",
+      "status": "modified",
+      "additions": 155,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/mod_zp.cxx",
+      "status": "modified",
+      "additions": 15,
+      "deletions": 0,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/wirelessnetworkstatus.cxx",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/zones_mgr.cxx",
+      "status": "modified",
+      "additions": 20,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    }
+  ]
+}

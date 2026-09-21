@@ -1,5 +1,19 @@
 [
   {
+    "pr": 48777,
+    "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+    "title": "SWPBL-274092: [player] Event-client fixes: blocking I/O in in-process observer callbacks, and the unbounded AVT write holds behind them (~520K households)",
+    "author": "ronkupersonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/48777",
+    "generated": "2026-09-21T15:10:00Z",
+    "steps": 14,
+    "page": "pdsw-sonos-controller-player-s2/pr-48777.html",
+    "files": 21,
+    "additions": 1161,
+    "deletions": 98
+  },
+  {
     "pr": 12011,
     "repo": "Sonos-Inc/pdsw-app-passport-ios",
     "title": "PMA-32591: Hide optimistically and reconcile with cloud afterwards",
