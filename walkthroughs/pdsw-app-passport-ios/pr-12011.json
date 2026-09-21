@@ -1,0 +1,504 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-app-passport-ios",
+  "pr": 12011,
+  "title": "PMA-32591: Hide optimistically and reconcile with cloud afterwards",
+  "author": "katherinehsiungsonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-app-passport-ios/pull/12011",
+  "baseRef": "main",
+  "headRef": "topic/PMA-32591-split",
+  "baseSha": "62f42576048578ab17a796c0ca19937bbeb09198",
+  "headSha": "f9d5c543b0a88720ef715f5a82d45dbb286bc3e7",
+  "changedFiles": 13,
+  "generated": "2026-09-20T00:00:00Z",
+  "steps": [
+    {
+      "id": "overview",
+      "title": "A hide is recorded locally first, and the cloud catches up later",
+      "covers": "the bug, the shape of the fix, and the order to read it in",
+      "body": [
+        "A user taps Hide on a product that local discovery no longer sees. The row disappears. The user closes Settings and opens it again, and the row is back for a moment before it disappears again.",
+        "The cause is that nothing recorded the hide. `hideBondedDevice` separated the bonded set, then called `removeDevice`. Cloud refuses `removeDevice` until cloud itself reports the device disconnected, which can take minutes after the unplug. Until then the product's row came back on any refresh, any sheet reopen, and any relaunch, because the row depended only on the current cloud and local snapshot.",
+        "This change writes the hide into the persisted `RemovedDevice` store **before** it separates anything. The product list then filters rows off that local record. The cloud removal is allowed to be late: it is marked pending and retried after each cloud refresh.",
+        {
+          "svg": "<svg viewBox=\"0 0 780 398\" role=\"img\" aria-label=\"The hide path, and what each later cloud refresh does with a pending hide\"><defs><marker id=\"ah\" markerWidth=\"8\" markerHeight=\"8\" refX=\"7\" refY=\"4\" orient=\"auto\" markerUnits=\"strokeWidth\"><path class=\"d-head\" d=\"M0 0 L8 4 L0 8 z\"/></marker></defs><text class=\"d-cap\" x=\"0\" y=\"12\">THE HIDE</text><rect class=\"d-add\" x=\"0\" y=\"24\" width=\"150\" height=\"48\" rx=\"6\"/><text class=\"d-label\" x=\"12\" y=\"44\">record hide</text><text class=\"d-sub\" x=\"12\" y=\"62\">pending = true</text><line class=\"d-arrow\" x1=\"150\" y1=\"48\" x2=\"200\" y2=\"48\" marker-end=\"url(#ah)\"/><rect class=\"d-box\" x=\"204\" y=\"24\" width=\"150\" height=\"48\" rx=\"6\"/><text class=\"d-label\" x=\"216\" y=\"44\">separateZone</text><text class=\"d-sub\" x=\"216\" y=\"62\">deactivate + poll</text><line class=\"d-arrow\" x1=\"354\" y1=\"48\" x2=\"404\" y2=\"48\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"379\" y=\"40\" text-anchor=\"middle\">ok</text><rect class=\"d-box\" x=\"408\" y=\"24\" width=\"150\" height=\"48\" rx=\"6\"/><text class=\"d-label\" x=\"420\" y=\"44\">removeDevice</text><text class=\"d-sub\" x=\"420\" y=\"62\">cloud call</text><line class=\"d-arrow\" x1=\"558\" y1=\"48\" x2=\"614\" y2=\"48\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"586\" y=\"40\" text-anchor=\"middle\">accepted</text><rect class=\"d-box\" x=\"618\" y=\"24\" width=\"160\" height=\"48\" rx=\"6\"/><text class=\"d-label\" x=\"630\" y=\"44\">settled</text><text class=\"d-sub\" x=\"630\" y=\"62\">pending = false</text><line class=\"d-arrow\" x1=\"279\" y1=\"72\" x2=\"279\" y2=\"112\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"287\" y=\"96\">fails</text><rect class=\"d-del\" x=\"204\" y=\"116\" width=\"150\" height=\"48\" rx=\"6\"/><text class=\"d-label\" x=\"216\" y=\"136\">drop record</text><text class=\"d-sub\" x=\"216\" y=\"154\">rethrow, error toast</text><line class=\"d-arrow\" x1=\"483\" y1=\"72\" x2=\"483\" y2=\"112\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"491\" y=\"96\">refused</text><rect class=\"d-add\" x=\"408\" y=\"116\" width=\"150\" height=\"48\" rx=\"6\"/><text class=\"d-label\" x=\"420\" y=\"136\">stays pending</text><text class=\"d-sub\" x=\"420\" y=\"154\">no error shown</text><line class=\"d-rule\" x1=\"0\" y1=\"196\" x2=\"780\" y2=\"196\"/><text class=\"d-cap\" x=\"0\" y=\"226\">EVERY LATER CLOUD REFRESH</text><rect class=\"d-box\" x=\"0\" y=\"290\" width=\"180\" height=\"48\" rx=\"6\"/><text class=\"d-label\" x=\"12\" y=\"310\">reconcile</text><text class=\"d-sub\" x=\"12\" y=\"328\">PendingHides</text><line class=\"d-arrow\" x1=\"180\" y1=\"314\" x2=\"206\" y2=\"314\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"208\" y1=\"250\" x2=\"208\" y2=\"378\"/><line class=\"d-arrow\" x1=\"208\" y1=\"250\" x2=\"236\" y2=\"250\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"244\" y=\"254\">not pending: skip, the removal already landed</text><line class=\"d-arrow\" x1=\"208\" y1=\"282\" x2=\"236\" y2=\"282\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"244\" y=\"286\">own hide separating: skip, the hide owns it</text><line class=\"d-arrow\" x1=\"208\" y1=\"314\" x2=\"236\" y2=\"314\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"244\" y=\"318\">gone from the roster: settle, nothing to remove</text><line class=\"d-arrow\" x1=\"208\" y1=\"346\" x2=\"236\" y2=\"346\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"244\" y=\"350\">still cloud-connected: defer to a later refresh</text><line class=\"d-arrow\" x1=\"208\" y1=\"378\" x2=\"236\" y2=\"378\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"244\" y=\"382\">in the roster and cloud-disconnected: remove</text></svg>"
+        },
+        "Two decisions carry the change, and both come back in later steps. A hide is recorded before the work that can fail, so the rollback path matters. Un-hiding reads **local** reachability, not cloud connectivity, because a device with a pending hide stays cloud-connected and the cloud therefore cannot report that it came back.",
+        {
+          "glossary": [
+            {
+              "term": "bonded set",
+              "def": "One room made of several players: a stereo pair, a Sub, or surrounds joined to a primary."
+            },
+            {
+              "term": "separation",
+              "def": "`deactivateZone` on the set's zone. Reachable members reboot as standalone rooms."
+            },
+            {
+              "term": "hide",
+              "def": "The user-facing action on a product Settings still lists but nobody can reach. It separates the set, then removes the product from the household."
+            },
+            {
+              "term": "pending hide",
+              "def": "A hide recorded locally whose cloud `removeDevice` has not been accepted yet."
+            },
+            {
+              "term": "vanished device",
+              "def": "A device local discovery no longer sees. The app keeps its last `DeviceInfo`."
+            },
+            {
+              "term": "cloud roster",
+              "def": "The device list `fetchDevices` returns for a household, cached in `cloudDevicesById`."
+            },
+            {
+              "term": "RemovedDevice",
+              "def": "The persisted record of a hide, in `UserDefaults`, read by both the product list and Diagnostics."
+            },
+            {
+              "term": "hidesInFlight",
+              "def": "Device ids whose `hideBondedDevice` is still separating."
+            }
+          ]
+        },
+        "Production code is about 210 lines across seven files. The rest is tests. The steps below follow the dependency order: the record, the store, the protocol, the provider, then the view model that consumes it.",
+        {
+          "note": "This PR follows #12010 (PMA-33416), which has merged. Without that change `deactivateZone` no-ops and the hide fails outright. This branch is rebased on `main`, so all nine commits are in scope."
+        },
+        {
+          "steplist": true
+        },
+        {
+          "filemap": true
+        }
+      ],
+      "slices": []
+    },
+    {
+      "id": "pending-flag",
+      "title": "RemovedDevice gains a pending bit that old records can lack",
+      "covers": "the one new piece of state, and why its type is `Bool?`",
+      "body": [
+        "The store holds one `RemovedDevice` per hidden device. Until now every record meant the same thing: the cloud removal had happened. A pending hide is a second meaning, so the record needs a bit to tell the two apart.",
+        "The stored property is `Bool?` and the public accessor collapses `nil` to `false`. The reason is the decode path: `RemovedDevicesStore` decodes the whole array, and one record that fails to decode drops the entire store. Records written before this PR carry no key, so absent has to decode, and it has to mean \"removal completed\" — which is what those records were.",
+        {
+          "code": "public var isCloudRemovalPending: Bool { cloudRemovalPending ?? false }"
+        },
+        "`completingCloudRemoval()` returns the same snapshot with the bit cleared. It exists so a record can be settled without re-reading the device, which matters in the one reconcile case where the device is no longer in the cloud roster.",
+        "The `init` parameter defaults to `false`, so every existing construction site keeps its old meaning. The struct's doc comment is rewritten in the first hunk, from \"a device the user manually removed\" to \"a device the user hid\"."
+      ],
+      "slices": [
+        {
+          "path": "Features/Sources/ProductNotFound/RemovedDevice.swift",
+          "hunks": [
+            1,
+            2,
+            3
+          ],
+          "focus": {
+            "side": "new",
+            "from": 22,
+            "to": 28
+          },
+          "note": "the new bit, the init default, and the settle helper"
+        }
+      ]
+    },
+    {
+      "id": "store-remove",
+      "title": "The store drops one record by id instead of pruning by cloud presence",
+      "covers": "a mechanical swap that moves a policy decision out of the store",
+      "body": [
+        "`reconcile(presentDeviceIds:householdId:)` is gone. It dropped every record whose device appeared in the latest cloud fetch, which is exactly the rule this PR rejects: a device with a pending hide keeps appearing in the cloud roster.",
+        "`remove(deviceId:householdId:)` replaces it. The store no longer decides when a hide ends. That decision moves to the view model, where local reachability is known.",
+        "The rest of the diff is `devices(householdId:)` and the new method swapping places, plus a shorter doc comment on the struct. No behaviour hides in it."
+      ],
+      "slices": [
+        {
+          "path": "Features/Sources/ProductNotFound/RemovedDevicesStore.swift",
+          "hunks": [
+            0,
+            1
+          ],
+          "focus": {
+            "side": "new",
+            "from": 40,
+            "to": 46
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-contract",
+      "title": "The protocol states what a hide now promises",
+      "covers": "three new members and the revised documentation, as the spec for the next steps",
+      "body": [
+        "Read this file as the contract, then check the implementation against it.",
+        {
+          "list": [
+            "`hiddenDeviceIds(householdId:)` — every hidden device id, pending or settled. The product list filters on this.",
+            "`unhideDevice(deviceId:householdId:)` — stop hiding a product. The doc states the rule: local reachability drives this, not cloud connectivity.",
+            "`reconcilePendingHides(householdId:)` — complete the hides whose cloud removal could not run yet. Not throwing, and documented as \"call after a cloud refresh\"."
+          ]
+        },
+        "Two existing declarations get new documentation. `hideBondedDevice` now says a deferred removal is not a failure, and that a genuine failure drops the record and throws. `deviceRemovedPublisher` widens: it used to emit only after `removeDevice` evicted a device, and now it also emits when a hide is recorded or rolled back.",
+        "That publisher change is worth holding onto. It is the mechanism that makes the row disappear the instant Hide is tapped, and it is also the reason the provider needs `hidesInFlight` in step 6."
+      ],
+      "slices": [
+        {
+          "path": "Features/Sources/ProductNotFound/CloudDevicesProviding.swift",
+          "hunks": [
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hide-optimistically",
+      "title": "hideBondedDevice records the hide before it separates anything",
+      "covers": "the new order of operations, and which failure rolls the record back",
+      "body": [
+        "The old body was two lines: separate, then remove. Any error from either call reached the caller, and `UnavailableProductViewModel.hideBondedSet` showed an error toast. A refused `removeDevice` was therefore a visible failure, even though the separation had already happened.",
+        "The new body has four moves, in this order:",
+        {
+          "list": [
+            "Add a `RemovedDevice` with `isCloudRemovalPending: true`, so the product stops being listed immediately.",
+            "Insert the device id into `hidesInFlight`, with a `defer` that removes it.",
+            "Send `deviceRemovedSubject`, which wakes the refresh that rebuilds the list.",
+            "Separate, then remove."
+          ]
+        },
+        "The id is claimed before the send, not after. The send triggers a refresh, and that refresh ends in `reconcilePendingHides` — which would otherwise see the fresh pending record and try to remove the device while this separation is still running.",
+        {
+          "heading": "Which failure rolls back"
+        },
+        "A separation failure drops the record and rethrows. The reasoning is in the comment: the set is intact, so the product is still part of a bonded set and must not stay hidden. A second `deviceRemovedSubject.send()` puts the row back.",
+        "A removal failure is swallowed and logged at `info`. This is the semantic inversion of the old behaviour, and the point of the PR: the user already sees a separated, hidden product, so an error toast would contradict the screen.",
+        {
+          "heading": "How the happy path settles the record"
+        },
+        "`removeDevice` is unchanged except for the new argument, and that is what settles a same-call hide. It builds a fresh record with `isCloudRemovalPending: false` and `add`s it, and `add` replaces any record with the same household and device id. So the pending record written a moment earlier is overwritten by a completed one.",
+        "One consequence to check, because it is not called out anywhere: the replacement record carries `removedAt: Date()` from the moment `removeDevice` succeeded, not from the moment the user tapped Hide. A hide that is accepted five minutes later reports the later time in Diagnostics. The other settle path, `completingCloudRemoval()` in step 6, keeps the original timestamp. The two paths disagree, and the diff does not say which one is intended."
+      ],
+      "slices": [
+        {
+          "path": "Features/Sources/ProductNotFound/CloudDevicesProvider.swift",
+          "hunks": [
+            3,
+            4,
+            5
+          ],
+          "focus": {
+            "side": "new",
+            "from": 167,
+            "to": 190
+          },
+          "note": "the hide body is at lines 167-190; `reconcilePendingHides` below it is step 6"
+        }
+      ]
+    },
+    {
+      "id": "reconcile-pending",
+      "title": "reconcilePendingHides retries the deferred removal, once cloud allows it",
+      "covers": "four guarded cases, and the state each one leaves behind",
+      "body": [
+        "This method runs after every successful cloud refresh. It walks the household's records and treats each one as a small state machine. Four guards, then the removal.",
+        {
+          "list": [
+            "`record.isCloudRemovalPending` is false: skip. The removal already landed, and the record is only a Diagnostics snapshot now.",
+            "`hidesInFlight` contains the id: skip. This device's own hide is mid-separation and owns the removal.",
+            "`getDevice` returns nil: settle. Cloud has no entry left to remove, so the hide is complete rather than owed. The record stays, with the bit cleared through `completingCloudRemoval()`.",
+            "`device.isCloudConnected` is true: defer. Cloud would refuse the removal, so nothing is attempted."
+          ]
+        },
+        "Only a device that is in the roster **and** cloud-disconnected reaches `removeDevice`. Separation is not repeated — the comment says so, and step 12 has a test that pins `deactivateZoneCallCount` at 1 across the retry.",
+        "A failed retry leaves the record pending, so the next refresh tries again. `CancellationError` returns out of the loop rather than logging, which stops a cancelled refresh from walking the remaining records.",
+        "The first guard is the one that protects against the worst outcome. Without it, a settled record would retry its removal forever, and a product re-added to the household under the same device id would be removed again without the user asking. The test named `whenACompletedRemovalsDeviceIsBackInTheRoster_doesNotRemoveItAgain` covers exactly that.",
+        {
+          "note": "The third case treats \"not in my cached roster\" as \"not in the household\". `getDevice` reads `cloudDevicesById`, which step 7 now evicts from. A successful fetch that returns an empty roster therefore evicts the device and settles the pending hide, even though an empty cloud list is weak evidence. `removeLocalVanishedEntries` in the same feature deliberately refuses to conclude anything from an empty cloud list (`!allCloudIds.isEmpty`). Worth asking whether reconcile should hold to the same rule. The product stays hidden either way, so the cost is a cloud removal that is never retried."
+        }
+      ],
+      "slices": [
+        {
+          "path": "Features/Sources/ProductNotFound/CloudDevicesProvider.swift",
+          "hunks": [
+            1,
+            5
+          ],
+          "focus": {
+            "side": "new",
+            "from": 201,
+            "to": 228
+          },
+          "note": "`hidesInFlight` is declared at line 53; the loop is at 201-228"
+        }
+      ]
+    },
+    {
+      "id": "cache-eviction",
+      "title": "fetchDevices now evicts devices the cloud has dropped",
+      "covers": "a separate latent bug, found because a pending hide depends on the cache being honest",
+      "body": [
+        "`cloudDevicesById` only ever merged. A device the cloud stopped listing kept being served by `getDevice`, frozen at whatever state it last had — usually connected.",
+        "That is harmless for a list that reads the fetch result directly. It is not harmless for a pending hide, because `reconcilePendingHides` asks `getDevice` whether the device is still cloud-connected. A stale entry that says \"connected\" defers the removal forever, so the hide could never complete.",
+        "The fix tracks the ids each household's last fetch carried, in `fetchedDeviceIdsByHouseholdId`, and subtracts the new fetch's keys from them. Whatever is left is removed from the cache before the merge.",
+        "Note the asymmetry in the two dictionaries: `cloudDevicesById` is keyed by device id alone and shared across households, while the tracking set is per household. Eviction only touches ids that this household's previous fetch carried, so one household's fetch cannot evict another household's devices.",
+        "The same hunk removes the old `removedDevicesStore.reconcile` call and leaves a comment saying why nothing prunes here any more. Un-hiding moves to the view model, in step 8.",
+        "The provider is `@MainActor`, so the mutation inside the fetch `Task` and the reads from `getDevice` and `reconcilePendingHides` are on one actor."
+      ],
+      "slices": [
+        {
+          "path": "Features/Sources/ProductNotFound/CloudDevicesProvider.swift",
+          "hunks": [
+            0,
+            2
+          ],
+          "focus": {
+            "side": "new",
+            "from": 98,
+            "to": 103
+          }
+        }
+      ]
+    },
+    {
+      "id": "unhide-on-return",
+      "title": "The view model un-hides on local reachability, not on the cloud roster",
+      "covers": "the condition that ends a hide, and the empty-subscription window it has to survive",
+      "body": [
+        "`updateProductsListItems` starts by calling `unhideReturnedProducts()`, which does two things: it un-hides the products that came back, and it returns the set that stays hidden. One store read per rebuild, threaded through, because reading the store decodes the whole persisted blob.",
+        "A product counts as returned only if both conditions hold:",
+        {
+          "list": [
+            "It is present in `system.devices`.",
+            "It is no longer reported in `vanishedDevices`."
+          ]
+        },
+        "Presence alone is not enough. An offline bonded secondary lingers in `system.devices` under its primary, so a presence-only test would un-hide the product in the same pass that hid it.",
+        "Cloud connectivity cannot be used here at all. A device whose removal cloud keeps refusing is, by definition, still cloud-connected — which is indistinguishable from a device that genuinely came back.",
+        {
+          "heading": "The pre-report window"
+        },
+        "`hasReceivedVanishedDevices` is the new flag, set in the vanished subscription's callback. The devices subscription is wired first and its callback runs first, with `vanishedDevices` still empty. Reading that emptiness as \"nothing is vanished\" would satisfy both conditions and delete the record.",
+        "Dropping a record is destructive and not recoverable, so the guard returns the full hidden set untouched until a real vanished report has arrived. The flag is `var` with internal access, which is what lets the test in step 13 reset it to sit inside that window."
+      ],
+      "slices": [
+        {
+          "path": "Features/Sources/Settings/ViewModels/SubViewModels/ProductSectionSubViewModel.swift",
+          "hunks": [
+            0,
+            1,
+            3
+          ],
+          "focus": {
+            "side": "new",
+            "from": 569,
+            "to": 592
+          },
+          "note": "the flag is at line 139 and set at 471; the un-hide logic is at 569-592"
+        }
+      ]
+    },
+    {
+      "id": "drop-hidden-rows",
+      "title": "removeHiddenProducts drops a row only when every device in it is hidden",
+      "covers": "where the filter runs, and the two conditions that keep it from over-deleting",
+      "body": [
+        "`removeHiddenProducts` runs last, after the list is built and sorted, in both list-building paths. It removes an item when every `DeviceInfo` in it is hidden.",
+        "The `!item.deviceInfos.isEmpty` test is not defensive noise. `allSatisfy` is true for an empty collection, and unregistered discovery rows carry no `DeviceInfo` at all — the field is a `TODO` in that path. Without the emptiness test, one hidden product anywhere in the household would wipe every discovery row.",
+        "The `allSatisfy` shape also means a row that mixes a hidden device with a visible one stays. That is right for a stereo pair whose partner is still reachable.",
+        "The two call sites differ in one way worth noting. The main path passes the set returned by `unhideReturnedProducts()`, so it un-hides and filters in one pass. `updateDiscoveryProductsListItems` reads the `hiddenDeviceIds` property directly, so it filters without ever un-hiding. Discovery rows carry no device ids, so nothing there could un-hide anyway.",
+        "The `logger.debug` line reports how many rows were dropped out of how many, keyed by the number of hidden products. It is the only new logging on this path."
+      ],
+      "slices": [
+        {
+          "path": "Features/Sources/Settings/ViewModels/SubViewModels/ProductSectionSubViewModel.swift",
+          "hunks": [
+            2,
+            3,
+            4
+          ],
+          "focus": {
+            "side": "new",
+            "from": 594,
+            "to": 602
+          },
+          "note": "the filter is at 594-602; the call sites are at 563 and 1312"
+        }
+      ]
+    },
+    {
+      "id": "reconcile-after-fetch",
+      "title": "The refresh reconciles last, after the list is already updated",
+      "covers": "one behaviour change in a file whose other hunks are comment edits",
+      "body": [
+        "`getCloudDevices` ends with `reconcilePendingHides`. The ordering is the change. The local hide record is what filters the rows, so the rows can be rebuilt before the network work. Putting the reconcile first would place one cloud call per pending hide in front of the list update the user is waiting for.",
+        "The guard re-checks three things after the list update: the fetch succeeded, the task is not cancelled, and the household id still matches `cachedSystemId`. A failed fetch must not reconcile, because the cached roster it would read is not current.",
+        "Note that this is the only caller. `reconcilePendingHides` runs exactly as often as a cloud fetch succeeds, and `deviceRemovedPublisher` is one of the things that triggers a fetch — which closes the loop with `hidesInFlight` from step 5.",
+        "The other four hunks are comment rewrites in `removeLocalVanishedEntries` and `makeItem`. Sixteen deleted lines, no logic touched. The second slice shows them if you want to confirm that."
+      ],
+      "slices": [
+        {
+          "path": "Features/Sources/Settings/ViewModels/SubViewModels/ProductSectionSubViewModel+Cloud.swift",
+          "hunks": [
+            0
+          ],
+          "focus": {
+            "side": "new",
+            "from": 69,
+            "to": 70
+          }
+        },
+        {
+          "path": "Features/Sources/Settings/ViewModels/SubViewModels/ProductSectionSubViewModel+Cloud.swift",
+          "hunks": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "note": "comment tightening only, in removeLocalVanishedEntries and makeItem"
+        }
+      ]
+    },
+    {
+      "id": "diagnostics",
+      "title": "Diagnostics reports a pending hide as pending, not as removed",
+      "covers": "the one consumer outside the product list that reads the record",
+      "body": [
+        "Diagnostics reads the same `RemovedDevice` store. A pending hide is separated and suppressed locally, but the device is still in the cloud roster, so reporting it as `Removed` would contradict what support sees on the cloud side.",
+        "The reason string now reads `Hidden, removal pending` for a pending record and `Removed` otherwise, with the existing `- Was <reason>` suffix appended when a disconnected reason is known.",
+        "The new code is an immediately-invoked closure inside the argument list. It keeps the change to one argument, at the cost of reading as a small block where a `let` above the call would read flatter. Behaviour is the same either way."
+      ],
+      "slices": [
+        {
+          "path": "pdsw-app-passport-ios/Diagnostics/DiagnosticsManager.swift",
+          "hunks": [
+            0
+          ],
+          "focus": {
+            "side": "new",
+            "from": 355,
+            "to": 360
+          }
+        }
+      ]
+    },
+    {
+      "id": "tests-provider",
+      "title": "The provider tests pin one case per branch of the state machine",
+      "covers": "what the record, the store and the provider tests hold in place",
+      "body": [
+        "Two helpers carry most of the setup. `givenPendingHide()` arms `removeDeviceThrowableError`, then hides — leaving the state the rest of the flow has to handle: separated, recorded, removal still owed. The refusal stays armed afterwards, so a test that wants the retry to succeed has to clear it deliberately. `cacheCloudRoster(_:)` sets what cloud reports and fetches, so the provider caches it.",
+        {
+          "heading": "The hide path"
+        },
+        "Three tests: the full happy path; a refused removal that stays pending and does not throw; and a separation failure that drops the record, rethrows `separationFailed`, and never calls `removeDevice`.",
+        "The deleted test is the counterpart of the second one. `whenRemoveFailsAfterDeactivate_propagates_andDoesNotRollBack` asserted the old contract, and it is removed rather than rewritten.",
+        {
+          "heading": "The reconcile path"
+        },
+        "One test per guard, plus the two retry outcomes. The interesting one is `whileTheHideIsStillSeparating_leavesTheRemovalToIt`. It uses the new `deactivateZoneHandler` on the mock to suspend the hide inside its separation, then runs reconcile against that fixed interleaving. No clock and no assumption about scheduling order.",
+        "The `Gate` helper at the bottom of the file is a one-shot async gate built on `AsyncStream`. `wait()` iterates the stream and `signal()` finishes it, so signalling before waiting is safe and the two cannot deadlock on their order.",
+        "`RemovedDevicesStoreSpy` gains `remove` and, importantly, `add` now replaces a record with the same household and device id. Without that the spy would not model the real store, and the settle-by-replacement behaviour from step 5 would not be observable.",
+        {
+          "heading": "The record and the store"
+        },
+        "`RemovedDeviceTests` is new, and it is where the `Bool?` decision is pinned: a legacy JSON blob with no flag decodes as not pending. It also round-trips both states and checks that `completingCloudRemoval()` clears the bit while keeping the snapshot fields.",
+        "`RemovedDevicesStoreTests` swaps the reconcile test for two `remove` tests: one device dropped, and a mismatched household left alone."
+      ],
+      "slices": [
+        {
+          "path": "Features/Tests/ProductNotFoundTests/CloudDevicesProviderTests.swift",
+          "hunks": [
+            3
+          ],
+          "note": "the new hide and reconcile cases"
+        },
+        {
+          "path": "Features/Tests/ProductNotFoundTests/CloudDevicesProviderTests.swift",
+          "hunks": [
+            0,
+            4
+          ],
+          "note": "the fetch and unhide tests that replace the old reconcile test, and the deleted no-rollback test"
+        },
+        {
+          "path": "Features/Tests/ProductNotFoundTests/CloudDevicesProviderTests.swift",
+          "hunks": [
+            5
+          ],
+          "note": "helpers, the store spy, and the Gate"
+        },
+        {
+          "path": "Features/Tests/ProductNotFoundTests/RemovedDeviceTests.swift",
+          "hunks": [
+            0
+          ],
+          "note": "new file: legacy decode, round-trip, settle"
+        },
+        {
+          "path": "Features/Tests/ProductNotFoundTests/RemovedDevicesStoreTests.swift",
+          "hunks": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tests-list",
+      "title": "The view model tests cover both list paths and both un-hide conditions",
+      "covers": "seven cases against the rows a reviewer actually sees",
+      "body": [
+        "`makeHiddenProductsViewModel` attaches a `MockCloudDevicesProvider` directly rather than through `addCloudDevicesProvider`, so no async fetch is in flight while the assertions run.",
+        {
+          "list": [
+            "A hidden vanished product loses its row, and a second offline product keeps its own.",
+            "A hidden product still in the cloud roster loses its cloud row. This is the row that used to flicker.",
+            "A product present in `system.devices` and no longer vanished is un-hidden.",
+            "A product present but still vanished stays hidden, which is the offline bonded secondary case.",
+            "With `hasReceivedVanishedDevices` reset to false, the record survives the pre-report window.",
+            "A discovery row with no `DeviceInfo` survives while another product is hidden.",
+            "A successful `getCloudDevices` calls `reconcilePendingHides` once, with the right household id."
+          ]
+        },
+        "The two un-hide tests are the pair that pins the `&&`. Each one would pass with a single condition, and only together do they rule out both wrong answers.",
+        "The reconcile test asserts the call count and the household id, not the ordering described in step 10. Nothing in the suite pins the reconcile to after the list update; that ordering rests on the comment and on reading `getCloudDevices`."
+      ],
+      "slices": [
+        {
+          "path": "Features/Tests/SettingsTests/ViewModels/Products/ProductSectionSubViewModelTests.swift",
+          "hunks": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the-rest",
+      "title": "The rest: two mocks",
+      "covers": "the remaining files, so the walkthrough covers the whole diff",
+      "body": [
+        "Both files exist to serve the tests above. Neither changes production behaviour.",
+        "`MockCloudAPIService.deactivateZone` is restructured so the lock is released before the suspension point. It reads the handler and the armed error inside the lock, awaits the handler outside it, then throws. Recording the call before the handler runs is what lets the step 12 test observe a hide that is parked mid-separation."
+      ],
+      "slices": [
+        {
+          "path": "AppFoundation/Tests/Mocks/MockCloudAPIService.swift",
+          "hunks": [
+            0,
+            1
+          ],
+          "note": "the new deactivateZoneHandler suspension point"
+        },
+        {
+          "path": "Features/Tests/Mocks/MockCloudDevicesProvider.swift",
+          "hunks": [
+            0
+          ],
+          "note": "conformance to the three new protocol members, with call spies"
+        }
+      ]
+    }
+  ]
+}

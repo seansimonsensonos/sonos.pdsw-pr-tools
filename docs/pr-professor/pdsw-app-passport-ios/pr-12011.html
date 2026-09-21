@@ -1,0 +1,1106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>PR Professor</title>
+<style>
+:root {
+  --surface: #fcfcfb;
+  --plane: #f9f9f7;
+  --ink: #0b0b0b;
+  --ink2: #52514e;
+  --muted: #898781;
+  --rule: #e4e3de;
+  --grid: #e1e0d9;
+  --good: #0ca30c;
+  --warning: #fab219;
+  --serious: #ec835a;
+  --critical: #d03b3b;
+  --serious-ink: #a4451c;
+  --critical-ink: #a52a2a;
+  --accent: #2563a8;
+  --add-bg: #e6ffec;
+  --add-gutter: #ccffd8;
+  --add-ink: #0a5c1f;
+  --del-bg: #ffebe9;
+  --del-gutter: #ffd7d5;
+  --del-ink: #82071e;
+  --hunk-bg: #eef3f9;
+  --hunk-ink: #52514e;
+  --focus-bar: #d9a300;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --surface: #1a1a19;
+    --plane: #0d0d0d;
+    --ink: #ffffff;
+    --ink2: #c3c2b7;
+    --muted: #898781;
+    --rule: #302f2c;
+    --grid: #2c2c2a;
+    --serious-ink: #ec835a;
+    --critical-ink: #f07575;
+    --accent: #7fb0e8;
+    --add-bg: #12261c;
+    --add-gutter: #1b4523;
+    --add-ink: #7ee787;
+    --del-bg: #2b1416;
+    --del-gutter: #5a1d21;
+    --del-ink: #ff9b95;
+    --hunk-bg: #1d2430;
+    --hunk-ink: #a9a8a2;
+    --focus-bar: #b08800;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--plane);
+  color: var(--ink);
+  font: 14px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); }
+code, .mono, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.hidden { display: none !important; }
+
+/* ---------------------------------------------------------------- chrome */
+.top {
+  position: sticky; top: 0; z-index: 30;
+  background: var(--surface);
+  border-bottom: 1px solid var(--rule);
+  padding: 10px 20px;
+}
+.topline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; max-width: 1400px; margin: 0 auto; }
+h1 { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+h1 .prno { color: var(--muted); font-weight: 400; }
+/* The ticket key and the PR number are links, but the heading should still read as a
+   heading: they take its colour and only underline on hover or keyboard focus. */
+h1 a { color: inherit; text-decoration: none; }
+h1 a:hover, h1 a:focus-visible { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.sub { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.spacer { flex: 1 1 auto; }
+button, select, input {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 6px; padding: 3px 9px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid var(--rule); border-radius: 999px; padding: 1px 9px;
+  font-size: 12px; color: var(--ink2); background: var(--surface); white-space: nowrap;
+}
+.chip.add { color: var(--add-ink); }
+.chip.del { color: var(--del-ink); }
+.bar { height: 3px; background: var(--grid); border-radius: 2px; overflow: hidden; max-width: 1400px; margin: 8px auto 0; }
+.bar > i { display: block; height: 100%; background: var(--good); width: 0; transition: width 0.2s; }
+
+/* ---------------------------------------------------------------- layout */
+.shell { display: grid; grid-template-columns: 268px minmax(0, 1fr); gap: 28px; max-width: 1400px; margin: 0 auto; padding: 20px; }
+@media (max-width: 900px) { .shell { grid-template-columns: minmax(0, 1fr); gap: 12px; } .rail { position: static !important; max-height: none !important; } .card > .fh { position: static; } }
+
+.rail { position: sticky; top: calc(var(--topH, 62px) + 14px); align-self: start; max-height: calc(100vh - var(--topH, 62px) - 34px); overflow: auto; font-size: 13px; }
+.rail h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+.rail ol { list-style: none; margin: 0 0 16px; padding: 0; counter-reset: step; }
+.rail li { counter-increment: step; }
+.rail a.st {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px;
+  padding: 5px 8px; border-radius: 6px; color: var(--ink2); text-decoration: none; border-left: 2px solid transparent;
+}
+.rail a.st:hover { background: var(--surface); }
+.rail a.st.on { background: var(--surface); border-left-color: var(--accent); color: var(--ink); font-weight: 500; }
+.rail a.st .n { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.rail a.st.done .n::after { content: "✓"; color: var(--good); }
+.rail a.st.done .n i { display: none; }
+.rail .files { color: var(--muted); font-size: 11.5px; margin: 1px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jump { width: 100%; margin-bottom: 14px; }
+
+/* ---------------------------------------------------------------- panels */
+.panel, .card { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
+.panel { padding: 14px 16px; margin-bottom: 14px; }
+.panel h2 { font-size: 14px; margin: 0 0 8px; }
+.note { border-left: 3px solid var(--accent); padding: 8px 12px; background: var(--surface); border-radius: 0 6px 6px 0; color: var(--ink2); margin: 12px 0; }
+.err { border-left-color: var(--critical); color: var(--critical-ink); }
+.warn { border-left-color: var(--warning); }
+.foot { color: var(--muted); font-size: 12px; border-top: 1px solid var(--rule); margin-top: 24px; padding: 12px 0 40px; }
+pre.cmd { position: relative; background: var(--plane); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; margin: 8px 0; overflow-x: auto; }
+pre.cmd button { position: absolute; right: 6px; top: 6px; }
+
+/* ---------------------------------------------------------------- step */
+.stephead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.stepno { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+h2.title { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; margin: 2px 0 0; }
+.covers { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+.prose p, .prose ul, .prose h3, .prose > .note, .prose pre { max-width: 76ch; }
+.prose p { margin: 12px 0; }
+.prose ul { margin: 12px 0; padding-left: 22px; }
+.prose li { margin: 4px 0; }
+.prose h3 { font-size: 14.5px; margin: 20px 0 6px; }
+.prose pre { background: var(--plane); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; overflow-x: auto; font-size: 12.5px; }
+.prose code { background: var(--plane); border: 1px solid var(--rule); border-radius: 4px; padding: 0 3px; font-size: 12.5px; }
+.prose pre code { background: none; border: 0; padding: 0; }
+dl.gloss { margin: 12px 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; max-width: 76ch; }
+dl.gloss dt { font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+dl.gloss dd { margin: 0; color: var(--ink2); }
+.diagram { margin: 16px 0; overflow-x: auto; }
+.diagram svg { max-width: 100%; height: auto; }
+.diagram .d-box { fill: var(--surface); stroke: var(--rule); }
+.diagram .d-add { fill: var(--add-bg); stroke: var(--add-ink); }
+.diagram .d-del { fill: var(--del-bg); stroke: var(--del-ink); }
+.diagram .d-rule { stroke: var(--rule); fill: none; }
+.diagram .d-arrow { stroke: var(--muted); fill: none; }
+.diagram .d-head { fill: var(--ink2); }
+.diagram .d-label { fill: var(--ink); font: 600 12px ui-sans-serif, system-ui, sans-serif; }
+.diagram .d-sub { fill: var(--muted); font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.diagram .d-cap { fill: var(--ink2); font: 600 11px ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.06em; }
+.nav { display: flex; gap: 8px; align-items: center; margin: 18px 0 0; flex-wrap: wrap; }
+table.map { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 12px 0; }
+table.map th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--rule); padding: 4px 8px 4px 0; }
+table.map td { padding: 3px 8px 3px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+table.map td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.map td code { overflow-wrap: anywhere; }
+table.map td.step { min-width: 190px; }
+table.map .sub { white-space: normal; }
+
+/* ---------------------------------------------------------------- diff */
+.card { margin: 18px 0; overflow: hidden; overflow: clip; }
+.card > .fh {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 7px 10px; background: var(--plane); border-bottom: 1px solid var(--rule);
+  position: sticky; top: calc(var(--topH, 62px) + 2px); z-index: 5;
+}
+.fh .path { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; min-width: 0; overflow-wrap: anywhere; }
+.fh .path .dir { color: var(--muted); }
+.fh .path b { font-weight: 600; }
+.fh details { position: relative; }
+.fh summary { list-style: none; cursor: pointer; border: 1px solid var(--rule); border-radius: 6px; padding: 1px 8px; font-size: 13px; background: var(--surface); color: var(--ink2); }
+.fh summary::-webkit-details-marker { display: none; }
+.fh details[open] > .menu { display: block; }
+.fh .menu {
+  display: none; position: absolute; right: 0; top: 26px; z-index: 20; min-width: 232px;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 5px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+.fh .menu a, .fh .menu button {
+  display: block; width: 100%; text-align: left; padding: 5px 8px; font-size: 13px;
+  color: var(--ink); text-decoration: none; border: 0; background: none; border-radius: 5px;
+}
+.fh .menu a:hover, .fh .menu button:hover { background: var(--plane); }
+.fh .menu hr { border: 0; border-top: 1px solid var(--rule); margin: 4px 2px; }
+.slicenote { padding: 8px 10px; color: var(--ink2); font-size: 13px; border-bottom: 1px solid var(--rule); background: var(--surface); }
+
+table.diff { width: 100%; border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; }
+table.diff td { padding: 0; vertical-align: top; }
+td.ln {
+  width: 1%; min-width: 44px; text-align: right; padding: 0 8px; user-select: none;
+  color: var(--muted); background: var(--plane); border-right: 1px solid var(--grid);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+td.ln a { color: inherit; text-decoration: none; display: block; }
+td.ln a:hover { color: var(--accent); text-decoration: underline; }
+td.tx { padding: 0 10px 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid transparent; }
+tr.add td.tx { background: var(--add-bg); }
+tr.add td.ln { background: var(--add-gutter); color: var(--add-ink); }
+tr.del td.tx { background: var(--del-bg); }
+tr.del td.ln { background: var(--del-gutter); color: var(--del-ink); }
+tr.focus td.tx { border-left-color: var(--focus-bar); }
+tr.hunk td { background: var(--hunk-bg); color: var(--hunk-ink); font-size: 11.5px; padding: 2px 10px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+tr.hunk .sect { color: var(--muted); }
+tr.gap td { background: var(--plane); border-top: 1px solid var(--grid); border-bottom: 1px solid var(--grid); }
+tr.gap button { border: 0; background: none; color: var(--accent); font-size: 11.5px; padding: 2px 10px; width: 100%; text-align: left; font-family: inherit; }
+tr.nonl td { color: var(--muted); font-style: italic; font-size: 11px; padding: 1px 10px; }
+tr.omit td { color: var(--muted); font-size: 11.5px; padding: 2px 10px; background: var(--plane); }
+.pane { padding: 14px 12px; color: var(--ink2); font-size: 13px; }
+.pane .why { color: var(--muted); font-size: 12px; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="topline">
+    <h1><span id="hTitle">PR Professor</span> <span class="prno" id="hPr"></span></h1>
+    <div class="spacer"></div>
+    <span class="chip hidden" id="cState"></span>
+    <span class="chip hidden" id="cChurn"></span>
+    <a class="chip hidden" id="cRepo" target="_blank" rel="noopener"></a>
+    <button id="tokenBtn">Token…</button>
+    <a class="chip" href="../index.html">All walkthroughs</a>
+  </div>
+  <div class="bar"><i id="progBar"></i></div>
+</div>
+
+<div class="shell">
+  <nav class="rail" id="rail"></nav>
+
+  <main id="main">
+    <div class="panel hidden" id="drift"></div>
+    <div class="panel hidden" id="err"></div>
+
+    <div class="panel hidden" id="tokenPanel">
+      <h2>One-time setup</h2>
+      <p>
+        This page reads the GitHub API directly from your browser, so it needs a token of
+        your own. Nothing is stored on a server — the token stays in this browser's
+        <code>localStorage</code>, and the page can only ever show you what you can already
+        see on GitHub. It is the same token the PR dashboards use.
+      </p>
+      <p>If you have the <code>gh</code> CLI set up, this is the whole thing — run it, then paste the output below:</p>
+      <pre class="cmd"><code>gh auth token</code><button id="copyCmd">Copy</button></pre>
+      <p class="sub">A classic token needs the <code>repo</code> scope. A fine-grained token needs this repository granted, with Contents and Pull requests set to Read.</p>
+      <div class="nav">
+        <input type="password" id="tokenInput" placeholder="ghp_… / github_pat_…" autocomplete="off" spellcheck="false" style="width:min(340px,100%)">
+        <button id="tokenSave" class="primary">Save</button>
+        <button id="tokenClear">Clear</button>
+        <span class="sub" id="tokenState"></span>
+      </div>
+    </div>
+
+    <div id="step"></div>
+    <div class="foot" id="foot"></div>
+  </main>
+</div>
+
+<script>
+"use strict";
+
+/* The walkthrough is injected at publish time by scripts/inject.py. */
+const WALKTHROUGH = {"schema":1,"repo":"Sonos-Inc/pdsw-app-passport-ios","pr":12011,"title":"PMA-32591: Hide optimistically and reconcile with cloud afterwards","author":"katherinehsiungsonos","url":"https://github.com/Sonos-Inc/pdsw-app-passport-ios/pull/12011","baseRef":"main","headRef":"topic/PMA-32591-split","baseSha":"62f42576048578ab17a796c0ca19937bbeb09198","headSha":"f9d5c543b0a88720ef715f5a82d45dbb286bc3e7","changedFiles":13,"generated":"2026-09-20T00:00:00Z","steps":[{"id":"overview","title":"A hide is recorded locally first, and the cloud catches up later","covers":"the bug, the shape of the fix, and the order to read it in","body":["A user taps Hide on a product that local discovery no longer sees. The row disappears. The user closes Settings and opens it again, and the row is back for a moment before it disappears again.","The cause is that nothing recorded the hide. `hideBondedDevice` separated the bonded set, then called `removeDevice`. Cloud refuses `removeDevice` until cloud itself reports the device disconnected, which can take minutes after the unplug. Until then the product's row came back on any refresh, any sheet reopen, and any relaunch, because the row depended only on the current cloud and local snapshot.","This change writes the hide into the persisted `RemovedDevice` store **before** it separates anything. The product list then filters rows off that local record. The cloud removal is allowed to be late: it is marked pending and retried after each cloud refresh.",{"svg":"<svg viewBox=\"0 0 780 398\" role=\"img\" aria-label=\"The hide path, and what each later cloud refresh does with a pending hide\"><defs><marker id=\"ah\" markerWidth=\"8\" markerHeight=\"8\" refX=\"7\" refY=\"4\" orient=\"auto\" markerUnits=\"strokeWidth\"><path class=\"d-head\" d=\"M0 0 L8 4 L0 8 z\"/><\/marker><\/defs><text class=\"d-cap\" x=\"0\" y=\"12\">THE HIDE<\/text><rect class=\"d-add\" x=\"0\" y=\"24\" width=\"150\" height=\"48\" rx=\"6\"/><text class=\"d-label\" x=\"12\" y=\"44\">record hide<\/text><text class=\"d-sub\" x=\"12\" y=\"62\">pending = true<\/text><line class=\"d-arrow\" x1=\"150\" y1=\"48\" x2=\"200\" y2=\"48\" marker-end=\"url(#ah)\"/><rect class=\"d-box\" x=\"204\" y=\"24\" width=\"150\" height=\"48\" rx=\"6\"/><text class=\"d-label\" x=\"216\" y=\"44\">separateZone<\/text><text class=\"d-sub\" x=\"216\" y=\"62\">deactivate + poll<\/text><line class=\"d-arrow\" x1=\"354\" y1=\"48\" x2=\"404\" y2=\"48\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"379\" y=\"40\" text-anchor=\"middle\">ok<\/text><rect class=\"d-box\" x=\"408\" y=\"24\" width=\"150\" height=\"48\" rx=\"6\"/><text class=\"d-label\" x=\"420\" y=\"44\">removeDevice<\/text><text class=\"d-sub\" x=\"420\" y=\"62\">cloud call<\/text><line class=\"d-arrow\" x1=\"558\" y1=\"48\" x2=\"614\" y2=\"48\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"586\" y=\"40\" text-anchor=\"middle\">accepted<\/text><rect class=\"d-box\" x=\"618\" y=\"24\" width=\"160\" height=\"48\" rx=\"6\"/><text class=\"d-label\" x=\"630\" y=\"44\">settled<\/text><text class=\"d-sub\" x=\"630\" y=\"62\">pending = false<\/text><line class=\"d-arrow\" x1=\"279\" y1=\"72\" x2=\"279\" y2=\"112\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"287\" y=\"96\">fails<\/text><rect class=\"d-del\" x=\"204\" y=\"116\" width=\"150\" height=\"48\" rx=\"6\"/><text class=\"d-label\" x=\"216\" y=\"136\">drop record<\/text><text class=\"d-sub\" x=\"216\" y=\"154\">rethrow, error toast<\/text><line class=\"d-arrow\" x1=\"483\" y1=\"72\" x2=\"483\" y2=\"112\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"491\" y=\"96\">refused<\/text><rect class=\"d-add\" x=\"408\" y=\"116\" width=\"150\" height=\"48\" rx=\"6\"/><text class=\"d-label\" x=\"420\" y=\"136\">stays pending<\/text><text class=\"d-sub\" x=\"420\" y=\"154\">no error shown<\/text><line class=\"d-rule\" x1=\"0\" y1=\"196\" x2=\"780\" y2=\"196\"/><text class=\"d-cap\" x=\"0\" y=\"226\">EVERY LATER CLOUD REFRESH<\/text><rect class=\"d-box\" x=\"0\" y=\"290\" width=\"180\" height=\"48\" rx=\"6\"/><text class=\"d-label\" x=\"12\" y=\"310\">reconcile<\/text><text class=\"d-sub\" x=\"12\" y=\"328\">PendingHides<\/text><line class=\"d-arrow\" x1=\"180\" y1=\"314\" x2=\"206\" y2=\"314\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"208\" y1=\"250\" x2=\"208\" y2=\"378\"/><line class=\"d-arrow\" x1=\"208\" y1=\"250\" x2=\"236\" y2=\"250\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"244\" y=\"254\">not pending: skip, the removal already landed<\/text><line class=\"d-arrow\" x1=\"208\" y1=\"282\" x2=\"236\" y2=\"282\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"244\" y=\"286\">own hide separating: skip, the hide owns it<\/text><line class=\"d-arrow\" x1=\"208\" y1=\"314\" x2=\"236\" y2=\"314\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"244\" y=\"318\">gone from the roster: settle, nothing to remove<\/text><line class=\"d-arrow\" x1=\"208\" y1=\"346\" x2=\"236\" y2=\"346\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"244\" y=\"350\">still cloud-connected: defer to a later refresh<\/text><line class=\"d-arrow\" x1=\"208\" y1=\"378\" x2=\"236\" y2=\"378\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"244\" y=\"382\">in the roster and cloud-disconnected: remove<\/text><\/svg>"},"Two decisions carry the change, and both come back in later steps. A hide is recorded before the work that can fail, so the rollback path matters. Un-hiding reads **local** reachability, not cloud connectivity, because a device with a pending hide stays cloud-connected and the cloud therefore cannot report that it came back.",{"glossary":[{"term":"bonded set","def":"One room made of several players: a stereo pair, a Sub, or surrounds joined to a primary."},{"term":"separation","def":"`deactivateZone` on the set's zone. Reachable members reboot as standalone rooms."},{"term":"hide","def":"The user-facing action on a product Settings still lists but nobody can reach. It separates the set, then removes the product from the household."},{"term":"pending hide","def":"A hide recorded locally whose cloud `removeDevice` has not been accepted yet."},{"term":"vanished device","def":"A device local discovery no longer sees. The app keeps its last `DeviceInfo`."},{"term":"cloud roster","def":"The device list `fetchDevices` returns for a household, cached in `cloudDevicesById`."},{"term":"RemovedDevice","def":"The persisted record of a hide, in `UserDefaults`, read by both the product list and Diagnostics."},{"term":"hidesInFlight","def":"Device ids whose `hideBondedDevice` is still separating."}]},"Production code is about 210 lines across seven files. The rest is tests. The steps below follow the dependency order: the record, the store, the protocol, the provider, then the view model that consumes it.",{"note":"This PR follows #12010 (PMA-33416), which has merged. Without that change `deactivateZone` no-ops and the hide fails outright. This branch is rebased on `main`, so all nine commits are in scope."},{"steplist":true},{"filemap":true}],"slices":[]},{"id":"pending-flag","title":"RemovedDevice gains a pending bit that old records can lack","covers":"the one new piece of state, and why its type is `Bool?`","body":["The store holds one `RemovedDevice` per hidden device. Until now every record meant the same thing: the cloud removal had happened. A pending hide is a second meaning, so the record needs a bit to tell the two apart.","The stored property is `Bool?` and the public accessor collapses `nil` to `false`. The reason is the decode path: `RemovedDevicesStore` decodes the whole array, and one record that fails to decode drops the entire store. Records written before this PR carry no key, so absent has to decode, and it has to mean \"removal completed\" — which is what those records were.",{"code":"public var isCloudRemovalPending: Bool { cloudRemovalPending ?? false }"},"`completingCloudRemoval()` returns the same snapshot with the bit cleared. It exists so a record can be settled without re-reading the device, which matters in the one reconcile case where the device is no longer in the cloud roster.","The `init` parameter defaults to `false`, so every existing construction site keeps its old meaning. The struct's doc comment is rewritten in the first hunk, from \"a device the user manually removed\" to \"a device the user hid\"."],"slices":[{"path":"Features/Sources/ProductNotFound/RemovedDevice.swift","hunks":[1,2,3],"focus":{"side":"new","from":22,"to":28},"note":"the new bit, the init default, and the settle helper"}]},{"id":"store-remove","title":"The store drops one record by id instead of pruning by cloud presence","covers":"a mechanical swap that moves a policy decision out of the store","body":["`reconcile(presentDeviceIds:householdId:)` is gone. It dropped every record whose device appeared in the latest cloud fetch, which is exactly the rule this PR rejects: a device with a pending hide keeps appearing in the cloud roster.","`remove(deviceId:householdId:)` replaces it. The store no longer decides when a hide ends. That decision moves to the view model, where local reachability is known.","The rest of the diff is `devices(householdId:)` and the new method swapping places, plus a shorter doc comment on the struct. No behaviour hides in it."],"slices":[{"path":"Features/Sources/ProductNotFound/RemovedDevicesStore.swift","hunks":[0,1],"focus":{"side":"new","from":40,"to":46}}]},{"id":"the-contract","title":"The protocol states what a hide now promises","covers":"three new members and the revised documentation, as the spec for the next steps","body":["Read this file as the contract, then check the implementation against it.",{"list":["`hiddenDeviceIds(householdId:)` — every hidden device id, pending or settled. The product list filters on this.","`unhideDevice(deviceId:householdId:)` — stop hiding a product. The doc states the rule: local reachability drives this, not cloud connectivity.","`reconcilePendingHides(householdId:)` — complete the hides whose cloud removal could not run yet. Not throwing, and documented as \"call after a cloud refresh\"."]},"Two existing declarations get new documentation. `hideBondedDevice` now says a deferred removal is not a failure, and that a genuine failure drops the record and throws. `deviceRemovedPublisher` widens: it used to emit only after `removeDevice` evicted a device, and now it also emits when a hide is recorded or rolled back.","That publisher change is worth holding onto. It is the mechanism that makes the row disappear the instant Hide is tapped, and it is also the reason the provider needs `hidesInFlight` in step 6."],"slices":[{"path":"Features/Sources/ProductNotFound/CloudDevicesProviding.swift","hunks":[0,1]}]},{"id":"hide-optimistically","title":"hideBondedDevice records the hide before it separates anything","covers":"the new order of operations, and which failure rolls the record back","body":["The old body was two lines: separate, then remove. Any error from either call reached the caller, and `UnavailableProductViewModel.hideBondedSet` showed an error toast. A refused `removeDevice` was therefore a visible failure, even though the separation had already happened.","The new body has four moves, in this order:",{"list":["Add a `RemovedDevice` with `isCloudRemovalPending: true`, so the product stops being listed immediately.","Insert the device id into `hidesInFlight`, with a `defer` that removes it.","Send `deviceRemovedSubject`, which wakes the refresh that rebuilds the list.","Separate, then remove."]},"The id is claimed before the send, not after. The send triggers a refresh, and that refresh ends in `reconcilePendingHides` — which would otherwise see the fresh pending record and try to remove the device while this separation is still running.",{"heading":"Which failure rolls back"},"A separation failure drops the record and rethrows. The reasoning is in the comment: the set is intact, so the product is still part of a bonded set and must not stay hidden. A second `deviceRemovedSubject.send()` puts the row back.","A removal failure is swallowed and logged at `info`. This is the semantic inversion of the old behaviour, and the point of the PR: the user already sees a separated, hidden product, so an error toast would contradict the screen.",{"heading":"How the happy path settles the record"},"`removeDevice` is unchanged except for the new argument, and that is what settles a same-call hide. It builds a fresh record with `isCloudRemovalPending: false` and `add`s it, and `add` replaces any record with the same household and device id. So the pending record written a moment earlier is overwritten by a completed one.","One consequence to check, because it is not called out anywhere: the replacement record carries `removedAt: Date()` from the moment `removeDevice` succeeded, not from the moment the user tapped Hide. A hide that is accepted five minutes later reports the later time in Diagnostics. The other settle path, `completingCloudRemoval()` in step 6, keeps the original timestamp. The two paths disagree, and the diff does not say which one is intended."],"slices":[{"path":"Features/Sources/ProductNotFound/CloudDevicesProvider.swift","hunks":[3,4,5],"focus":{"side":"new","from":167,"to":190},"note":"the hide body is at lines 167-190; `reconcilePendingHides` below it is step 6"}]},{"id":"reconcile-pending","title":"reconcilePendingHides retries the deferred removal, once cloud allows it","covers":"four guarded cases, and the state each one leaves behind","body":["This method runs after every successful cloud refresh. It walks the household's records and treats each one as a small state machine. Four guards, then the removal.",{"list":["`record.isCloudRemovalPending` is false: skip. The removal already landed, and the record is only a Diagnostics snapshot now.","`hidesInFlight` contains the id: skip. This device's own hide is mid-separation and owns the removal.","`getDevice` returns nil: settle. Cloud has no entry left to remove, so the hide is complete rather than owed. The record stays, with the bit cleared through `completingCloudRemoval()`.","`device.isCloudConnected` is true: defer. Cloud would refuse the removal, so nothing is attempted."]},"Only a device that is in the roster **and** cloud-disconnected reaches `removeDevice`. Separation is not repeated — the comment says so, and step 12 has a test that pins `deactivateZoneCallCount` at 1 across the retry.","A failed retry leaves the record pending, so the next refresh tries again. `CancellationError` returns out of the loop rather than logging, which stops a cancelled refresh from walking the remaining records.","The first guard is the one that protects against the worst outcome. Without it, a settled record would retry its removal forever, and a product re-added to the household under the same device id would be removed again without the user asking. The test named `whenACompletedRemovalsDeviceIsBackInTheRoster_doesNotRemoveItAgain` covers exactly that.",{"note":"The third case treats \"not in my cached roster\" as \"not in the household\". `getDevice` reads `cloudDevicesById`, which step 7 now evicts from. A successful fetch that returns an empty roster therefore evicts the device and settles the pending hide, even though an empty cloud list is weak evidence. `removeLocalVanishedEntries` in the same feature deliberately refuses to conclude anything from an empty cloud list (`!allCloudIds.isEmpty`). Worth asking whether reconcile should hold to the same rule. The product stays hidden either way, so the cost is a cloud removal that is never retried."}],"slices":[{"path":"Features/Sources/ProductNotFound/CloudDevicesProvider.swift","hunks":[1,5],"focus":{"side":"new","from":201,"to":228},"note":"`hidesInFlight` is declared at line 53; the loop is at 201-228"}]},{"id":"cache-eviction","title":"fetchDevices now evicts devices the cloud has dropped","covers":"a separate latent bug, found because a pending hide depends on the cache being honest","body":["`cloudDevicesById` only ever merged. A device the cloud stopped listing kept being served by `getDevice`, frozen at whatever state it last had — usually connected.","That is harmless for a list that reads the fetch result directly. It is not harmless for a pending hide, because `reconcilePendingHides` asks `getDevice` whether the device is still cloud-connected. A stale entry that says \"connected\" defers the removal forever, so the hide could never complete.","The fix tracks the ids each household's last fetch carried, in `fetchedDeviceIdsByHouseholdId`, and subtracts the new fetch's keys from them. Whatever is left is removed from the cache before the merge.","Note the asymmetry in the two dictionaries: `cloudDevicesById` is keyed by device id alone and shared across households, while the tracking set is per household. Eviction only touches ids that this household's previous fetch carried, so one household's fetch cannot evict another household's devices.","The same hunk removes the old `removedDevicesStore.reconcile` call and leaves a comment saying why nothing prunes here any more. Un-hiding moves to the view model, in step 8.","The provider is `@MainActor`, so the mutation inside the fetch `Task` and the reads from `getDevice` and `reconcilePendingHides` are on one actor."],"slices":[{"path":"Features/Sources/ProductNotFound/CloudDevicesProvider.swift","hunks":[0,2],"focus":{"side":"new","from":98,"to":103}}]},{"id":"unhide-on-return","title":"The view model un-hides on local reachability, not on the cloud roster","covers":"the condition that ends a hide, and the empty-subscription window it has to survive","body":["`updateProductsListItems` starts by calling `unhideReturnedProducts()`, which does two things: it un-hides the products that came back, and it returns the set that stays hidden. One store read per rebuild, threaded through, because reading the store decodes the whole persisted blob.","A product counts as returned only if both conditions hold:",{"list":["It is present in `system.devices`.","It is no longer reported in `vanishedDevices`."]},"Presence alone is not enough. An offline bonded secondary lingers in `system.devices` under its primary, so a presence-only test would un-hide the product in the same pass that hid it.","Cloud connectivity cannot be used here at all. A device whose removal cloud keeps refusing is, by definition, still cloud-connected — which is indistinguishable from a device that genuinely came back.",{"heading":"The pre-report window"},"`hasReceivedVanishedDevices` is the new flag, set in the vanished subscription's callback. The devices subscription is wired first and its callback runs first, with `vanishedDevices` still empty. Reading that emptiness as \"nothing is vanished\" would satisfy both conditions and delete the record.","Dropping a record is destructive and not recoverable, so the guard returns the full hidden set untouched until a real vanished report has arrived. The flag is `var` with internal access, which is what lets the test in step 13 reset it to sit inside that window."],"slices":[{"path":"Features/Sources/Settings/ViewModels/SubViewModels/ProductSectionSubViewModel.swift","hunks":[0,1,3],"focus":{"side":"new","from":569,"to":592},"note":"the flag is at line 139 and set at 471; the un-hide logic is at 569-592"}]},{"id":"drop-hidden-rows","title":"removeHiddenProducts drops a row only when every device in it is hidden","covers":"where the filter runs, and the two conditions that keep it from over-deleting","body":["`removeHiddenProducts` runs last, after the list is built and sorted, in both list-building paths. It removes an item when every `DeviceInfo` in it is hidden.","The `!item.deviceInfos.isEmpty` test is not defensive noise. `allSatisfy` is true for an empty collection, and unregistered discovery rows carry no `DeviceInfo` at all — the field is a `TODO` in that path. Without the emptiness test, one hidden product anywhere in the household would wipe every discovery row.","The `allSatisfy` shape also means a row that mixes a hidden device with a visible one stays. That is right for a stereo pair whose partner is still reachable.","The two call sites differ in one way worth noting. The main path passes the set returned by `unhideReturnedProducts()`, so it un-hides and filters in one pass. `updateDiscoveryProductsListItems` reads the `hiddenDeviceIds` property directly, so it filters without ever un-hiding. Discovery rows carry no device ids, so nothing there could un-hide anyway.","The `logger.debug` line reports how many rows were dropped out of how many, keyed by the number of hidden products. It is the only new logging on this path."],"slices":[{"path":"Features/Sources/Settings/ViewModels/SubViewModels/ProductSectionSubViewModel.swift","hunks":[2,3,4],"focus":{"side":"new","from":594,"to":602},"note":"the filter is at 594-602; the call sites are at 563 and 1312"}]},{"id":"reconcile-after-fetch","title":"The refresh reconciles last, after the list is already updated","covers":"one behaviour change in a file whose other hunks are comment edits","body":["`getCloudDevices` ends with `reconcilePendingHides`. The ordering is the change. The local hide record is what filters the rows, so the rows can be rebuilt before the network work. Putting the reconcile first would place one cloud call per pending hide in front of the list update the user is waiting for.","The guard re-checks three things after the list update: the fetch succeeded, the task is not cancelled, and the household id still matches `cachedSystemId`. A failed fetch must not reconcile, because the cached roster it would read is not current.","Note that this is the only caller. `reconcilePendingHides` runs exactly as often as a cloud fetch succeeds, and `deviceRemovedPublisher` is one of the things that triggers a fetch — which closes the loop with `hidesInFlight` from step 5.","The other four hunks are comment rewrites in `removeLocalVanishedEntries` and `makeItem`. Sixteen deleted lines, no logic touched. The second slice shows them if you want to confirm that."],"slices":[{"path":"Features/Sources/Settings/ViewModels/SubViewModels/ProductSectionSubViewModel+Cloud.swift","hunks":[0],"focus":{"side":"new","from":69,"to":70}},{"path":"Features/Sources/Settings/ViewModels/SubViewModels/ProductSectionSubViewModel+Cloud.swift","hunks":[1,2,3,4],"note":"comment tightening only, in removeLocalVanishedEntries and makeItem"}]},{"id":"diagnostics","title":"Diagnostics reports a pending hide as pending, not as removed","covers":"the one consumer outside the product list that reads the record","body":["Diagnostics reads the same `RemovedDevice` store. A pending hide is separated and suppressed locally, but the device is still in the cloud roster, so reporting it as `Removed` would contradict what support sees on the cloud side.","The reason string now reads `Hidden, removal pending` for a pending record and `Removed` otherwise, with the existing `- Was <reason>` suffix appended when a disconnected reason is known.","The new code is an immediately-invoked closure inside the argument list. It keeps the change to one argument, at the cost of reading as a small block where a `let` above the call would read flatter. Behaviour is the same either way."],"slices":[{"path":"pdsw-app-passport-ios/Diagnostics/DiagnosticsManager.swift","hunks":[0],"focus":{"side":"new","from":355,"to":360}}]},{"id":"tests-provider","title":"The provider tests pin one case per branch of the state machine","covers":"what the record, the store and the provider tests hold in place","body":["Two helpers carry most of the setup. `givenPendingHide()` arms `removeDeviceThrowableError`, then hides — leaving the state the rest of the flow has to handle: separated, recorded, removal still owed. The refusal stays armed afterwards, so a test that wants the retry to succeed has to clear it deliberately. `cacheCloudRoster(_:)` sets what cloud reports and fetches, so the provider caches it.",{"heading":"The hide path"},"Three tests: the full happy path; a refused removal that stays pending and does not throw; and a separation failure that drops the record, rethrows `separationFailed`, and never calls `removeDevice`.","The deleted test is the counterpart of the second one. `whenRemoveFailsAfterDeactivate_propagates_andDoesNotRollBack` asserted the old contract, and it is removed rather than rewritten.",{"heading":"The reconcile path"},"One test per guard, plus the two retry outcomes. The interesting one is `whileTheHideIsStillSeparating_leavesTheRemovalToIt`. It uses the new `deactivateZoneHandler` on the mock to suspend the hide inside its separation, then runs reconcile against that fixed interleaving. No clock and no assumption about scheduling order.","The `Gate` helper at the bottom of the file is a one-shot async gate built on `AsyncStream`. `wait()` iterates the stream and `signal()` finishes it, so signalling before waiting is safe and the two cannot deadlock on their order.","`RemovedDevicesStoreSpy` gains `remove` and, importantly, `add` now replaces a record with the same household and device id. Without that the spy would not model the real store, and the settle-by-replacement behaviour from step 5 would not be observable.",{"heading":"The record and the store"},"`RemovedDeviceTests` is new, and it is where the `Bool?` decision is pinned: a legacy JSON blob with no flag decodes as not pending. It also round-trips both states and checks that `completingCloudRemoval()` clears the bit while keeping the snapshot fields.","`RemovedDevicesStoreTests` swaps the reconcile test for two `remove` tests: one device dropped, and a mismatched household left alone."],"slices":[{"path":"Features/Tests/ProductNotFoundTests/CloudDevicesProviderTests.swift","hunks":[3],"note":"the new hide and reconcile cases"},{"path":"Features/Tests/ProductNotFoundTests/CloudDevicesProviderTests.swift","hunks":[0,4],"note":"the fetch and unhide tests that replace the old reconcile test, and the deleted no-rollback test"},{"path":"Features/Tests/ProductNotFoundTests/CloudDevicesProviderTests.swift","hunks":[5],"note":"helpers, the store spy, and the Gate"},{"path":"Features/Tests/ProductNotFoundTests/RemovedDeviceTests.swift","hunks":[0],"note":"new file: legacy decode, round-trip, settle"},{"path":"Features/Tests/ProductNotFoundTests/RemovedDevicesStoreTests.swift","hunks":[0]}]},{"id":"tests-list","title":"The view model tests cover both list paths and both un-hide conditions","covers":"seven cases against the rows a reviewer actually sees","body":["`makeHiddenProductsViewModel` attaches a `MockCloudDevicesProvider` directly rather than through `addCloudDevicesProvider`, so no async fetch is in flight while the assertions run.",{"list":["A hidden vanished product loses its row, and a second offline product keeps its own.","A hidden product still in the cloud roster loses its cloud row. This is the row that used to flicker.","A product present in `system.devices` and no longer vanished is un-hidden.","A product present but still vanished stays hidden, which is the offline bonded secondary case.","With `hasReceivedVanishedDevices` reset to false, the record survives the pre-report window.","A discovery row with no `DeviceInfo` survives while another product is hidden.","A successful `getCloudDevices` calls `reconcilePendingHides` once, with the right household id."]},"The two un-hide tests are the pair that pins the `&&`. Each one would pass with a single condition, and only together do they rule out both wrong answers.","The reconcile test asserts the call count and the household id, not the ordering described in step 10. Nothing in the suite pins the reconcile to after the list update; that ordering rests on the comment and on reading `getCloudDevices`."],"slices":[{"path":"Features/Tests/SettingsTests/ViewModels/Products/ProductSectionSubViewModelTests.swift","hunks":[0]}]},{"id":"the-rest","title":"The rest: two mocks","covers":"the remaining files, so the walkthrough covers the whole diff","body":["Both files exist to serve the tests above. Neither changes production behaviour.","`MockCloudAPIService.deactivateZone` is restructured so the lock is released before the suspension point. It reads the handler and the armed error inside the lock, awaits the handler outside it, then throws. Recording the call before the handler runs is what lets the step 12 test observe a hide that is parked mid-separation."],"slices":[{"path":"AppFoundation/Tests/Mocks/MockCloudAPIService.swift","hunks":[0,1],"note":"the new deactivateZoneHandler suspension point"},{"path":"Features/Tests/Mocks/MockCloudDevicesProvider.swift","hunks":[0],"note":"conformance to the three new protocol members, with call spies"}]}],"files":[{"filename":"AppFoundation/Tests/Mocks/MockCloudAPIService.swift","status":"modified","additions":14,"deletions":4},{"filename":"Features/Sources/ProductNotFound/CloudDevicesProvider.swift","status":"modified","additions":88,"deletions":11},{"filename":"Features/Sources/ProductNotFound/CloudDevicesProviding.swift","status":"modified","additions":21,"deletions":6},{"filename":"Features/Sources/ProductNotFound/RemovedDevice.swift","status":"modified","additions":26,"deletions":3},{"filename":"Features/Sources/ProductNotFound/RemovedDevicesStore.swift","status":"modified","additions":11,"deletions":11},{"filename":"Features/Sources/Settings/ViewModels/SubViewModels/ProductSectionSubViewModel+Cloud.swift","status":"modified","additions":18,"deletions":21},{"filename":"Features/Sources/Settings/ViewModels/SubViewModels/ProductSectionSubViewModel.swift","status":"modified","additions":45,"deletions":0},{"filename":"Features/Tests/Mocks/MockCloudDevicesProvider.swift","status":"modified","additions":22,"deletions":0},{"filename":"Features/Tests/ProductNotFoundTests/CloudDevicesProviderTests.swift","status":"modified","additions":227,"deletions":36},{"filename":"Features/Tests/ProductNotFoundTests/RemovedDeviceTests.swift","status":"added","additions":54,"deletions":0},{"filename":"Features/Tests/ProductNotFoundTests/RemovedDevicesStoreTests.swift","status":"modified","additions":11,"deletions":2},{"filename":"Features/Tests/SettingsTests/ViewModels/Products/ProductSectionSubViewModelTests.swift","status":"modified","additions":142,"deletions":0},{"filename":"pdsw-app-passport-ios/Diagnostics/DiagnosticsManager.swift","status":"modified","additions":6,"deletions":1}]};
+
+const TOKEN_KEY = "prdash_token";       /* shared with index.html and open-prs.html */
+const API = "https://api.github.com";
+const GAP_CHUNK = 20;                   /* lines a gap expander reveals per click */
+
+const W = WALKTHROUGH;
+const PROG_KEY = "prprof_done_" + W.repo + "#" + W.pr;
+
+const state = {
+  cmp: null,          /* the pinned compare payload */
+  prLive: null,       /* live PR metadata, for drift detection */
+  stepIdx: 0,
+  files: new Map(),   /* path -> compare file entry */
+  blobs: new Map(),   /* path -> array of whole-file lines */
+  expand: new Map(),  /* "stepId|path|gapIdx" -> lines revealed */
+  whole: new Set(),   /* "stepId|path" showing the whole file */
+  done: new Set(),
+  loading: false,
+};
+
+const $ = (id) => document.getElementById(id);
+const tok = () => localStorage.getItem(TOKEN_KEY);
+
+/* ------------------------------------------------------------------ text */
+function esc(s) {
+  return String(s === null || s === undefined ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/* Inline formatting only: `code`, **bold**, *italic*, [text](url). Escape first, so
+   the walkthrough can never inject markup into the page. */
+function inline(s) {
+  let out = esc(s);
+  out = out.replace(/`([^`]+)`/g, (_m, c) => "<code>" + c + "</code>");
+  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  out = out.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,
+    (_m, t, u) => '<a href="' + u + '" target="_blank" rel="noopener">' + t + "</a>");
+  return out;
+}
+
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+
+/* ------------------------------------------------------------ svg diagrams */
+/* A walkthrough's diagram is authored markup, and a walkthrough is written from
+   pull-request content, which an attacker can influence. So the diagram is never
+   handed to innerHTML. It is parsed, then rebuilt element by element against a
+   fixed allowlist: anything not named here — every event handler, every href,
+   every unknown element — is dropped rather than escaped, and no node from the
+   parsed document is ever adopted into this one. */
+const SVG_NS = "http://www.w3.org/2000/svg";
+const SVG_TAGS = new Set([
+  "svg", "g", "defs", "marker", "title", "desc",
+  "rect", "circle", "ellipse", "line", "polyline", "polygon", "path",
+  "text", "tspan",
+]);
+const SVG_ATTRS = new Set([
+  "viewbox", "width", "height", "x", "y", "dx", "dy", "rx", "ry",
+  "cx", "cy", "r", "d", "points", "x1", "y1", "x2", "y2", "transform",
+  "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-dasharray",
+  "stroke-linecap", "stroke-linejoin", "stroke-opacity", "opacity",
+  "font-family", "font-size", "font-weight", "font-style", "letter-spacing",
+  "text-anchor", "dominant-baseline", "marker-end", "marker-start", "marker-mid",
+  "refx", "refy", "markerwidth", "markerheight", "orient", "markerunits",
+  "preserveaspectratio", "role", "aria-label", "id", "class",
+]);
+const SVG_ATTR_CASE = {
+  viewbox: "viewBox",
+  refx: "refX",
+  refy: "refY",
+  markerwidth: "markerWidth",
+  markerheight: "markerHeight",
+  markerunits: "markerUnits",
+  preserveaspectratio: "preserveAspectRatio",
+};
+/* Only these may carry a url(#id) reference, and only to a local fragment. */
+const SVG_REF_ATTRS = new Set(["marker-end", "marker-start", "marker-mid", "fill", "stroke"]);
+
+function safeAttrValue(name, value) {
+  const v = String(value);
+  if (/[<>]/.test(v)) return null;
+  if (/url\s*\(/i.test(v)) {
+    /* A local fragment reference is the only url() a diagram needs. */
+    if (!SVG_REF_ATTRS.has(name) || !/^url\(#[A-Za-z0-9_:.-]+\)$/.test(v.trim())) return null;
+  }
+  if (/(^|[^a-z])(javascript|vbscript)\s*:/i.test(v)) return null;
+  return v;
+}
+
+function rebuildSvg(src, out) {
+  for (const node of src.childNodes) {
+    if (node.nodeType === 3) { out.appendChild(document.createTextNode(node.nodeValue)); continue; }
+    if (node.nodeType !== 1) continue;                    /* comments, CDATA, PIs */
+    const tag = node.localName ? node.localName.toLowerCase() : "";
+    if (!SVG_TAGS.has(tag)) continue;                     /* script, style, use, image, foreignObject … */
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const attr of node.attributes) {
+      const name = attr.localName ? attr.localName.toLowerCase() : "";
+      if (name.startsWith("on") || !SVG_ATTRS.has(name)) continue;   /* href, xlink:href included */
+      const value = safeAttrValue(name, attr.value);
+      if (value !== null) el.setAttribute(SVG_ATTR_CASE[name] || name, value);
+    }
+    rebuildSvg(node, el);
+    out.appendChild(el);
+  }
+}
+
+function renderDiagrams(root) {
+  for (const holder of root.querySelectorAll(".diagram[data-svg]")) {
+    const markup = holder.dataset.svg;
+    holder.removeAttribute("data-svg");
+    holder.textContent = "";
+    let doc = null;
+    try {
+      doc = new DOMParser().parseFromString(markup, "image/svg+xml");
+    } catch (_e) {
+      doc = null;
+    }
+    const src = doc && doc.documentElement;
+    if (!src || src.localName !== "svg" || doc.getElementsByTagName("parsererror").length) {
+      holder.className = "diagram sub";
+      holder.textContent = "(the diagram could not be parsed)";
+      continue;
+    }
+    const svg = document.createElementNS(SVG_NS, "svg");
+    for (const attr of src.attributes) {
+      const name = attr.localName ? attr.localName.toLowerCase() : "";
+      if (name.startsWith("on") || !SVG_ATTRS.has(name)) continue;
+      const value = safeAttrValue(name, attr.value);
+      if (value !== null) svg.setAttribute(SVG_ATTR_CASE[name] || name, value);
+    }
+    rebuildSvg(src, svg);
+    holder.appendChild(svg);
+  }
+}
+/* ---------------------------------------------------------------- sha256 */
+/* GitHub's per-file diff anchor is "diff-" + hex sha256 of the file path, so the page
+   needs a hash. This is synchronous on purpose: crypto.subtle is async and the anchors
+   are needed while rendering. */
+const SHA_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+const rotr = (x, n) => ((x >>> n) | (x << (32 - n))) >>> 0;
+
+function sha256hex(str) {
+  const msg = new TextEncoder().encode(str);
+  const total = ((msg.length + 9 + 63) >> 6) << 6;   /* 0x80 + zeros + 8-byte length */
+  const buf = new Uint8Array(total);
+  buf.set(msg);
+  buf[msg.length] = 0x80;
+  const dv = new DataView(buf.buffer);
+  const bits = msg.length * 8;
+  dv.setUint32(total - 8, Math.floor(bits / 4294967296));
+  dv.setUint32(total - 4, bits >>> 0);
+
+  const h = new Uint32Array([
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+  ]);
+  const w = new Uint32Array(64);
+
+  for (let off = 0; off < total; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const a15 = w[i - 15], a2 = w[i - 2];
+      const s0 = (rotr(a15, 7) ^ rotr(a15, 18) ^ (a15 >>> 3)) >>> 0;
+      const s1 = (rotr(a2, 17) ^ rotr(a2, 19) ^ (a2 >>> 10)) >>> 0;
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+    for (let i = 0; i < 64; i++) {
+      const S1 = (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) >>> 0;
+      const ch = ((e & f) ^ (~e & g)) >>> 0;
+      const t1 = (hh + S1 + ch + SHA_K[i] + w[i]) >>> 0;
+      const S0 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) >>> 0;
+      const mj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+      const t2 = (S0 + mj) >>> 0;
+      hh = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h[0] = (h[0] + a) >>> 0; h[1] = (h[1] + b) >>> 0; h[2] = (h[2] + c) >>> 0; h[3] = (h[3] + d) >>> 0;
+    h[4] = (h[4] + e) >>> 0; h[5] = (h[5] + f) >>> 0; h[6] = (h[6] + g) >>> 0; h[7] = (h[7] + hh) >>> 0;
+  }
+  let out = "";
+  for (let i = 0; i < 8; i++) out += h[i].toString(16).padStart(8, "0");
+  return out;
+}
+
+const anchorCache = new Map();
+function fileAnchor(path) {
+  if (!anchorCache.has(path)) anchorCache.set(path, "diff-" + sha256hex(path));
+  return anchorCache.get(path);
+}
+
+/* ----------------------------------------------------------------- heading */
+/* A PR title normally opens with its ticket key, so the key becomes a link to the
+   ticket and the PR number becomes a link to the pull request. */
+const JIRA_BROWSE = "https://sonosinc.atlassian.net/browse/";
+const JIRA_KEY_RE = /\b[A-Z][A-Z0-9]+-\d+\b/;
+
+function headingHtml(title) {
+  /* Escape first, then wrap the matched key: the title is walkthrough-controlled text,
+     and a ticket key survives escaping unchanged, so the match still lands. */
+  const safe = esc(title || "PR Professor");
+  return safe.replace(JIRA_KEY_RE, (key) =>
+    '<a href="' + JIRA_BROWSE + encodeURIComponent(key) + '" target="_blank" rel="noopener"' +
+    ' title="Open ' + key + ' in Jira">' + key + "</a>");
+}
+
+/* --------------------------------------------------------------- gh links */
+const ghBase = () => "https://github.com/" + W.repo;
+
+/* The pinned Files-changed view: its line numbers match what this walkthrough
+   describes, whatever commits the PR gains later. */
+function lineUrl(path, side, n) {
+  return ghBase() + "/pull/" + W.pr + "/files/" + W.headSha +
+    "#" + fileAnchor(path) + (side === "old" ? "L" : "R") + n;
+}
+const latestFileUrl = (path) => ghBase() + "/pull/" + W.pr + "/files#" + fileAnchor(path);
+const blobUrl = (path) => ghBase() + "/blob/" + W.headSha + "/" + path;
+const blameUrl = (path) => ghBase() + "/blame/" + W.headSha + "/" + path;
+const historyUrl = (path) => ghBase() + "/commits/" + W.headSha + "/" + path;
+
+/* ------------------------------------------------------------ diff parsing */
+const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: ?(.*))?$/;
+
+/* A GitHub `patch` is hunks only: no `diff --git`, no ---/+++ headers, and no
+   trailing newline.
+
+   Parsing is memoised per file: a step can hold several slices of one file, and
+   navigation and gap expansion re-render, so an un-cached parse would walk the same
+   patch repeatedly. The pinned compare is immutable, so the cache never goes stale. */
+const patchCache = new Map();
+function parsePatchCached(path, patch) {
+  if (!patchCache.has(path)) patchCache.set(path, parsePatch(patch));
+  return patchCache.get(path);
+}
+
+function parsePatch(patch) {
+  const hunks = [];
+  let cur = null;
+  for (const line of String(patch || "").split("\n")) {
+    const m = HUNK_RE.exec(line);
+    if (m) {
+      cur = {
+        oldStart: +m[1], oldCount: m[2] === undefined ? 1 : +m[2],
+        newStart: +m[3], newCount: m[4] === undefined ? 1 : +m[4],
+        heading: m[5] || "", rows: [],
+      };
+      cur.oldNo = cur.oldStart;
+      cur.newNo = cur.newStart;
+      hunks.push(cur);
+      continue;
+    }
+    if (!cur) continue;                       /* nothing before the first @@ */
+    const c = line.charAt(0);
+    if (c === "\\") {                          /* "\ No newline at end of file" */
+      const prev = cur.rows[cur.rows.length - 1];
+      if (prev) prev.noNewline = true;
+      continue;
+    }
+    if (c === "+") cur.rows.push({ kind: "add", old: null, new: cur.newNo++, text: line.slice(1) });
+    else if (c === "-") cur.rows.push({ kind: "del", old: cur.oldNo++, new: null, text: line.slice(1) });
+    else cur.rows.push({ kind: "ctx", old: cur.oldNo++, new: cur.newNo++, text: line.slice(1) });
+  }
+  for (const h of hunks) {
+    h.oldEnd = h.oldStart + h.oldCount - 1;
+    h.newEnd = h.newStart + h.newCount - 1;
+  }
+  return hunks;
+}
+
+function whyNoPatch(f) {
+  if (f.changes === 0 && f.additions === 0 && f.deletions === 0) return "This file is empty — there is nothing to diff.";
+  if (/\.(png|jpe?g|gif|zip|gz|tgz|bin|so|a|o|pdf|ico|woff2?|ttf|mp3|wav|upd)$/i.test(f.filename)) return "GitHub reports no text diff for this file, so it is binary.";
+  return "GitHub returned no patch for this file — it is probably too large to diff in the API.";
+}
+
+/* ------------------------------------------------------------------ fetch */
+async function api(path, accept) {
+  const t = tok();
+  const headers = { Accept: accept || "application/vnd.github+json" };
+  if (t) headers.Authorization = "Bearer " + t;
+  const r = await fetch(API + path, { headers });
+  if (!r.ok) {
+    let msg = "";
+    try { msg = (await r.json()).message || ""; } catch (_e) { msg = ""; }
+    const e = new Error(msg || r.statusText || ("HTTP " + r.status));
+    e.status = r.status;
+    e.remaining = r.headers.get("x-ratelimit-remaining");
+    e.reset = r.headers.get("x-ratelimit-reset");
+    throw e;
+  }
+  return accept === "application/vnd.github.raw" ? r.text() : r.json();
+}
+
+function classify(e) {
+  if (e.status === 401) return "GitHub rejected the token (401 Bad credentials). It may be expired or revoked — open Token… and paste a fresh one.";
+  if (e.status === 403 && e.remaining === "0") {
+    const at = e.reset ? new Date(+e.reset * 1000).toLocaleTimeString() : "shortly";
+    return "GitHub rate limit reached. It resets at " + at + ".";
+  }
+  if (e.status === 403) return "GitHub refused the request (403). Your token may lack the repository grant it needs.";
+  if (e.status === 404) {
+    return "Your token cannot reach " + W.repo + " (404 — GitHub hides repositories a token cannot read). " +
+      "A classic token needs the repo scope; a fine-grained token needs this repository granted, with Contents and Pull requests set to Read.";
+  }
+  return e.message || "The request failed.";
+}
+
+const cacheKey = () => "prprof:" + W.repo + ":" + W.pr + ":" + W.baseSha + "..." + W.headSha;
+
+async function loadCompare() {
+  try {
+    const hit = sessionStorage.getItem(cacheKey());
+    if (hit) return JSON.parse(hit);
+  } catch (_e) { /* private mode, or a full quota — fetch instead */ }
+  const data = await api("/repos/" + W.repo + "/compare/" + W.baseSha + "..." + W.headSha + "?per_page=100");
+  try { sessionStorage.setItem(cacheKey(), JSON.stringify(data)); } catch (_e) { /* fine */ }
+  return data;
+}
+
+async function load() {
+  if (!tok() || state.loading) return;
+  state.loading = true;
+  $("err").classList.add("hidden");
+  try {
+    /* The PR call is the auth canary and the drift check; the compare call is the
+       diff, and it is immutable so it is cached for the session. They do not depend
+       on each other, so they go out together rather than one after the other. */
+    const [prLive, cmp] = await Promise.all([
+      api("/repos/" + W.repo + "/pulls/" + W.pr),
+      loadCompare(),
+    ]);
+    state.prLive = prLive;
+    state.cmp = cmp;
+    state.files = new Map((state.cmp.files || []).map((f) => [f.filename, f]));
+  } catch (e) {
+    const extra = e.status === 404 && state.prLive
+      ? " The commit this walkthrough was written against (" + W.headSha.slice(0, 7) +
+        ") may no longer exist — the branch was force-pushed or rebased. The text below " +
+        "still describes that commit; the code shown on GitHub may have moved."
+      : "";
+    $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + esc(extra) + "</div>";
+    $("err").classList.remove("hidden");
+  } finally {
+    state.loading = false;
+    render();
+  }
+}
+
+async function loadBlob(path) {
+  if (state.blobs.has(path)) return state.blobs.get(path);
+  const f = state.files.get(path);
+  if (!f || !f.sha) throw new Error("no blob id for " + path);
+  /* By blob id, not by path: no path escaping, and it is immune to renames. */
+  const text = await api("/repos/" + W.repo + "/git/blobs/" + f.sha, "application/vnd.github.raw");
+  const lines = text.split("\n");
+  if (lines.length && lines[lines.length - 1] === "") lines.pop();
+  state.blobs.set(path, lines);
+  return lines;
+}
+
+/* ------------------------------------------------------------------ render */
+function stepFiles(step) {
+  const out = [];
+  for (const s of step.slices || []) if (!out.includes(s.path)) out.push(s.path);
+  return out;
+}
+
+function renderRail() {
+  const rail = [];
+  rail.push('<input class="jump" id="jump" list="paths" placeholder="Jump to a file…" spellcheck="false">');
+  rail.push('<datalist id="paths">');
+  for (const p of coveredPaths()) rail.push("<option>" + esc(p) + "</option>");
+  rail.push("</datalist>");
+  rail.push("<h2>Steps</h2><ol>");
+  W.steps.forEach((s, i) => {
+    const files = stepFiles(s);
+    const cls = "st" + (i === state.stepIdx ? " on" : "") + (state.done.has(s.id) ? " done" : "");
+    rail.push(
+      '<li><a class="' + cls + '" href="#' + esc(s.id) + '">' +
+      '<span class="n"><i>' + (i + 1) + "</i></span><span><span>" + esc(s.title) + "</span>" +
+      (files.length ? '<div class="files">' + esc(files.length === 1 ? files[0].split("/").pop() : plural(files.length, "file", "files")) + "</div>" : "") +
+      "</span></a></li>"
+    );
+  });
+  rail.push("</ol>");
+  rail.push('<h2>The pull request</h2><div class="sub">');
+  rail.push('<a href="' + esc(W.url || (ghBase() + "/pull/" + W.pr)) + '" target="_blank" rel="noopener">Open PR #' + W.pr + " on GitHub</a><br>");
+  rail.push('<a href="' + esc(ghBase() + "/pull/" + W.pr + "/files/" + W.headSha) + '" target="_blank" rel="noopener">Files changed, pinned to ' + esc(W.headSha.slice(0, 7)) + "</a><br>");
+  if (W.baseRef) rail.push("base <code>" + esc(W.baseRef) + "</code><br>");
+  rail.push("</div>");
+  $("rail").innerHTML = rail.join("");
+
+  const jump = $("jump");
+  jump.onchange = () => {
+    const p = jump.value.trim();
+    const idx = W.steps.findIndex((s) => stepFiles(s).includes(p));
+    if (idx >= 0) go(idx);
+    jump.value = "";
+  };
+}
+
+function coveredPaths() {
+  const set = [];
+  for (const s of W.steps) for (const p of stepFiles(s)) if (!set.includes(p)) set.push(p);
+  return set.sort();
+}
+
+function blocks(list) {
+  const out = [];
+  for (const b of list || []) {
+    if (typeof b === "string") { out.push("<p>" + inline(b) + "</p>"); continue; }
+    if (b.heading) { out.push("<h3>" + inline(b.heading) + "</h3>"); continue; }
+    if (b.list) { out.push("<ul>" + b.list.map((x) => "<li>" + inline(x) + "</li>").join("") + "</ul>"); continue; }
+    if (b.note) { out.push('<div class="note">' + inline(b.note) + "</div>"); continue; }
+    if (b.code) { out.push("<pre><code>" + esc(b.code) + "</code></pre>"); continue; }
+    if (b.glossary) {
+      out.push('<dl class="gloss">' + b.glossary.map((g) =>
+        "<dt>" + esc(g.term) + "</dt><dd>" + inline(g.def) + "</dd>").join("") + "</dl>");
+      continue;
+    }
+    if (b.svg) { out.push('<div class="diagram" data-svg="' + esc(b.svg) + '"></div>'); continue; }
+    if (b.steplist) { out.push(stepListHtml()); continue; }
+    if (b.filemap) { out.push(fileMapHtml()); continue; }
+  }
+  return out.join("");
+}
+
+function stepListHtml() {
+  const rows = W.steps.slice(1).map((s, i) =>
+    '<tr><td class="n">' + (i + 2) + '</td><td><a href="#' + esc(s.id) + '">' + esc(s.title) + "</a>" +
+    (s.covers ? '<div class="sub">' + esc(s.covers) + "</div>" : "") + "</td></tr>"
+  );
+  return '<table class="map"><thead><tr><th></th><th>Step</th></tr></thead><tbody>' + rows.join("") + "</tbody></table>";
+}
+
+function fileMapHtml() {
+  /* Prefers the live compare payload, and falls back to the file list baked in at
+     publish time. Filenames and churn counts are not code, and every path is already
+     on the page as a slice, so baking them costs nothing and lets the overview render
+     in full without a token. */
+  const files = (state.cmp && state.cmp.files) || W.files || [];
+  if (!files.length) {
+    return '<div class="note">The file map is not available for this walkthrough.</div>';
+  }
+  const owner = new Map();
+  W.steps.forEach((s, i) => { for (const p of stepFiles(s)) if (!owner.has(p)) owner.set(p, i); });
+  const rows = files.map((f) => {
+    const i = owner.get(f.filename);
+    const step = i === undefined ? '<span class="sub">not covered</span>'
+      : '<a href="#' + esc(W.steps[i].id) + '">' + (i + 1) + ". " + esc(W.steps[i].title) + "</a>";
+    return "<tr><td><code>" + esc(f.filename) + "</code></td>" +
+      '<td class="n"><span class="chip add">+' + f.additions + '</span> <span class="chip del">−' + f.deletions + "</span></td>" +
+      '<td class="step">' + step + "</td></tr>";
+  });
+  return '<table class="map"><thead><tr><th>File</th><th class="n">Churn</th><th>Step</th></tr></thead><tbody>' +
+    rows.join("") + "</tbody></table>";
+}
+
+/* ------------------------------------------------------------- diff cards */
+function menuHtml(path) {
+  return '<details><summary>⋯</summary><div class="menu">' +
+    '<a href="' + esc(lineUrl(path, "new", 1)) + '" target="_blank" rel="noopener">Open in the PR (pinned)</a>' +
+    '<a href="' + esc(latestFileUrl(path)) + '" target="_blank" rel="noopener">Open in the PR (latest)</a>' +
+    '<a href="' + esc(blobUrl(path)) + '" target="_blank" rel="noopener">View whole file on GitHub</a>' +
+    '<a href="' + esc(historyUrl(path)) + '" target="_blank" rel="noopener">View file history</a>' +
+    '<a href="' + esc(blameUrl(path)) + '" target="_blank" rel="noopener">View blame</a><hr>' +
+    '<button data-act="whole" data-path="' + esc(path) + '">Show whole file here</button>' +
+    '<button data-act="copypath" data-path="' + esc(path) + '">Copy path</button>' +
+    '<button data-act="copyperma" data-path="' + esc(path) + '">Copy permalink</button>' +
+    "</div></details>";
+}
+
+function pathHtml(path) {
+  const i = path.lastIndexOf("/");
+  return i < 0 ? "<b>" + esc(path) + "</b>"
+    : '<span class="dir">' + esc(path.slice(0, i + 1)) + "</span><b>" + esc(path.slice(i + 1)) + "</b>";
+}
+
+function rowHtml(path, r, focus) {
+  /* focus.side selects which gutter the range is measured against, so a
+     deletions-only region can be highlighted too. */
+  const fLine = focus && focus.side === "old" ? r.old : r.new;
+  const foc = focus && fLine !== null && fLine >= focus.from && fLine <= focus.to ? " focus" : "";
+  const oldCell = r.old === null ? '<td class="ln"></td>'
+    : '<td class="ln"><a href="' + esc(lineUrl(path, "old", r.old)) + '" target="_blank" rel="noopener" title="Comment on this line in the PR">' + r.old + "</a></td>";
+  const newCell = r.new === null ? '<td class="ln"></td>'
+    : '<td class="ln"><a href="' + esc(lineUrl(path, "new", r.new)) + '" target="_blank" rel="noopener" title="Comment on this line in the PR">' + r.new + "</a></td>";
+  const sign = r.kind === "add" ? "+" : r.kind === "del" ? "-" : " ";
+  return '<tr class="' + r.kind + foc + '">' + oldCell + newCell +
+    '<td class="tx">' + esc(sign + r.text) + "</td></tr>" +
+    (r.noNewline ? '<tr class="nonl"><td></td><td></td><td>\\ No newline at end of file</td></tr>' : "");
+}
+
+function gapRow(key, from, to, lines) {
+  const n = to - from + 1;
+  if (n <= 0) return "";
+  if (!lines) {
+    return '<tr class="gap"><td colspan="3"><button data-act="gap" data-key="' + esc(key) +
+      '">Expand ' + plural(n, "line", "lines") + "</button></td></tr>";
+  }
+  return '<tr class="gap"><td colspan="3"><button data-act="gap" data-key="' + esc(key) +
+    '">Expand ' + plural(Math.min(GAP_CHUNK, n), "line", "lines") + " of " + n + "</button></td></tr>";
+}
+
+function contextRows(path, from, to, lines) {
+  /* Whole-file lines are new-side content, so both gutters cannot be known here.
+     Only the new-side number is real; the old gutter stays blank. */
+  const out = [];
+  for (let n = from; n <= to; n++) {
+    const text = lines[n - 1];
+    if (text === undefined) break;
+    out.push(rowHtml(path, { kind: "ctx", old: null, new: n, text: text }, null));
+  }
+  return out.join("");
+}
+
+function diffCard(step, slice) {
+  const path = slice.path;
+  const f = state.files.get(path);
+  const head = [];
+  head.push('<div class="card" data-path="' + esc(path) + '">');
+  head.push('<div class="fh"><span class="path">' + pathHtml(path) + "</span>");
+  if (f) {
+    head.push('<span class="chip">' + esc(f.status) + "</span>");
+    head.push('<span class="chip add">+' + f.additions + "</span>");
+    head.push('<span class="chip del">−' + f.deletions + "</span>");
+  }
+  head.push('<span class="spacer"></span>' + menuHtml(path) + "</div>");
+  if (slice.note) head.push('<div class="slicenote">' + inline(slice.note) + "</div>");
+
+  if (!tok()) {
+    head.push('<div class="pane">The diff loads from the GitHub API in your browser. ' +
+      '<button data-act="token">Add a token</button> to show it, or ' +
+      '<a href="' + esc(lineUrl(path, "new", 1)) + '" target="_blank" rel="noopener">read this file in the PR</a>.' +
+      '<div class="why">Everything else on this page — the explanation, the steps, every link — works without one.</div></div>');
+    return head.join("") + "</div>";
+  }
+  if (!state.cmp) {
+    head.push('<div class="pane">Loading the diff…</div>');
+    return head.join("") + "</div>";
+  }
+  if (!f) {
+    head.push('<div class="pane">This file is not in the pinned diff. ' +
+      '<a href="' + esc(latestFileUrl(path)) + '" target="_blank" rel="noopener">Open it in the PR</a>.</div>');
+    return head.join("") + "</div>";
+  }
+  if (!f.patch) {
+    head.push('<div class="pane">' + esc(whyNoPatch(f)) +
+      ' <a href="' + esc(blobUrl(path)) + '" target="_blank" rel="noopener">View it at ' + esc(W.headSha.slice(0, 7)) + "</a>.</div>");
+    return head.join("") + "</div>";
+  }
+
+  const wholeKey = step.id + "|" + path;
+  if (state.whole.has(wholeKey)) {
+    const lines = state.blobs.get(path);
+    if (!lines) {
+      head.push('<div class="pane">Loading the whole file…</div>');
+      return head.join("") + "</div>";
+    }
+    const added = new Set();
+    for (const h of parsePatchCached(path, f.patch)) for (const r of h.rows) if (r.kind === "add") added.add(r.new);
+    const rows = lines.map((text, i) => rowHtml(path, { kind: added.has(i + 1) ? "add" : "ctx", old: null, new: i + 1, text: text }, slice.focus));
+    head.push('<table class="diff"><tbody>');
+    head.push('<tr class="hunk"><td colspan="3">whole file at ' + esc(W.headSha.slice(0, 7)) +
+      " — " + plural(lines.length, "line", "lines") + ", " + plural(added.size, "added line", "added lines") + " highlighted" +
+      ' <button data-act="unwhole" data-path="' + esc(path) + '" data-step="' + esc(step.id) + '">back to the diff</button></td></tr>');
+    head.push(rows.join(""));
+    head.push("</tbody></table>");
+    return head.join("") + "</div>";
+  }
+
+  const hunks = parsePatchCached(path, f.patch);
+  const want = slice.hunks === undefined || slice.hunks === "all"
+    ? hunks.map((_h, i) => i)
+    : slice.hunks.filter((i) => i >= 0 && i < hunks.length);
+  const lines = state.blobs.get(path);
+  const body = [];
+
+  if (slice.hunks !== undefined && slice.hunks !== "all" && want.length < hunks.length) {
+    body.push('<tr class="omit"><td colspan="3">' +
+      plural(hunks.length - want.length, "other hunk", "other hunks") + " in this file " +
+      (hunks.length - want.length === 1 ? "is" : "are") + " shown in another step. " +
+      '<button data-act="allhunks" data-path="' + esc(path) + '" data-step="' + esc(step.id) + '">Show them all here</button></td></tr>');
+  }
+
+  want.forEach((hi, n) => {
+    const h = hunks[hi];
+    const prev = n === 0 ? null : hunks[want[n - 1]];
+    const gapKey = step.id + "|" + path + "|" + hi;
+    const revealed = state.expand.get(gapKey) || 0;
+    const gapFrom = prev ? prev.newEnd + 1 : 1;
+    const gapTo = h.newStart - 1;
+    if (gapTo >= gapFrom) {
+      const shownFrom = Math.max(gapFrom, gapTo - revealed + 1);
+      if (revealed && lines) body.push(contextRows(path, shownFrom, gapTo, lines));
+      if (shownFrom > gapFrom) body.push(gapRow(gapKey, gapFrom, shownFrom - 1, lines));
+    }
+    body.push('<tr class="hunk"><td colspan="3">@@ -' + h.oldStart + "," + h.oldCount +
+      " +" + h.newStart + "," + h.newCount + " @@" +
+      (h.heading ? ' <span class="sect">' + esc(h.heading) + "</span>" : "") + "</td></tr>");
+    for (const r of h.rows) body.push(rowHtml(path, r, slice.focus));
+  });
+
+  head.push('<table class="diff"><tbody>' + body.join("") + "</tbody></table>");
+  return head.join("") + "</div>";
+}
+
+/* ------------------------------------------------------------------- step */
+function renderStep() {
+  const step = W.steps[state.stepIdx];
+  const out = [];
+  out.push('<div class="stephead"><div>');
+  out.push('<div class="stepno">Step ' + (state.stepIdx + 1) + " of " + W.steps.length + "</div>");
+  out.push('<h2 class="title">' + esc(step.title) + "</h2>");
+  if (step.covers) out.push('<p class="covers">' + inline(step.covers) + "</p>");
+  out.push("</div></div>");
+  out.push('<div class="prose">' + blocks(step.body) + "</div>");
+  for (const slice of step.slices || []) out.push(diffCard(step, slice));
+  out.push('<div class="nav">');
+  out.push('<button id="prev"' + (state.stepIdx === 0 ? " disabled" : "") + ">← Previous</button>");
+  out.push('<button id="next"' + (state.stepIdx === W.steps.length - 1 ? " disabled" : "") + ">Next →</button>");
+  out.push('<button id="mark">' + (state.done.has(step.id) ? "✓ Reviewed" : "Mark reviewed") + "</button>");
+  out.push('<span class="spacer"></span><span class="sub">' + plural(state.done.size, "step", "steps") + " of " + W.steps.length + " reviewed</span>");
+  out.push("</div>");
+  out.push('<span class="hidden" id="PROBE">steps=' + W.steps.length +
+    ";slices=" + (step.slices || []).length +
+    ";files=" + (state.cmp ? (state.cmp.files || []).length : 0) +
+    ";covered=" + coveredPaths().length +
+    ";token=" + (tok() ? "1" : "0") + "</span>");
+  $("step").innerHTML = out.join("");
+  renderDiagrams($("step"));
+
+  $("prev").onclick = () => go(state.stepIdx - 1);
+  $("next").onclick = () => go(state.stepIdx + 1);
+  $("mark").onclick = () => {
+    if (state.done.has(step.id)) state.done.delete(step.id); else state.done.add(step.id);
+    try { localStorage.setItem(PROG_KEY, JSON.stringify([...state.done])); } catch (_e) { /* fine */ }
+    render();
+  };
+}
+
+function renderChrome() {
+  $("hTitle").innerHTML = headingHtml(W.title);
+  const prUrl = W.url || (ghBase() + "/pull/" + W.pr);
+  $("hPr").innerHTML = '<a href="' + esc(prUrl) + '" target="_blank" rel="noopener"' +
+    ' title="Open pull request #' + W.pr + ' on GitHub">#' + esc(W.pr) + "</a>";
+  document.title = "PR #" + W.pr + " — " + (W.title || "walkthrough");
+
+  const repo = $("cRepo");
+  repo.textContent = W.repo.split("/")[1] || W.repo;
+  repo.href = W.url || (ghBase() + "/pull/" + W.pr);
+  repo.classList.remove("hidden");
+
+  if (state.cmp) {
+    const files = state.cmp.files || [];
+    let a = 0, d = 0;
+    for (const f of files) { a += f.additions || 0; d += f.deletions || 0; }
+    $("cChurn").innerHTML = plural(files.length, "file", "files") +
+      ' <span class="add">+' + a + '</span> <span class="del">−' + d + "</span>";
+    $("cChurn").classList.remove("hidden");
+  }
+  if (state.prLive) {
+    const s = state.prLive.merged_at ? "merged" : state.prLive.state;
+    $("cState").textContent = s;
+    $("cState").classList.remove("hidden");
+  }
+  $("progBar").style.width = (W.steps.length ? (state.done.size / W.steps.length) * 100 : 0) + "%";
+  $("tokenState").textContent = tok() ? "saved in this browser" : "not set";
+
+  /* Drift: the text describes the pinned commit, so say so plainly rather than
+     quietly rendering a diff the words no longer match. */
+  const live = state.prLive && state.prLive.head && state.prLive.head.sha;
+  if (live && live !== W.headSha) {
+    $("drift").innerHTML = '<div class="note warn">This walkthrough describes commit <code>' +
+      esc(W.headSha.slice(0, 7)) + "</code>. The PR now points at <code>" + esc(live.slice(0, 7)) +
+      "</code>. The diff below is the pinned one, so it still matches the text. " +
+      '<a href="' + esc(ghBase() + "/pull/" + W.pr + "/files/" + W.headSha + ".." + live) +
+      '" target="_blank" rel="noopener">See what changed since</a>.</div>';
+    $("drift").classList.remove("hidden");
+  } else {
+    $("drift").classList.add("hidden");
+  }
+
+  const when = W.generated ? new Date(W.generated).toLocaleString() : "";
+  $("foot").innerHTML = "Written for " + esc(W.repo) + " PR #" + W.pr +
+    (W.author ? ", by " + esc(W.author) : "") + (when ? ", on " + esc(when) : "") +
+    ". Pinned to <code>" + esc(W.baseSha.slice(0, 7)) + "…" + esc(W.headSha.slice(0, 7)) +
+    "</code>. The diff is fetched in your browser with your own token; this page stores nothing on a server.";
+}
+
+function syncTopHeight() {
+  const h = document.querySelector(".top").getBoundingClientRect().height;
+  document.documentElement.style.setProperty("--topH", Math.round(h) + "px");
+}
+
+function render() {
+  renderChrome();
+  renderRail();
+  renderStep();
+  syncTopHeight();
+  $("tokenPanel").classList.toggle("hidden", !!tok() && !$("tokenPanel").dataset.pinned);
+}
+
+function go(i) {
+  if (i < 0 || i >= W.steps.length) return;
+  state.stepIdx = i;
+  history.replaceState(null, "", "#" + W.steps[i].id);
+  render();
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function fromHash() {
+  const id = decodeURIComponent(location.hash.replace(/^#/, ""));
+  const i = W.steps.findIndex((s) => s.id === id);
+  state.stepIdx = i >= 0 ? i : 0;
+}
+
+/* ----------------------------------------------------------------- wiring */
+document.addEventListener("click", async (ev) => {
+  const el = ev.target.closest("[data-act]");
+  if (!el) return;
+  const act = el.dataset.act;
+  const path = el.dataset.path;
+
+  if (act === "token") {
+    $("tokenPanel").dataset.pinned = "1";
+    $("tokenPanel").classList.remove("hidden");
+    $("tokenInput").focus();
+    return;
+  }
+  if (act === "copypath" || act === "copyperma") {
+    const text = act === "copypath" ? path : blobUrl(path);
+    try { await navigator.clipboard.writeText(text); el.textContent = "Copied"; }
+    catch (_e) { el.textContent = "Copy failed"; }
+    setTimeout(() => { el.textContent = act === "copypath" ? "Copy path" : "Copy permalink"; }, 1400);
+    return;
+  }
+  if (act === "whole") {
+    const step = W.steps[state.stepIdx];
+    state.whole.add(step.id + "|" + path);
+    render();
+    try { await loadBlob(path); } catch (e) { $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + "</div>"; $("err").classList.remove("hidden"); }
+    render();
+    return;
+  }
+  if (act === "unwhole") {
+    state.whole.delete(el.dataset.step + "|" + path);
+    render();
+    return;
+  }
+  if (act === "allhunks") {
+    const step = W.steps.find((s) => s.id === el.dataset.step);
+    for (const s of step.slices || []) if (s.path === path) s.hunks = "all";
+    render();
+    return;
+  }
+  if (act === "gap") {
+    const key = el.dataset.key;
+    const p = key.split("|")[1];
+    state.expand.set(key, (state.expand.get(key) || 0) + GAP_CHUNK);
+    if (!state.blobs.has(p)) {
+      el.textContent = "Loading…";
+      try { await loadBlob(p); }
+      catch (e) {
+        state.expand.delete(key);
+        $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + "</div>";
+        $("err").classList.remove("hidden");
+      }
+    }
+    render();
+  }
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  const t = ev.target.tagName;
+  if (t === "INPUT" || t === "TEXTAREA" || t === "SELECT") return;
+  if (ev.key === "j" || ev.key === "ArrowRight") go(state.stepIdx + 1);
+  else if (ev.key === "k" || ev.key === "ArrowLeft") go(state.stepIdx - 1);
+});
+
+window.addEventListener("hashchange", () => { fromHash(); render(); });
+window.addEventListener("resize", syncTopHeight);
+
+$("tokenBtn").onclick = () => {
+  const p = $("tokenPanel");
+  const show = p.classList.contains("hidden");
+  p.classList.toggle("hidden", !show);
+  if (show) p.dataset.pinned = "1"; else delete p.dataset.pinned;
+  $("tokenState").textContent = tok() ? "saved in this browser" : "not set";
+};
+$("tokenSave").onclick = () => {
+  const v = $("tokenInput").value.trim();
+  $("tokenInput").value = "";
+  if (!v) return;
+  localStorage.setItem(TOKEN_KEY, v);
+  delete $("tokenPanel").dataset.pinned;
+  $("tokenPanel").classList.add("hidden");
+  load();
+};
+$("tokenClear").onclick = () => {
+  localStorage.removeItem(TOKEN_KEY);
+  state.cmp = null; state.prLive = null; state.files = new Map(); state.blobs = new Map();
+  try { sessionStorage.removeItem(cacheKey()); } catch (_e) { /* fine */ }
+  render();
+};
+$("tokenInput").onkeydown = (e) => { if (e.key === "Enter") $("tokenSave").click(); };
+$("copyCmd").onclick = async (e) => {
+  try { await navigator.clipboard.writeText("gh auth token"); e.target.textContent = "Copied"; }
+  catch (_e) { e.target.textContent = "Copy failed"; }
+  setTimeout(() => { e.target.textContent = "Copy"; }, 1500);
+};
+
+try {
+  const saved = JSON.parse(localStorage.getItem(PROG_KEY) || "[]");
+  if (Array.isArray(saved)) state.done = new Set(saved.filter((id) => W.steps.some((s) => s.id === id)));
+} catch (_e) { /* fine */ }
+
+fromHash();
+render();
+load();
+</script>
+</body>
+</html>

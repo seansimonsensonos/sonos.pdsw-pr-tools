@@ -1,5 +1,19 @@
 [
   {
+    "pr": 12011,
+    "repo": "Sonos-Inc/pdsw-app-passport-ios",
+    "title": "PMA-32591: Hide optimistically and reconcile with cloud afterwards",
+    "author": "katherinehsiungsonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/pdsw-app-passport-ios/pull/12011",
+    "generated": "2026-09-20T00:00:00Z",
+    "steps": 14,
+    "page": "pdsw-app-passport-ios/pr-12011.html",
+    "files": 13,
+    "additions": 685,
+    "deletions": 95
+  },
+  {
     "pr": 48786,
     "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
     "title": "SWPBL-263542: Add line-in mute tracking and LED",

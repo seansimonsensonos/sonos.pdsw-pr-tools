@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-app-passport-ios",
+  "pr": 12011,
+  "title": "PMA-32591: Hide optimistically and reconcile with cloud afterwards",
+  "author": "katherinehsiungsonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-app-passport-ios/pull/12011",
+  "baseRef": "main",
+  "headRef": "topic/PMA-32591-split",
+  "baseSha": "62f42576048578ab17a796c0ca19937bbeb09198",
+  "headSha": "f9d5c543b0a88720ef715f5a82d45dbb286bc3e7",
+  "changedFiles": 13,
+  "fetchedFiles": 13,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "AppFoundation/Tests/Mocks/MockCloudAPIService.swift",
+      "status": "modified",
+      "additions": 14,
+      "deletions": 4,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "Features/Sources/ProductNotFound/CloudDevicesProvider.swift",
+      "status": "modified",
+      "additions": 88,
+      "deletions": 11,
+      "hunks": 6,
+      "hasPatch": true
+    },
+    {
+      "filename": "Features/Sources/ProductNotFound/CloudDevicesProviding.swift",
+      "status": "modified",
+      "additions": 21,
+      "deletions": 6,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "Features/Sources/ProductNotFound/RemovedDevice.swift",
+      "status": "modified",
+      "additions": 26,
+      "deletions": 3,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "Features/Sources/ProductNotFound/RemovedDevicesStore.swift",
+      "status": "modified",
+      "additions": 11,
+      "deletions": 11,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "Features/Sources/Settings/ViewModels/SubViewModels/ProductSectionSubViewModel+Cloud.swift",
+      "status": "modified",
+      "additions": 18,
+      "deletions": 21,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "Features/Sources/Settings/ViewModels/SubViewModels/ProductSectionSubViewModel.swift",
+      "status": "modified",
+      "additions": 45,
+      "deletions": 0,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "Features/Tests/Mocks/MockCloudDevicesProvider.swift",
+      "status": "modified",
+      "additions": 22,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Features/Tests/ProductNotFoundTests/CloudDevicesProviderTests.swift",
+      "status": "modified",
+      "additions": 227,
+      "deletions": 36,
+      "hunks": 6,
+      "hasPatch": true
+    },
+    {
+      "filename": "Features/Tests/ProductNotFoundTests/RemovedDeviceTests.swift",
+      "status": "added",
+      "additions": 54,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Features/Tests/ProductNotFoundTests/RemovedDevicesStoreTests.swift",
+      "status": "modified",
+      "additions": 11,
+      "deletions": 2,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Features/Tests/SettingsTests/ViewModels/Products/ProductSectionSubViewModelTests.swift",
+      "status": "modified",
+      "additions": 142,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "pdsw-app-passport-ios/Diagnostics/DiagnosticsManager.swift",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    }
+  ]
+}
