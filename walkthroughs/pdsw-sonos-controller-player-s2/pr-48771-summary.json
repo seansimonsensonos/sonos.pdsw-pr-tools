@@ -1,0 +1,282 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 48771,
+  "title": "SWPBL-258555: Phase 9: Migrate WebSocket to libcurl or dedicated library",
+  "author": "ronkupersonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/48771",
+  "baseRef": "feature/libcurl_migration",
+  "headRef": "topic/swpbl-258555-migrate-websocket-to-libcurl",
+  "baseSha": "709baeab83cd79ab698b6ef049d6b2c797bedd5c",
+  "headSha": "708cc47ee2b9f159845d536da43c730de5a4091c",
+  "changedFiles": 33,
+  "fetchedFiles": 33,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "all/oc/common/gunit/curl_session_cache_gtest.cxx",
+      "status": "modified",
+      "additions": 49,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/include/curl_session_cache.h",
+      "status": "modified",
+      "additions": 26,
+      "deletions": 5,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/include/dataio.h",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 22,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/include/ssl_connection.h",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 19,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/src/curl_session_cache.cxx",
+      "status": "modified",
+      "additions": 74,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/src/dataio.cxx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 16,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/src/ssl_connection.cxx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 22,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/protocol/client/gunit/websocketclient_gtest.cxx",
+      "status": "modified",
+      "additions": 593,
+      "deletions": 0,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/protocol/client/include/websocketclient.h",
+      "status": "modified",
+      "additions": 329,
+      "deletions": 73,
+      "hunks": 9,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/protocol/client/src/websocketclient.cxx",
+      "status": "modified",
+      "additions": 722,
+      "deletions": 211,
+      "hunks": 20,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/cloudrequest.cxx",
+      "status": "modified",
+      "additions": 85,
+      "deletions": 7,
+      "hunks": 10,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/cloudrequest.h",
+      "status": "modified",
+      "additions": 28,
+      "deletions": 1,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/gunit/lechmere_gtest.cxx",
+      "status": "modified",
+      "additions": 254,
+      "deletions": 0,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/lechmere.cxx",
+      "status": "modified",
+      "additions": 58,
+      "deletions": 1,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/lechmere.h",
+      "status": "modified",
+      "additions": 38,
+      "deletions": 2,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/websocketserver.h",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 2,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/muse/musewsclient.cxx",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 10,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/muse/musewsclient.h",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/muse/musewsconnection.cxx",
+      "status": "modified",
+      "additions": 16,
+      "deletions": 0,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/muse/musewsconnection.h",
+      "status": "modified",
+      "additions": 19,
+      "deletions": 0,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/mod_zp.cxx",
+      "status": "modified",
+      "additions": 24,
+      "deletions": 4,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/zp.cxx",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 4,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-http/gunit/connect_only_session_gtest.cxx",
+      "status": "added",
+      "additions": 723,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-http/gunit/meson.build",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-http/include/meson.build",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-http/include/sonos/http/client.h",
+      "status": "modified",
+      "additions": 31,
+      "deletions": 0,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-http/include/sonos/http/client_errors.h",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-http/include/sonos/http/connect_only_session.h",
+      "status": "added",
+      "additions": 180,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-http/src/meson.build",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-http/src/sonos/http/client.cxx",
+      "status": "modified",
+      "additions": 46,
+      "deletions": 5,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-http/src/sonos/http/client_errors.cxx",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-http/src/sonos/http/connect_only_session.cxx",
+      "status": "added",
+      "additions": 402,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "plans/dataio-refactor-plan.md",
+      "status": "modified",
+      "additions": 930,
+      "deletions": 22,
+      "hunks": 7,
+      "hasPatch": true
+    }
+  ]
+}

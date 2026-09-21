@@ -14,6 +14,20 @@
     "deletions": 98
   },
   {
+    "pr": 48771,
+    "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+    "title": "SWPBL-258555: Phase 9: Migrate WebSocket to libcurl or dedicated library",
+    "author": "ronkupersonos",
+    "baseRef": "feature/libcurl_migration",
+    "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/48771",
+    "generated": "2026-09-21T12:00:00Z",
+    "steps": 16,
+    "page": "pdsw-sonos-controller-player-s2/pr-48771.html",
+    "files": 33,
+    "additions": 4675,
+    "deletions": 429
+  },
+  {
     "pr": 12011,
     "repo": "Sonos-Inc/pdsw-app-passport-ios",
     "title": "PMA-32591: Hide optimistically and reconcile with cloud afterwards",
