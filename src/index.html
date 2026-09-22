@@ -222,11 +222,26 @@ query($q: String!) {
           nodes {
             commit {
               oid
-              statusCheckRollup { state }
-              checkSuites(first: 40) {
-                nodes {
-                  checkRuns(first: 40) {
-                    nodes { name status conclusion detailsUrl permalink title summary startedAt completedAt }
+              # Read the checks from statusCheckRollup, not from checkSuites.
+              # checkRuns(first: 40) truncates PER SUITE, and the pr-build-test
+              # matrix suite has 74 runs on a normal s2 PR — so the failures sat
+              # past the cap and the page reported "All checks passed" while
+              # GitHub reported FAILURE. contexts is one flat list, so a big
+              # suite cannot hide behind a small one, and it also includes
+              # legacy commit statuses (StatusContext) which checkRuns omits.
+              statusCheckRollup {
+                state
+                contexts(first: 100) {
+                  totalCount
+                  nodes {
+                    __typename
+                    ... on CheckRun {
+                      name status conclusion detailsUrl permalink title summary
+                      startedAt completedAt
+                    }
+                    ... on StatusContext {
+                      context state targetUrl description createdAt
+                    }
                   }
                 }
               }
@@ -247,24 +262,42 @@ const SOFT = new Set(["CANCELLED", "STALE"]);
 const RUNNING = new Set(["QUEUED", "IN_PROGRESS", "WAITING", "PENDING", "REQUESTED"]);
 const PREMERGE = (n) => /^build:/.test(n) || n === "BuildTest" || /pre-?merge/i.test(n);
 
+const rollupOf = (pr) => pr.commits?.nodes?.[0]?.commit?.statusCheckRollup || null;
+
+// Flatten statusCheckRollup.contexts into the one shape the rest of the page
+// uses. No dedupe by name: contexts already holds the CURRENT state of each
+// check, which is exactly the list GitHub shows on the PR itself.
 function checksOf(pr) {
-  const suites = pr.commits?.nodes?.[0]?.commit?.checkSuites?.nodes || [];
-  const out = [];
-  // Dedupe by name *within* each suite: collapses re-runs, keeps same-named
-  // checks reported by different suites.
-  for (const s of suites) {
-    const best = new Map();
-    for (const r of s.checkRuns?.nodes || []) {
-      const prev = best.get(r.name);
-      if (!prev || (r.startedAt || "") >= (prev.startedAt || "")) best.set(r.name, r);
-    }
-    out.push(...best.values());
-  }
-  return out;
+  const nodes = rollupOf(pr)?.contexts?.nodes || [];
+  return nodes.filter(Boolean).map((c) => {
+    if (c.__typename !== "StatusContext") return c;
+    // A commit status has no conclusion/status pair, so map its single state
+    // onto both. ERROR and FAILURE are both failures; EXPECTED means "declared
+    // but not reported yet", which is pending, not passing.
+    const s = c.state;
+    return {
+      name: c.context,
+      status: s === "PENDING" || s === "EXPECTED" ? "IN_PROGRESS" : "COMPLETED",
+      conclusion: s === "ERROR" ? "FAILURE" : s === "PENDING" || s === "EXPECTED" ? null : s,
+      detailsUrl: c.targetUrl,
+      permalink: c.targetUrl,
+      summary: c.description,
+      startedAt: c.createdAt,
+    };
+  });
 }
 
 function derive(pr) {
   const runs = checksOf(pr);
+  // GitHub's own aggregate verdict. It is never truncated, so it is the one
+  // signal that cannot be wrong — the individual contexts can still be cut off
+  // at 100, and then `failed` under-reports while `state` does not.
+  const rollup = rollupOf(pr);
+  const state = rollup?.state || "NONE";
+  const rollupFailed = state === "FAILURE" || state === "ERROR";
+  const shown = rollup?.contexts?.nodes?.length || 0;
+  const total = rollup?.contexts?.totalCount || 0;
+  const truncated = total > shown;
   const failed = runs.filter((r) => FAIL.has(r.conclusion));
   const soft = runs.filter((r) => SOFT.has(r.conclusion));
   const running = runs.filter((r) => r.status !== "COMPLETED" && (RUNNING.has(r.status) || !r.conclusion));
@@ -276,7 +309,7 @@ function derive(pr) {
   const conflict = pr.mergeStateStatus === "DIRTY";
 
   let score = 10;
-  if (failed.length) score = 100;
+  if (failed.length || rollupFailed) score = 100;
   else if (changes.length || pr.reviewDecision === "CHANGES_REQUESTED") score = 90;
   else if (conflict) score = 80;
   else if (unresolved.length) score = 70;
@@ -284,7 +317,8 @@ function derive(pr) {
   else if (running.length) score = 20;
   if (pr.isDraft) score -= 15;
 
-  return { runs, failed, soft, running, threads, unresolved, reviews, approvals, changes, conflict, score };
+  return { runs, failed, soft, running, threads, unresolved, reviews, approvals, changes, conflict, score,
+           state, rollupFailed, truncated, shown, total };
 }
 
 /* ---------- format ---------- */
@@ -300,7 +334,14 @@ function ago(iso) {
 }
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 function clip(s, n) {
-  s = String(s ?? "").replace(/!?\[[^\]]*\]\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
+  // Check summaries are markdown and often contain an HTML table of quick
+  // links. Strip tags and emphasis too, or the one line of a failure the reader
+  // needs is buried in "<table> <tr> <td valign='top'> **Quick Links**".
+  s = String(s ?? "")
+    .replace(/!?\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\*\*|`/g, "")
+    .replace(/\s+/g, " ").trim();
   return s.length > n ? s.slice(0, n - 1) + "…" : s;
 }
 const badge = (kind, ico, label) =>
@@ -317,10 +358,20 @@ function cardHTML(pr, d) {
     b.push(badge("good", "✓", `${d.approvals.length} approval${d.approvals.length > 1 ? "s" : ""}`));
   else b.push(badge("neutral", "○", "Not approved"));
 
+  // The failure badge follows the ROLLUP, not the context list. With >100
+  // contexts the list is cut off, so `failed` can be 0 on a PR GitHub calls
+  // FAILURE — say "checks failed" anyway rather than claim everything passed.
   if (d.failed.length) b.push(badge("critical", "✕", `${d.failed.length} check${d.failed.length > 1 ? "s" : ""} failed`));
+  else if (d.rollupFailed) b.push(badge("critical", "✕", "Checks failed"));
   if (d.running.length) b.push(badge("warning", "spin", `Building — ${d.running.length} running`));
-  if (!d.failed.length && !d.running.length && d.runs.length) b.push(badge("good", "✓", "All checks passed"));
-  if (!d.runs.length) b.push(badge("neutral", "○", "No checks"));
+  // "All checks passed" requires GitHub to agree. Anything else (a cut-off
+  // list, a check type we do not model) must not read as green.
+  if (d.state === "SUCCESS") b.push(badge("good", "✓", "All checks passed"));
+  // EXPECTED means a check was declared but has not reported yet. It is part of
+  // the same enum as PENDING and must not fall through to no badge at all.
+  else if ((d.state === "PENDING" || d.state === "EXPECTED") && !d.running.length)
+    b.push(badge("warning", "spin", "Checks pending"));
+  else if (d.state === "NONE" && !d.runs.length) b.push(badge("neutral", "○", "No checks"));
   if (d.soft.length) b.push(badge("serious", "⊘", `${d.soft.length} cancelled`));
 
   if (d.unresolved.length) b.push(badge("serious", "◆", `${d.unresolved.length} unresolved comment${d.unresolved.length > 1 ? "s" : ""}`));
@@ -331,6 +382,12 @@ function cardHTML(pr, d) {
   if (pr.isDraft) b.push(badge("neutral", "✎", "Draft"));
 
   const secs = [];
+  // GitHub caps contexts at 100 per query. When a PR has more than that, say so
+  // instead of letting an empty list imply there is nothing to look at.
+  if (d.truncated) {
+    secs.push(`<div class="item"><span class="sm" style="display:inline">Showing ${d.shown}`
+      + ` of ${d.total} checks — open the PR for the full list.</span></div>`);
+  }
   if (d.failed.length || d.soft.length) {
     secs.push(d.failed.concat(d.soft).map((r) => {
       const alt = r.detailsUrl && !/^https:\/\/github\.com\//.test(r.detailsUrl)
@@ -361,7 +418,7 @@ function cardHTML(pr, d) {
       }</summary><div class="dbody">${secs.join("")}</div></details>`
     : "";
 
-  const cls = d.failed.length || d.changes.length || d.conflict ? " attn"
+  const cls = d.failed.length || d.rollupFailed || d.changes.length || d.conflict ? " attn"
     : pr.reviewDecision === "APPROVED" && !d.running.length && !d.unresolved.length ? " ready" : "";
   const short = (pr.repository?.nameWithOwner || "").split("/")[1] || "";
 
@@ -383,8 +440,8 @@ function cardHTML(pr, d) {
 
 const FILTERS = [
   { id: "all", label: "All", test: () => true },
-  { id: "attn", label: "Needs attention", test: (p, d) => d.failed.length || d.changes.length || d.conflict || d.unresolved.length },
-  { id: "failing", label: "Failing", test: (p, d) => d.failed.length > 0 },
+  { id: "attn", label: "Needs attention", test: (p, d) => d.failed.length || d.rollupFailed || d.changes.length || d.conflict || d.unresolved.length },
+  { id: "failing", label: "Failing", test: (p, d) => d.failed.length > 0 || d.rollupFailed },
   { id: "building", label: "Building", test: (p, d) => d.running.length > 0 },
   { id: "unresolved", label: "Unresolved comments", test: (p, d) => d.unresolved.length > 0 },
   { id: "approved", label: "Approved", test: (p) => p.reviewDecision === "APPROVED" },
@@ -510,6 +567,17 @@ setWho(new URLSearchParams(location.search).get("user") || "@me", false);
 syncTokenState();
 // Keep an open tab current.
 setInterval(() => { if (localStorage.getItem(TOKEN_KEY)) load(); }, 5 * 60 * 1000);
+
+// The interval alone is not enough: a background tab has its timers throttled,
+// and a discarded one has them stopped, so coming back to a tab left open for
+// hours would show whatever was fetched before it lost focus. Refetch when the
+// tab becomes visible again if the data is more than a minute old.
+addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  if (!localStorage.getItem(TOKEN_KEY)) return;
+  const age = state.fetchedAt ? Date.now() - Date.parse(state.fetchedAt) : Infinity;
+  if (age > 60 * 1000) load();
+});
 </script>
 </body>
 </html>
