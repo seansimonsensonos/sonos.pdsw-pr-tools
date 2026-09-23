@@ -8,8 +8,8 @@
   "baseRef": "main",
   "headRef": "SWPBL-262354-playwright-acceptance-tests",
   "baseSha": "fecea573cdecb09130520ddde3089be21214142e",
-  "headSha": "5b6b6684f3ad9ba1f853b88a1fb44124444a6636",
-  "generated": "2026-09-23T18:00:00Z",
+  "headSha": "45905a0df3877ee13f4c4494f8b0df4c14913e62",
+  "generated": "2026-09-23T20:00:00Z",
   "changedFiles": 23,
   "steps": [
     {
@@ -17,7 +17,7 @@
       "title": "Two Playwright suites, two unrelated concerns",
       "covers": "what this PR adds and how the pieces fit",
       "body": [
-        "Every existing test for `patchPerformer` (the resolve handler) is either a pure unit test or an app-level test with MSW mocking DynamoDB. Nothing runs the app as a real server against a real database. `scripts/demo-resolve.ts` came close: it hit a running instance of the same app and printed the response for a human to read. This PR is test and CI code only \u2014 no file under `src/` changes \u2014 and adds two Playwright suites under `e2e/` instead.",
+        "Every existing test for `patchPerformer` (the resolve handler) is either a pure unit test or an app-level test with MSW mocking DynamoDB. Nothing runs the app as a real server against a real database. `scripts/demo-resolve.ts` came close: it hit a running instance of the same app and printed the response for a human to read. This PR is test and CI code only \u2014 no file under `src/` changes \u2014 and adds two Playwright suites under `e2e/` instead. Both have been run live against the real `int` environment, not just `local`.",
         "`e2e/resolve.spec.ts` makes the same requests `demo-resolve.ts` did and asserts on the response instead of printing it: 14 scenarios covering `PATCH /v1/performers/:nfcId`. It supports exactly two targets, `local` and `int`, both seeded from the identical rich fixture \u2014 so every scenario behaves the same on both, with one deliberate exception (the diagram below).",
         "`e2e/ingest.spec.ts` is a second, unrelated suite. It tests the SWPBL-262359 NFC upload ingest pipeline directly \u2014 upload a CSV, confirm a row lands \u2014 rather than anything about `patchPerformer`. It exists because seeding `int` no longer goes through that pipeline at all, so nothing else in `e2e/` exercises it.",
         {
@@ -32,6 +32,10 @@
             {
               "term": "SEED_TAGS",
               "def": "The list of tag id/salt pairs resolve.spec.ts's scenarios need present in the database, exported from scenarios.ts so global-setup.ts seeds exactly what the tests use."
+            },
+            {
+              "term": "configureDb()",
+              "def": "global-setup.ts's function (now exported) that points DYNAMO_ENDPOINT/DYNAMODB_TABLE/AWS_REGION at the right target. Called once from globalSetup, and again from ingest.spec.ts itself \u2014 see the seeding-mechanism and ingest-test steps for why a second call is necessary, not redundant."
             },
             {
               "term": "reseedInt()",
@@ -67,9 +71,7 @@
       "body": [
         "`e2e/env.ts` reads `E2E_TARGET_ENV`, defaults it to `local`, and rejects anything outside `local|int|test|perf|stage|prod`. Everything else in the suite reads the exported `targetEnv`, never the raw env var again.",
         "Three more exports follow from that one value. `BASE_URL` is the suite's own ephemeral local server for `local`, or the same `RESOLVE_BASE_URLS` origin domain `demo-resolve.ts` used otherwise. `DYNAMO_ENDPOINT` and `DYNAMODB_TABLE` are local-only constants \u2014 a dedicated `PerformerLibrary-e2e` table on the dev-workflow's usual port 8000. `NFC_UPLOADS_BUCKET` is `int`-only, and its comment is explicit about why: the real bucket is also applied on `test`/`perf`/`stage`, but `e2e/` stays `local`+`int` only as a matter of policy, not because those buckets don't exist.",
-        {
-          "note": "package.json still carries `test:e2e:test`/`:perf`/`:stage`/`:prod` scripts. Every one of them now fails immediately \u2014 global-setup.ts blocks all four targets outright (the seeding-mechanism step below). They're dead entries this PR doesn't clean up."
-        },
+        "`package.json` carries exactly two scripts for this suite: `test:e2e` (bare, defaulting to `local`) and `test:e2e:int`. Every other target is unreachable \u2014 the seeding-mechanism step below covers why \u2014 so there is no `:test`/`:perf`/`:stage`/`:prod` script left to be a dead entry.",
         "`@playwright/test` is a new devDependency; `yarn.lock` picks up its transitive tree. `AGENTS.md`'s and `README.md`'s Testing sections both get a pointer to the new `yarn test:e2e`."
       ],
       "slices": [
@@ -83,7 +85,7 @@
             1,
             2
           ],
-          "note": "hunk 1 adds the test:e2e* scripts, hunk 2 adds the @playwright/test devDependency"
+          "note": "hunk 1 adds the two test:e2e scripts, hunk 2 adds the @playwright/test devDependency"
         },
         {
           "path": "README.md",
@@ -147,8 +149,9 @@
       "covers": "global-setup.ts's branches, reseedInt(), and the new delete primitive",
       "body": [
         "For `local`, `globalSetup()` dynamically imports `scripts/db/seed.ts` and calls `runSeed()` \u2014 the same function `yarn db seed` uses \u2014 against the dedicated `PerformerLibrary-e2e` table. The dynamic import matters: `@sonos-inc/environment` reads `SONOS_ENVIRONMENT` at import time, so it has to be set before that module loads, not after.",
-        "For `int`, `reseedInt()` does a real, direct DynamoDB write against a deployed table \u2014 the one deliberate exception in this whole suite. It deletes every item under each `SEED_TAGS` tag id's partition key (not just the canonical row: any historical row from an old ad hoc run would otherwise survive and skew a later test), then writes the same `scripts/db/seed-data.json` records local uses, filtered to just those tag ids, via the existing `seedItems()`.",
-        "`deleteItemsForTagIds()` (new, in `scripts/db/seed-items.ts`) is the primitive that makes this possible: Query by partition key, then hard-delete every item found. It has to be a real delete, not `removePerformer`'s soft-delete/tombstone \u2014 a tombstoned row still occupies the partition key, which would make `seedItems`' plain `PutRequest` overwrite it correctly, but the ingest pipeline's own conditional `importPerformer` would have skipped it, so this exists independently of that path too. The batching/retry loop it shares with `seedItems` was factored into `batchWriteWithRetry` rather than duplicated. `scripts/db/seed-items.test.ts` covers all three: querying and deleting across multiple tag ids, the empty-result no-op, and retrying a batch that comes back with `UnprocessedItems`.",
+        "For `int`, `reseedInt()` does a real, direct DynamoDB write against a deployed table \u2014 the one deliberate exception in this whole suite. It deletes every item under each `SEED_TAGS` tag id's partition key (not just the canonical row: any historical row from an old ad hoc run would otherwise survive and skew a later test), then writes the same `scripts/db/seed-data.json` records local uses, filtered to just those tag ids, via the existing `seedItems()`. Confirmed live against the real `PerformerLibrary-int` table: a run against `int` deleted 16 items across 10 tag ids and re-inserted 11, then every `resolve.spec.ts` scenario passed against them.",
+        "`deleteItemsForTagIds()` (new, in `scripts/db/seed-items.ts`) is the primitive that makes this possible: Query by partition key, then hard-delete every item found. It has to be a real delete, not `removePerformer`'s soft-delete/tombstone \u2014 a tombstoned row still occupies the partition key, which would make the ingest pipeline's own conditional `importPerformer` skip it. The batching/retry loop it shares with `seedItems` was factored into `batchWriteWithRetry` rather than duplicated. `scripts/db/seed-items.test.ts` covers all three: querying and deleting across multiple tag ids, the empty-result no-op, and retrying a batch that comes back with `UnprocessedItems`.",
+        "`configureDb()` \u2014 the function that points `DYNAMODB_TABLE`/`AWS_REGION` at the right target \u2014 is exported from this file, not just called locally. Playwright runs `globalSetup` and every spec file's tests in separate worker processes, and a worker's own `.env` auto-load can quietly re-populate `DYNAMO_ENDPOINT`/`DYNAMODB_TABLE` with a developer's local values *after* that process inherits this function's mutations. `resolve.spec.ts` never noticed, because it only talks to DynamoDB indirectly through the HTTP API \u2014 but `ingest.spec.ts` (two steps ahead) calls `getPerformerByTagId` directly, and did notice: it connected to `localhost:8000` instead of the real table on the first live run against `int`, until it started calling `configureDb()` again itself.",
         "`test`/`perf` and `stage`/`prod` are all blocked outright, for two different reasons. `test` is a stable, cross-team-managed environment this suite must not reset on every run, and `perf` has no real use case until perf itself needs debugging \u2014 both used to get a degraded version of this suite through the ingest pipeline, but that pipeline has its own test now (two steps ahead), so there's nothing left for them to run. `stage`/`prod` were never supported: `stage` has no nightly production-data refresh to make a repeated destructive run safe, and `prod` is customer-facing \u2014 synthetic e2e tag ids are fixed and checked into the repo, so writing them there would leave permanent fake records.",
         {
           "note": "`reseedInt()`'s DynamoDB access needs an IAM grant the CI/dev role didn't have before this PR: `dynamodb:Query`/`DeleteItem`/`PutItem`/`BatchWriteItem`, scoped to exactly the `PerformerLibrary-int` table ARN \u2014 added here as a new statement, not folded into the existing `secretsmanager:*` one."
@@ -186,7 +189,7 @@
       "body": [
         "`resolve.spec.ts` resolves the pepper once, in a `beforeAll`, into a module-level `pepper` variable every scenario's `buildBody` closure then reads. The `for` loop below it registers one `test()` per scenario from `buildScenarios()`.",
         "`expectedStatusFor()` has exactly one override left, and it is a real local-vs-`int` divergence rather than a fixture limitation: the \"missing nfcId\" scenario is 404 on `local` (an empty path segment never reaches the Koa router at all) but 403 on `int` (API Gateway rejects it before the handler runs). The `NOT YET IMPLEMENTED` banner still forces 200 for the three auth-check scenarios, on both targets, unchanged from before this PR.",
-        "Every 200 response is checked against `patchPerformer`'s published JSON Schema with AJV \u2014 the same schema `patchPerformer/index.test.ts` already checks \u2014 and, whenever a scenario carries `expectedContent`, its exact `nfcTagType`/`resource` too. Nothing here branches on `targetEnv` to decide whether the content check runs: `local` and `int` get the identical fixture, so it always runs when the scenario has one.",
+        "Every 200 response is checked against `patchPerformer`'s published JSON Schema with AJV \u2014 the same schema `patchPerformer/index.test.ts` already checks \u2014 and, whenever a scenario carries `expectedContent`, its exact `nfcTagType`/`resource` too. Nothing here branches on `targetEnv` to decide whether the content check runs: `local` and `int` get the identical fixture, so it always runs when the scenario has one. All 14 scenarios have now passed live against `int`, not just `local`.",
         "`axiosConfig` disables certificate validation for `int` and every other non-`prod` target, matching `curl -sk`, but leaves `prod`'s real, publicly-trusted certificate validated \u2014 moot today (prod is blocked before any request could fire) but kept as a live guard rather than dead code, in case that ever changes."
       ],
       "slices": [
@@ -201,7 +204,8 @@
       "title": "A second suite tests the ingest pipeline on its own terms",
       "covers": "ingest.spec.ts, and the S3 write access it needs",
       "body": [
-        "`e2e/ingest.spec.ts` does not call `patchPerformer` at all. It builds one manufacturing CSV row for a tag id dedicated to this test alone (`04:00:00:00:00:00:08` \u2014 deliberately not one of `resolve.spec.ts`'s `SEED_TAGS`, so the two suites can never race each other's fixture management), uploads it to the real `nfc-uploads` S3 bucket, and polls `getPerformerByTagId` until the row appears or a 60-second timeout elapses. The assertions check the row's `salt`, `tagType`, and `contentUri` match exactly what a fresh CSV import always produces.",
+        "`e2e/ingest.spec.ts` does not call `patchPerformer` at all. It builds one manufacturing CSV row for a tag id dedicated to this test alone (`04:00:00:00:00:00:08` \u2014 deliberately not one of `resolve.spec.ts`'s `SEED_TAGS`, so the two suites can never race each other's fixture management), uploads it to the real `nfc-uploads` S3 bucket, and polls `getPerformerByTagId` until the row appears or a 60-second timeout elapses. The assertions check the row's `salt`, `tagType`, and `contentUri` match exactly what a fresh CSV import always produces. Confirmed live: the upload landed and the assertions passed against the real pipeline.",
+        "It calls `configureDb()` (imported from `global-setup.ts`, previous step) again, itself, at module scope \u2014 not redundant. `globalSetup` and this spec file's own tests run in separate worker processes, and this worker's own `.env` auto-load can re-populate `DYNAMO_ENDPOINT`/`DYNAMODB_TABLE` with local values after inheriting `globalSetup`'s mutations. The first live run against `int` actually hit this: `getPerformerByTagId` tried to reach `localhost:8000` instead of `PerformerLibrary-int`. Calling `configureDb()` again here, after whatever reload already happened in this process, is what makes it reliable.",
         "It runs only on `int` (`test.skip()` otherwise) \u2014 by policy, the same rule as the rest of `e2e/`, not because `test`/`perf`/`stage` lack a real bucket. They don't; `e2e/` just doesn't target them.",
         "Uploading needs `s3:PutObject` on the bucket, which the CI/dev role didn't have before this PR. Rather than an IAM policy on the role itself, this is granted the same way the bucket already grants it to the developer SSO role: adding the role's ARN to the bucket's own `writer_role_arns` list."
       ],

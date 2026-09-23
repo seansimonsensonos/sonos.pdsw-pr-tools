@@ -8,7 +8,7 @@
   "baseRef": "main",
   "headRef": "SWPBL-262354-playwright-acceptance-tests",
   "baseSha": "fecea573cdecb09130520ddde3089be21214142e",
-  "headSha": "5b6b6684f3ad9ba1f853b88a1fb44124444a6636",
+  "headSha": "45905a0df3877ee13f4c4494f8b0df4c14913e62",
   "changedFiles": 23,
   "fetchedFiles": 23,
   "truncated": false,
@@ -81,7 +81,7 @@
     {
       "filename": "e2e/global-setup.ts",
       "status": "added",
-      "additions": 90,
+      "additions": 97,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
@@ -89,7 +89,7 @@
     {
       "filename": "e2e/ingest.spec.ts",
       "status": "added",
-      "additions": 85,
+      "additions": 93,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
@@ -129,7 +129,7 @@
     {
       "filename": "package.json",
       "status": "modified",
-      "additions": 7,
+      "additions": 3,
       "deletions": 1,
       "hunks": 3,
       "hasPatch": true
