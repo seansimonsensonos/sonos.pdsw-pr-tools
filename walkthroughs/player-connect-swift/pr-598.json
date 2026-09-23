@@ -1,270 +1,264 @@
 {
- "schema": 1,
- "repo": "Sonos-Inc/player-connect-swift",
- "pr": 598,
- "title": "PMA-32974: [CloudControl]: 1/4 Cloud websocket coder and send policy",
- "author": "PeterVacekSonos",
- "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/598",
- "baseRef": "main",
- "headRef": "topic/PMA-32974-cloud-6-s1-frames",
- "baseSha": "152e2f1de46b18b79d9acb77808b600b6bc814a1",
- "headSha": "44a0e5321aa7a33fa2353ee2d2e0335fb9e8ebe8",
- "changedFiles": 8,
- "generated": "2026-09-23T12:00:00Z",
- "steps": [
-  {
-   "id": "overview",
-   "title": "Cloud frames get their own coder and a send policy, with no caller yet",
-   "covers": "the problem, the shape of this slice, and the terms the rest of the page uses",
-   "body": [
-    "This is the first of four stacked PRs for websocket event subscriptions on cloud-only targets: #598, then [#599](https://github.com/Sonos-Inc/player-connect-swift/pull/599), [#601](https://github.com/Sonos-Inc/player-connect-swift/pull/601) and [#602](https://github.com/Sonos-Inc/player-connect-swift/pull/602). [#603](https://github.com/Sonos-Inc/player-connect-swift/pull/603) is the combined view. The stack follows [#570](https://github.com/Sonos-Inc/player-connect-swift/pull/570), which sends plain commands to cloud targets over REST. The PR description links the design pages, and one of them is the place to start: [LAN vs MFE: why the cloud websocket leg is not plain reuse](https://sonosinc.atlassian.net/wiki/spaces/SD/pages/3216015994/LAN+vs+MFE+why+the+cloud+websocket+leg+is+not+plain+reuse).",
-    "The MFE socket uses the LAN Muse frame shape, with two differences. Subscribe-class commands carry `{}` as their body. Success responses carry no `cmdId`, only a `corrId`. This PR adds three pieces that deal with that:",
+  "schema": 1,
+  "repo": "Sonos-Inc/player-connect-swift",
+  "pr": 598,
+  "title": "PMA-32974: [CloudControl]: 1/4 Cloud websocket coder and send policy",
+  "author": "PeterVacekSonos",
+  "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/598",
+  "baseRef": "main",
+  "headRef": "topic/PMA-32974-cloud-6-s1-frames",
+  "baseSha": "b1ac2d35bd2dee590adee89b6121a06682dc434a",
+  "headSha": "11075b2fbac70a172e045930fca1623faf31b19f",
+  "changedFiles": 8,
+  "generated": "2026-09-23T18:00:00Z",
+  "steps": [
     {
-     "list": [
-      "`CloudCommandPolicy.validateSocket`: which commands the cloud socket refuses.",
-      "`CloudWebsocketCoder`: a `MuseCoder` that wraps the LAN `WebsocketCoder` and handles the two wire differences.",
-      "`CloudWebsocketMessaging`: a send preamble that applies the policy and sets a UUID `corrId`, plus bearer redaction and receive logging."
-     ]
+      "id": "overview",
+      "title": "Cloud frames get their own coder and a send policy, with no caller yet",
+      "covers": "the problem, the shape of this slice, and the terms the rest of the page uses",
+      "body": [
+        "This is the first of four stacked PRs for websocket event subscriptions on cloud-only targets: #598, then [#599](https://github.com/Sonos-Inc/player-connect-swift/pull/599), [#601](https://github.com/Sonos-Inc/player-connect-swift/pull/601) and [#602](https://github.com/Sonos-Inc/player-connect-swift/pull/602). [#603](https://github.com/Sonos-Inc/player-connect-swift/pull/603) is the combined view. The stack follows [#570](https://github.com/Sonos-Inc/player-connect-swift/pull/570), which sends plain commands to cloud targets over REST. The PR description links the design pages, and one of them is the place to start: [LAN vs MFE: why the cloud websocket leg is not plain reuse](https://sonosinc.atlassian.net/wiki/spaces/SD/pages/3216015994/LAN+vs+MFE+why+the+cloud+websocket+leg+is+not+plain+reuse).",
+        "The MFE socket uses the LAN Muse frame shape, with two differences. Subscribe-class commands carry `{}` as their body. Success responses carry no `cmdId`, only a `corrId`. This PR adds three pieces that deal with that:",
+        {
+          "list": [
+            "`CloudCommandPolicy.validateSocket`: which commands the cloud socket refuses.",
+            "`CloudWebsocketCoder`: a `MuseCoder` that wraps the LAN `WebsocketCoder` and handles the two wire differences.",
+            "`CloudWebsocketMessaging`: a send preamble that applies the policy and sets a UUID `corrId`, plus bearer redaction and receive logging."
+          ]
+        },
+        {
+          "note": "Nothing in `Sources` calls any of these types yet. The only callers are the tests. #601 constructs `CloudWebsocketCoder`, and the seams in #602 call `CloudWebsocketMessaging` and `validateSocket`. This PR changes no runtime behaviour, flag on or off, and touches no file outside `CloudControl/`."
+        },
+        "The diagram shows where each new piece sits once the stack is complete. Green boxes are in this PR. Grey boxes arrive later in the stack.",
+        {
+          "svg": "<svg viewBox=\"0 0 910 340\" xmlns=\"http://www.w3.org/2000/svg\"><defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path class=\"d-head\" d=\"M0,0 L10,5 L0,10 z\"/></marker></defs><text class=\"d-cap\" x=\"10\" y=\"20\">SEND</text><rect class=\"d-box\" x=\"10\" y=\"30\" width=\"200\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"110.0\" y=\"54\" text-anchor=\"middle\">send(command)</text><text class=\"d-sub\" x=\"110.0\" y=\"74\" text-anchor=\"middle\">caller comes in #602</text><rect class=\"d-add\" x=\"240\" y=\"30\" width=\"200\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"340.0\" y=\"54\" text-anchor=\"middle\">prepareOutgoing</text><text class=\"d-sub\" x=\"340.0\" y=\"74\" text-anchor=\"middle\">policy, then UUID corrId</text><rect class=\"d-add\" x=\"470\" y=\"30\" width=\"200\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"570.0\" y=\"54\" text-anchor=\"middle\">CloudWebsocketCoder</text><text class=\"d-sub\" x=\"570.0\" y=\"74\" text-anchor=\"middle\">subscribe-class body {}</text><rect class=\"d-box\" x=\"700\" y=\"30\" width=\"200\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"800.0\" y=\"54\" text-anchor=\"middle\">shared MFE socket</text><text class=\"d-sub\" x=\"800.0\" y=\"74\" text-anchor=\"middle\">CloudSocketHub (#599)</text><line class=\"d-arrow\" x1=\"210\" y1=\"60\" x2=\"238\" y2=\"60\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"440\" y1=\"60\" x2=\"468\" y2=\"60\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"670\" y1=\"60\" x2=\"698\" y2=\"60\" marker-end=\"url(#ah)\"/><rect class=\"d-del\" x=\"240\" y=\"115\" width=\"200\" height=\"44\" rx=\"6\"/><text class=\"d-label\" x=\"340.0\" y=\"134\" text-anchor=\"middle\">badRequest</text><text class=\"d-sub\" x=\"340.0\" y=\"151\" text-anchor=\"middle\">UPnP, portableSurrounds</text><line class=\"d-arrow\" x1=\"340\" y1=\"90\" x2=\"340\" y2=\"113\" marker-end=\"url(#ah)\"/><text class=\"d-cap\" x=\"10\" y=\"190\">RECEIVE</text><rect class=\"d-box\" x=\"10\" y=\"200\" width=\"200\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"110.0\" y=\"224\" text-anchor=\"middle\">shared MFE socket</text><text class=\"d-sub\" x=\"110.0\" y=\"244\" text-anchor=\"middle\">CloudSocketHub (#599)</text><rect class=\"d-add\" x=\"240\" y=\"200\" width=\"200\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"340.0\" y=\"224\" text-anchor=\"middle\">CloudWebsocketCoder</text><text class=\"d-sub\" x=\"340.0\" y=\"244\" text-anchor=\"middle\">corrId-only → Response</text><rect class=\"d-add\" x=\"470\" y=\"200\" width=\"200\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"570.0\" y=\"224\" text-anchor=\"middle\">redactingBearer</text><text class=\"d-sub\" x=\"570.0\" y=\"244\" text-anchor=\"middle\">error responses only</text><rect class=\"d-add\" x=\"700\" y=\"200\" width=\"200\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"800.0\" y=\"224\" text-anchor=\"middle\">logReceived</text><text class=\"d-sub\" x=\"800.0\" y=\"244\" text-anchor=\"middle\">to dispatcher (#601)</text><line class=\"d-arrow\" x1=\"210\" y1=\"230\" x2=\"238\" y2=\"230\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"440\" y1=\"230\" x2=\"468\" y2=\"230\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"670\" y1=\"230\" x2=\"698\" y2=\"230\" marker-end=\"url(#ah)\"/><rect class=\"d-box\" x=\"240\" y=\"285\" width=\"200\" height=\"44\" rx=\"6\"/><text class=\"d-label\" x=\"340.0\" y=\"304\" text-anchor=\"middle\">WebsocketCoder</text><text class=\"d-sub\" x=\"340.0\" y=\"321\" text-anchor=\"middle\">every other frame</text><line class=\"d-arrow\" x1=\"340\" y1=\"260\" x2=\"340\" y2=\"283\" marker-end=\"url(#ah)\"/></svg>"
+        },
+        "The PR also adds the `team @controlplat-exp-ios` line and the prototype notice to the headers of the cloud-control files it touches.",
+        {
+          "heading": "Difference from the #603 view"
+        },
+        "#603 is pinned at `7c16e9f6`. It carries every commit of this PR except the last one, `11075b2f`. That commit changes one line: the unused `intValue` parameter of `Header.Key.init?(intValue:)` gets a `_` label. Otherwise the two pages describe the same code.",
+        {
+          "glossary": [
+            {
+              "term": "MFE",
+              "def": "Muse Frontend, the cloud service that serves the Muse websocket API off-LAN. One URL serves every player of the user."
+            },
+            {
+              "term": "cmdId",
+              "def": "The command id the SDK writes in every frame header. LAN responses echo it. MFE success responses do not."
+            },
+            {
+              "term": "corrId",
+              "def": "A second correlation id in the frame header. MFE success responses carry only this, so the cloud leg makes it a UUID."
+            },
+            {
+              "term": "subscribe-class command",
+              "def": "A non-UPnP `subscribe`, `unsubscribe` or `renew`. The comparison is case-insensitive."
+            },
+            {
+              "term": "seam",
+              "def": "A `[cloud-control seam]` comment. It marks each cloud-control touch point, so `grep` finds all of them."
+            }
+          ]
+        },
+        {
+          "steplist": true
+        },
+        {
+          "filemap": true
+        }
+      ],
+      "slices": []
     },
     {
-     "note": "Nothing in `Sources` calls any of these types yet. The only callers are the tests. #601 constructs `CloudWebsocketCoder`, and the seams in #602 call `CloudWebsocketMessaging` and `validateSocket`. This PR changes no runtime behaviour, flag on or off, and touches no file outside `CloudControl/`."
-    },
-    "The diagram shows where each new piece sits once the stack is complete. Green boxes are in this PR. Grey boxes arrive later in the stack.",
-    {
-     "svg": "<svg viewBox=\"0 0 910 340\" xmlns=\"http://www.w3.org/2000/svg\"><defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path class=\"d-head\" d=\"M0,0 L10,5 L0,10 z\"/></marker></defs><text class=\"d-cap\" x=\"10\" y=\"20\">SEND</text><rect class=\"d-box\" x=\"10\" y=\"30\" width=\"200\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"110.0\" y=\"54\" text-anchor=\"middle\">send(command)</text><text class=\"d-sub\" x=\"110.0\" y=\"74\" text-anchor=\"middle\">caller comes in #602</text><rect class=\"d-add\" x=\"240\" y=\"30\" width=\"200\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"340.0\" y=\"54\" text-anchor=\"middle\">prepareOutgoing</text><text class=\"d-sub\" x=\"340.0\" y=\"74\" text-anchor=\"middle\">policy, then UUID corrId</text><rect class=\"d-add\" x=\"470\" y=\"30\" width=\"200\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"570.0\" y=\"54\" text-anchor=\"middle\">CloudWebsocketCoder</text><text class=\"d-sub\" x=\"570.0\" y=\"74\" text-anchor=\"middle\">subscribe-class body {}</text><rect class=\"d-box\" x=\"700\" y=\"30\" width=\"200\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"800.0\" y=\"54\" text-anchor=\"middle\">shared MFE socket</text><text class=\"d-sub\" x=\"800.0\" y=\"74\" text-anchor=\"middle\">CloudSocketHub (#599)</text><line class=\"d-arrow\" x1=\"210\" y1=\"60\" x2=\"238\" y2=\"60\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"440\" y1=\"60\" x2=\"468\" y2=\"60\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"670\" y1=\"60\" x2=\"698\" y2=\"60\" marker-end=\"url(#ah)\"/><rect class=\"d-del\" x=\"240\" y=\"115\" width=\"200\" height=\"44\" rx=\"6\"/><text class=\"d-label\" x=\"340.0\" y=\"134\" text-anchor=\"middle\">badRequest</text><text class=\"d-sub\" x=\"340.0\" y=\"151\" text-anchor=\"middle\">UPnP, portableSurrounds</text><line class=\"d-arrow\" x1=\"340\" y1=\"90\" x2=\"340\" y2=\"113\" marker-end=\"url(#ah)\"/><text class=\"d-cap\" x=\"10\" y=\"190\">RECEIVE</text><rect class=\"d-box\" x=\"10\" y=\"200\" width=\"200\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"110.0\" y=\"224\" text-anchor=\"middle\">shared MFE socket</text><text class=\"d-sub\" x=\"110.0\" y=\"244\" text-anchor=\"middle\">CloudSocketHub (#599)</text><rect class=\"d-add\" x=\"240\" y=\"200\" width=\"200\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"340.0\" y=\"224\" text-anchor=\"middle\">CloudWebsocketCoder</text><text class=\"d-sub\" x=\"340.0\" y=\"244\" text-anchor=\"middle\">corrId-only → Response</text><rect class=\"d-add\" x=\"470\" y=\"200\" width=\"200\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"570.0\" y=\"224\" text-anchor=\"middle\">redactingBearer</text><text class=\"d-sub\" x=\"570.0\" y=\"244\" text-anchor=\"middle\">error responses only</text><rect class=\"d-add\" x=\"700\" y=\"200\" width=\"200\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"800.0\" y=\"224\" text-anchor=\"middle\">logReceived</text><text class=\"d-sub\" x=\"800.0\" y=\"244\" text-anchor=\"middle\">to dispatcher (#601)</text><line class=\"d-arrow\" x1=\"210\" y1=\"230\" x2=\"238\" y2=\"230\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"440\" y1=\"230\" x2=\"468\" y2=\"230\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"670\" y1=\"230\" x2=\"698\" y2=\"230\" marker-end=\"url(#ah)\"/><rect class=\"d-box\" x=\"240\" y=\"285\" width=\"200\" height=\"44\" rx=\"6\"/><text class=\"d-label\" x=\"340.0\" y=\"304\" text-anchor=\"middle\">WebsocketCoder</text><text class=\"d-sub\" x=\"340.0\" y=\"321\" text-anchor=\"middle\">every other frame</text><line class=\"d-arrow\" x1=\"340\" y1=\"260\" x2=\"340\" y2=\"283\" marker-end=\"url(#ah)\"/></svg>"
-    },
-    "The PR also adds the `team @controlplat-exp-ios` line and the prototype notice to the headers of the cloud-control files it touches.",
-    {
-     "heading": "Difference from the #603 view"
-    },
-    "#603 is pinned at `213e7cef`, which is the #602 head. It does not include the last three commits of this PR:",
-    {
-     "list": [
-      "`45ee8425` removes the `settings.getPlayerSettings` refusal from `validateSocket`.",
-      "`b6c906c2` stops requiring `type` in the header of an MFE response.",
-      "`44a0e532` removes a `return` that had no effect."
-     ]
-    },
-    "So the #603 page still describes the older policy and decode rule. It will match once the stack is rebased on this head.",
-    {
-     "glossary": [
-      {
-       "term": "MFE",
-       "def": "Muse Frontend, the cloud service that serves the Muse websocket API off-LAN. One URL serves every player of the user."
-      },
-      {
-       "term": "cmdId",
-       "def": "The command id the SDK writes in every frame header. LAN responses echo it. MFE success responses do not."
-      },
-      {
-       "term": "corrId",
-       "def": "A second correlation id in the frame header. MFE success responses carry only this, so the cloud leg makes it a UUID."
-      },
-      {
-       "term": "subscribe-class command",
-       "def": "A non-UPnP `subscribe`, `unsubscribe` or `renew`. The comparison is case-insensitive."
-      },
-      {
-       "term": "seam",
-       "def": "A `[cloud-control seam]` comment. It marks each cloud-control touch point, so `grep` finds all of them."
-      }
-     ]
+      "id": "socket-policy",
+      "title": "validateSocket refuses UPnP and portableSurrounds subscriptions",
+      "covers": "the rule the send preamble enforces",
+      "body": [
+        "`CloudCommandPolicy` already held `validateUpnp` for the REST leg (#570). This PR adds `validateSocket` for the websocket leg. It throws `.badRequest`, as `validateUpnp` does, in two cases:",
+        {
+          "list": [
+            "Every UPnP command, where `isUpnp` means the namespace starts with `upnp`. UPnP subscriptions answer `ERROR_BAD_REQUEST` on the socket, as a phone log from 2026-09-15 shows. UPnP calls take the REST path.",
+            "A subscribe-class command in a namespace in `unsupportedSubscriptionNamespaces`. The set holds one entry, `portableSurrounds`, which timed out on every attempt in the field."
+          ]
+        },
+        "The description gives the reason to refuse before encode. The caller gets an immediate `badRequest`. Otherwise it waits for a timeout, and that timeout counts as a strike against the connection.",
+        "Every other command passes, including plain Muse commands such as `playback.play`. The description says those take the REST leg from #570, so the socket carries only subscribe-class frames. That routing is outside this PR. The place to check it is the `isCloud` seam in #602."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/CloudControl/CloudCommandPolicy.swift",
+          "hunks": [
+            1
+          ],
+          "focus": {
+            "side": "new",
+            "from": 42,
+            "to": 58
+          }
+        }
+      ]
     },
     {
-     "steplist": true
+      "id": "cloud-coder",
+      "title": "CloudWebsocketCoder wraps the LAN coder and handles two MFE wire differences",
+      "body": [
+        "`CloudWebsocketCoder` delegates to a private `WebsocketCoder`. `encodeResponse` and `encodeEvent` forward unchanged. It changes two things.",
+        {
+          "heading": "Encode: subscribe-class bodies become {}"
+        },
+        "For a subscribe-class command, it encodes with the LAN coder, parses the frame back with `JSONSerialization`, and replaces the body element with `{}`. The header, `cmdId` included, stays as the LAN coder wrote it. The web app sends the same shape (ensemble `mfeConnection.ts#L603`). The LAN subscribe body carries `durationSecs`. The MFE reports a duration of 0, so the cloud leg never schedules a renew.",
+        "If the parsed frame is not a two-element array, encode throws `.badMessageFormat`. The LAN coder always writes two elements, so this path cannot be reached through `encode`. The description says it is left untested on purpose.",
+        {
+          "heading": "Decode: a response with no cmdId"
+        },
+        "The coder reads the header first. If `cmdId` is absent and a UUID `corrId` and a `success` flag are present, it builds a `Response` with `id = corrId` and `isError = !success`. `type` is no longer part of the test. It becomes `dataType` when present and `nil` otherwise. Every other frame goes to the LAN decoder, events included. A response that carries a `cmdId` therefore keeps the LAN decode and its `cmdId` as id, whatever `success` says.",
+        "`Header` reads the first frame element through a keyed container and decodes five fields only: `cmdId`, `corrId`, `success`, `type` and the target keys. An earlier revision decoded the whole header into a `[String: AnyCodable]` map. This PR revision drops that map and the `AnyCodable` import, and the coder keeps one `JSONDecoder` instead of one for each frame.",
+        "`cmdId` is now a plain `String?`. Any string `cmdId` counts as present, so the frame goes to the LAN decoder. Before, a `cmdId` that was not a UUID counted as absent. A `cmdId` of a type other than string still decodes as absent, because each field uses `try?`. The built `Response` uses the LAN coder as its `coder`, so body decoding downstream is the LAN path.",
+        {
+          "heading": "Why a wrapper, not a flag inside WebsocketCoder"
+        },
+        "The description gives two reasons. `WebsocketCoder.swift` stays at zero changed lines, so LAN framing is unchanged by construction. Later MFE framing fixes land in one cloud-owned file. It uses composition rather than a subclass, because `Route.init(from:)` is an enum initializer and cannot be overridden. The cost is one JSON re-serialisation for each subscribe-class frame. On receive, every frame that is not an MFE response is parsed twice: once for `Header`, once by the LAN decoder. A comment in `decodeMessage` states this. Events are the steady-state traffic on the socket, so they take the double parse."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/CloudControl/CloudWebsocketCoder.swift",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 21,
+            "to": 48
+          }
+        }
+      ]
     },
     {
-     "filemap": true
+      "id": "send-preamble",
+      "title": "prepareOutgoing applies the policy and gives every cloud send a UUID corrId",
+      "body": [
+        "`CloudWebsocketMessaging.prepareOutgoing` is the send preamble that #602 calls from `PersistentConnectionImpl.send`. It does two things:",
+        {
+          "list": [
+            "It calls `CloudCommandPolicy.validateSocket`, and logs at error level and rethrows on refusal. A refused command never reaches the shared socket.",
+            "It keeps a `corrId` that is already a UUID. Otherwise it replaces the `corrId` with a new UUID, and logs the old value at info level if there was one."
+          ]
+        },
+        "The UUID matters because of the decode rule in the previous step. The coder recognises an MFE response only by a UUID `corrId`. The dispatcher in #601 maps that `corrId` back to the waiting demand. A command sent with no `corrId`, or a non-UUID one, would get a response that falls through to the LAN decoder.",
+        "`Command.with(corrId:)` copies every `Command` field by hand into the public initializer. Every parameter after `body` and `method` in that initializer has a default value. So a field added to `Command` later compiles here without being copied, and the cloud leg drops it silently.",
+        "Two naming points, both minor. The file is `CloudSocketMessaging.swift` and the enum inside is `CloudWebsocketMessaging`. The file imports `TelemetryClient`, which nothing in it uses."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/CloudControl/CloudSocketMessaging.swift",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 18,
+            "to": 35
+          },
+          "note": "prepareOutgoing at the top, Command.with(corrId:) at the bottom; the receive helpers are in the next step"
+        }
+      ]
+    },
+    {
+      "id": "receive-helpers",
+      "title": "Receive helpers redact the bearer and log every frame",
+      "body": [
+        "The other four functions in `CloudWebsocketMessaging` are for the receive path. #602 calls them from `PersistentConnectionImpl.dispatch`.",
+        {
+          "list": [
+            "`redactingBearer(_: Message)`: MFE error responses echo the request header, bearer token included. For an error response whose body contains `Bearer `, it rebuilds the `Response` with the body redacted and every other field unchanged. Success responses and events pass through untouched.",
+            "`redactingBearer(_: String)`: the regex itself. It replaces `Bearer` plus 16 or more token characters with `Bearer <redacted>`. Both the message overload and `logUndecodableFrame` call it.",
+            "`logUndecodableFrame`: logs the payload with the bearer redacted, at debug level. A frame that is not UTF-8 logs its byte count only.",
+            "`logReceived`: logs each decoded message at info level with its id or namespace, type and targets."
+          ]
+        },
+        "Per the description, the redaction keeps tokens out of device logs and out of log excerpts pasted into PRs.",
+        "An earlier revision logged the raw undecodable frame at error level, before any redaction. This revision runs the frame text through the same regex and drops the level to debug. The redaction is only as good as the regex. A token shorter than 16 characters stays in the line. For a token with a character outside `[A-Za-z0-9._~+/=-]`, the part after that character stays."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/CloudControl/CloudSocketMessaging.swift",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 37,
+            "to": 64
+          },
+          "note": "both redactingBearer overloads, logUndecodableFrame, logReceived"
+        }
+      ]
+    },
+    {
+      "id": "tests",
+      "title": "The tests pin the policy, both coder differences, the preamble and the logging",
+      "body": [
+        "`CloudSocketTests` is new. It covers every function this PR adds:",
+        {
+          "list": [
+            "Encode: cloud subscribe, unsubscribe and renew frames have a `{}` body, while the LAN subscribe keeps `durationSecs`. UPnP and plain command frames keep their body.",
+            "Decode: a `corrId`-only success frame decodes as a response keyed by the `corrId`, and the LAN coder fails on the same frame. The same holds for a frame with no `type`, which decodes with `dataType == nil`. A `corrId`-only frame with `success: false` decodes as an error response. A frame with a `cmdId`, and an event frame, decode through the LAN coder with the same result.",
+            "Forwarding: `encodeResponse` and `encodeEvent` produce the same frames as the LAN coder. The test compares parsed frames, because JSON key order is not stable.",
+            "Preamble: a UPnP subscribe is refused with `.badRequest`. A Muse subscribe gets a UUID `corrId`. An existing UUID `corrId` is kept, with no log line. A non-UUID `corrId` is replaced and logs one info line. A policy block logs one error line.",
+            "Redaction: an error response that echoes a bearer has it redacted in `errorReason` and in the `MuseTransportError` description. An undecodable frame that echoes a bearer logs one line with `Bearer <redacted>` and without the token.",
+            "Logging: undecodable frames, UTF-8 or not, log at debug level. Received responses and events log at info level."
+          ]
+        },
+        "The logging tests use a `RecordingLogSink` on a private `SonosLoggerFactory`. They assert the level and a non-empty message, not the wording.",
+        "`CloudRoutingTests.socketPolicy` is a table test of `validateSocket`: five refusals and four passes. The refusals cover `portableSurrounds` with each of `subscribe`, `unsubscribe` and `renew`. The passes include `devicesExtended.subscribe` and `groups.unsubscribe`, so the test shows that the namespace refusal applies only to `portableSurrounds`.",
+        "The LAN no-change check is `WebsocketCoderTests`. This PR does not touch it, and the description reports its 22 tests as passing."
+      ],
+      "slices": [
+        {
+          "path": "Tests/MuseTransportTests/CloudSocketTests.swift",
+          "hunks": "all"
+        },
+        {
+          "path": "Tests/MuseTransportTests/CloudRoutingTests.swift",
+          "hunks": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the-rest",
+      "title": "The rest: file headers and one doc comment",
+      "body": [
+        "Nothing below changes behaviour. Each hunk adds the `team @controlplat-exp-ios` line and the prototype notice to a file header. It is here so the walkthrough covers the whole diff."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/CloudControl/CloudCommandPolicy.swift",
+          "hunks": [
+            0
+          ],
+          "note": "header, and the enum doc now names websocket subscriptions as well as REST"
+        },
+        {
+          "path": "Sources/MuseTransport/CloudControl/CloudSystem.swift",
+          "hunks": "all",
+          "note": "header only"
+        },
+        {
+          "path": "Sources/MuseTransport/CloudControl/ServiceTable+CloudControl.swift",
+          "hunks": "all",
+          "note": "header only"
+        },
+        {
+          "path": "Sources/MuseTransport/CloudControl/Target+CloudTarget.swift",
+          "hunks": "all",
+          "note": "header only"
+        },
+        {
+          "path": "Tests/MuseTransportTests/CloudRoutingTests.swift",
+          "hunks": [
+            0
+          ],
+          "note": "header only"
+        }
+      ]
     }
-   ],
-   "slices": []
-  },
-  {
-   "id": "socket-policy",
-   "title": "validateSocket refuses UPnP and portableSurrounds subscriptions",
-   "covers": "the rule the send preamble enforces",
-   "body": [
-    "`CloudCommandPolicy` already held `validateUpnp` for the REST leg (#570). This PR adds `validateSocket` for the websocket leg. It throws `.badRequest`, as `validateUpnp` does, in two cases:",
-    {
-     "list": [
-      "Every UPnP command, where `isUpnp` means the namespace starts with `upnp`. UPnP subscriptions answer `ERROR_BAD_REQUEST` on the socket, as a phone log from 2026-09-15 shows. UPnP calls take the REST path.",
-      "A subscribe-class command in a namespace in `unsupportedSubscriptionNamespaces`. The set holds one entry, `portableSurrounds`, which timed out on every attempt in the field."
-     ]
-    },
-    "The description gives the reason to refuse before encode. The caller gets an immediate `badRequest`. Otherwise it waits for a timeout, and that timeout counts as a strike against the connection.",
-    "Every other command passes, including plain Muse commands such as `playback.play`. The description says those take the REST leg from #570, so the socket carries only subscribe-class frames. That routing is outside this PR. The place to check it is the `isCloud` seam in #602."
-   ],
-   "slices": [
-    {
-     "path": "Sources/MuseTransport/CloudControl/CloudCommandPolicy.swift",
-     "hunks": [
-      1
-     ],
-     "focus": {
-      "side": "new",
-      "from": 42,
-      "to": 59
-     }
-    }
-   ]
-  },
-  {
-   "id": "cloud-coder",
-   "title": "CloudWebsocketCoder wraps the LAN coder and handles two MFE wire differences",
-   "body": [
-    "`CloudWebsocketCoder` delegates to a private `WebsocketCoder`. `encodeResponse` and `encodeEvent` forward unchanged. It changes two things.",
-    {
-     "heading": "Encode: subscribe-class bodies become {}"
-    },
-    "For a subscribe-class command, it encodes with the LAN coder, parses the frame back with `JSONSerialization`, and replaces the body element with `{}`. The header, `cmdId` included, stays as the LAN coder wrote it. The web app sends the same shape (ensemble `mfeConnection.ts#L603`). The LAN subscribe body carries `durationSecs`. The MFE reports a duration of 0, so the cloud leg never schedules a renew.",
-    "If the parsed frame is not a two-element array, encode throws `.badMessageFormat`. The LAN coder always writes two elements, so this path cannot be reached through `encode`. The description says it is left untested on purpose.",
-    {
-     "heading": "Decode: a response with no cmdId"
-    },
-    "The coder reads the header first. If `cmdId` is absent and a UUID `corrId` and a `success` flag are present, it builds a `Response` with `id = corrId` and `isError = !success`. `type` is no longer part of the test. It becomes `dataType` when present and `nil` otherwise. Every other frame goes to the LAN decoder, events included. A response that carries a `cmdId` therefore keeps the LAN decode and its `cmdId` as id, whatever `success` says.",
-    "`Header` treats a `cmdId` that is not a UUID string as absent. That is the only way a frame with a `cmdId` field reaches the MFE branch. The built `Response` uses the LAN coder as its `coder`, so body decoding downstream is the LAN path.",
-    {
-     "heading": "Why a wrapper, not a flag inside WebsocketCoder"
-    },
-    "The description gives two reasons. `WebsocketCoder.swift` stays at zero changed lines, so LAN framing is unchanged by construction. Later MFE framing fixes land in one cloud-owned file. It uses composition rather than a subclass, because `Route.init(from:)` is an enum initializer and cannot be overridden. The cost is one JSON re-serialisation for each subscribe-class frame and one header decode for each received frame."
-   ],
-   "slices": [
-    {
-     "path": "Sources/MuseTransport/CloudControl/CloudWebsocketCoder.swift",
-     "hunks": "all",
-     "focus": {
-      "side": "new",
-      "from": 21,
-      "to": 46
-     }
-    }
-   ]
-  },
-  {
-   "id": "send-preamble",
-   "title": "prepareOutgoing applies the policy and gives every cloud send a UUID corrId",
-   "body": [
-    "`CloudWebsocketMessaging.prepareOutgoing` is the send preamble that #602 calls from `PersistentConnectionImpl.send`. It does two things:",
-    {
-     "list": [
-      "It calls `CloudCommandPolicy.validateSocket`, and logs at error level and rethrows on refusal. A refused command never reaches the shared socket.",
-      "It keeps a `corrId` that is already a UUID. Otherwise it replaces the `corrId` with a new UUID, and logs the old value at info level if there was one."
-     ]
-    },
-    "The UUID matters because of the decode rule in the previous step. The coder recognises an MFE response only by a UUID `corrId`. The dispatcher in #601 maps that `corrId` back to the waiting demand. A command sent with no `corrId`, or a non-UUID one, would get a response that falls through to the LAN decoder.",
-    "`Command.with(corrId:)` copies every `Command` field by hand into the public initializer. Every parameter after `body` and `method` in that initializer has a default value. So a field added to `Command` later compiles here without being copied, and the cloud leg drops it silently.",
-    "Two naming points, both minor. The file is `CloudSocketMessaging.swift` and the enum inside is `CloudWebsocketMessaging`. The file imports `TelemetryClient`, which nothing in it uses."
-   ],
-   "slices": [
-    {
-     "path": "Sources/MuseTransport/CloudControl/CloudSocketMessaging.swift",
-     "hunks": "all",
-     "focus": {
-      "side": "new",
-      "from": 18,
-      "to": 35
-     },
-     "note": "prepareOutgoing at the top, Command.with(corrId:) at the bottom; the receive helpers are in the next step"
-    }
-   ]
-  },
-  {
-   "id": "receive-helpers",
-   "title": "Receive helpers redact the bearer from error responses and log every frame",
-   "body": [
-    "The other three functions in `CloudWebsocketMessaging` are for the receive path. #602 calls them from `PersistentConnectionImpl.dispatch`.",
-    {
-     "list": [
-      "`redactingBearer`: MFE error responses echo the request header, bearer token included. For an error response whose body contains `Bearer `, a regex replaces `Bearer` plus 16 or more token characters with `Bearer <redacted>`. It rebuilds the `Response` with every other field unchanged. Success responses and events pass through untouched.",
-      "`logUndecodableFrame`: logs the full payload at error level, or a byte count if the frame is not UTF-8.",
-      "`logReceived`: logs each decoded message at info level with its id or namespace, type and targets."
-     ]
-    },
-    "Per the description, the redaction keeps tokens out of device logs and out of log excerpts pasted into PRs.",
-    "One interaction deserves a close look. Redaction runs only on a decoded message. `logUndecodableFrame` logs the raw frame, so a bearer inside an undecodable frame would reach the log unredacted. Neither the code nor the description says whether the MFE ever sends such a frame, so that is open."
-   ],
-   "slices": [
-    {
-     "path": "Sources/MuseTransport/CloudControl/CloudSocketMessaging.swift",
-     "hunks": "all",
-     "focus": {
-      "side": "new",
-      "from": 37,
-      "to": 60
-     },
-     "note": "redactingBearer, logUndecodableFrame, logReceived"
-    }
-   ]
-  },
-  {
-   "id": "tests",
-   "title": "The tests pin the policy, both coder differences, the preamble and the logging",
-   "body": [
-    "`CloudSocketTests` is new. It covers every function this PR adds:",
-    {
-     "list": [
-      "Encode: cloud subscribe, unsubscribe and renew frames have a `{}` body, while the LAN subscribe keeps `durationSecs`. UPnP and plain command frames keep their body.",
-      "Decode: a `corrId`-only success frame decodes as a response keyed by the `corrId`, and the LAN coder fails on the same frame. The same holds for a frame with no `type`, which decodes with `dataType == nil`. A `corrId`-only frame with `success: false` decodes as an error response. A frame with a `cmdId`, and an event frame, decode through the LAN coder with the same result.",
-      "Forwarding: `encodeResponse` and `encodeEvent` produce the same frames as the LAN coder. The test compares parsed frames, because JSON key order is not stable.",
-      "Preamble: a UPnP subscribe is refused with `.badRequest`. A Muse subscribe gets a UUID `corrId`. A non-UUID `corrId` is replaced and logs one info line. A policy block logs one error line.",
-      "Redaction: an error response that echoes a bearer has it redacted in `errorReason` and in the `MuseTransportError` description.",
-      "Logging: undecodable frames, UTF-8 or not, log at error level. Received responses and events log at info level."
-     ]
-    },
-    "The logging tests use a `RecordingLogSink` on a private `SonosLoggerFactory`. They assert the level and a non-empty message, not the wording.",
-    "`CloudRoutingTests.socketPolicy` is a table test of `validateSocket`: three refusals and four passes. The passes include `devicesExtended.subscribe` and `groups.unsubscribe`, so the test shows that the namespace refusal applies only to `portableSurrounds`.",
-    "The LAN no-change check is `WebsocketCoderTests`. This PR does not touch it, and the description reports its 22 tests as passing."
-   ],
-   "slices": [
-    {
-     "path": "Tests/MuseTransportTests/CloudSocketTests.swift",
-     "hunks": "all"
-    },
-    {
-     "path": "Tests/MuseTransportTests/CloudRoutingTests.swift",
-     "hunks": [
-      1
-     ]
-    }
-   ]
-  },
-  {
-   "id": "the-rest",
-   "title": "The rest: file headers and one doc comment",
-   "body": [
-    "Nothing below changes behaviour. Each hunk adds the `team @controlplat-exp-ios` line and the prototype notice to a file header. It is here so the walkthrough covers the whole diff."
-   ],
-   "slices": [
-    {
-     "path": "Sources/MuseTransport/CloudControl/CloudCommandPolicy.swift",
-     "hunks": [
-      0
-     ],
-     "note": "header, and the enum doc now names websocket subscriptions as well as REST"
-    },
-    {
-     "path": "Sources/MuseTransport/CloudControl/CloudSystem.swift",
-     "hunks": "all",
-     "note": "header only"
-    },
-    {
-     "path": "Sources/MuseTransport/CloudControl/ServiceTable+CloudControl.swift",
-     "hunks": "all",
-     "note": "header only"
-    },
-    {
-     "path": "Sources/MuseTransport/CloudControl/Target+CloudTarget.swift",
-     "hunks": "all",
-     "note": "header only"
-    },
-    {
-     "path": "Tests/MuseTransportTests/CloudRoutingTests.swift",
-     "hunks": [
-      0
-     ],
-     "note": "header only"
-    }
-   ]
-  }
- ]
+  ]
 }
