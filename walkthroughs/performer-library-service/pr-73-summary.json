@@ -2,22 +2,30 @@
   "schema": 1,
   "repo": "Sonos-Inc/performer-library-service",
   "pr": 73,
-  "title": "SWPBL-262354 Add Playwright e2e suite for resolve",
+  "title": "WIP SWPBL-262354 Add Playwright e2e suite for resolve",
   "author": "andrewgoodnoughsonos",
   "url": "https://github.com/Sonos-Inc/performer-library-service/pull/73",
   "baseRef": "main",
   "headRef": "SWPBL-262354-playwright-acceptance-tests",
-  "baseSha": "ab011759ab0efd1f167296c45603067e35bbe334",
-  "headSha": "27ded40e6fdd4bd73221031b5224c045c7984e25",
-  "changedFiles": 17,
-  "fetchedFiles": 17,
+  "baseSha": "fecea573cdecb09130520ddde3089be21214142e",
+  "headSha": "5b6b6684f3ad9ba1f853b88a1fb44124444a6636",
+  "changedFiles": 23,
+  "fetchedFiles": 23,
   "truncated": false,
   "noPatch": [],
   "files": [
     {
+      "filename": ".github/workflows/e2e-int.yml",
+      "status": "added",
+      "additions": 64,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
       "filename": ".github/workflows/e2e-local.yml",
       "status": "added",
-      "additions": 61,
+      "additions": 62,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
@@ -25,7 +33,7 @@
     {
       "filename": ".github/workflows/e2e.yml",
       "status": "added",
-      "additions": 28,
+      "additions": 36,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
@@ -33,31 +41,39 @@
     {
       "filename": ".github/workflows/service-flow.yml",
       "status": "modified",
-      "additions": 8,
+      "additions": 17,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
     },
     {
+      "filename": ".platform/github-action-role/lower-environments/main.tf",
+      "status": "modified",
+      "additions": 17,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
       "filename": "AGENTS.md",
       "status": "modified",
-      "additions": 13,
-      "deletions": 7,
-      "hunks": 5,
+      "additions": 19,
+      "deletions": 8,
+      "hunks": 3,
       "hasPatch": true
     },
     {
       "filename": "README.md",
       "status": "modified",
-      "additions": 46,
-      "deletions": 6,
-      "hunks": 3,
+      "additions": 44,
+      "deletions": 5,
+      "hunks": 2,
       "hasPatch": true
     },
     {
       "filename": "e2e/env.ts",
       "status": "added",
-      "additions": 39,
+      "additions": 41,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
@@ -65,7 +81,15 @@
     {
       "filename": "e2e/global-setup.ts",
       "status": "added",
-      "additions": 148,
+      "additions": 90,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "e2e/ingest.spec.ts",
+      "status": "added",
+      "additions": 85,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
@@ -73,7 +97,7 @@
     {
       "filename": "e2e/resolve.spec.ts",
       "status": "added",
-      "additions": 126,
+      "additions": 111,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
@@ -81,8 +105,16 @@
     {
       "filename": "e2e/scenarios.ts",
       "status": "added",
-      "additions": 219,
+      "additions": 217,
       "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "infra/terraform/int/terraform.tfvars",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 1,
       "hunks": 1,
       "hasPatch": true
     },
@@ -124,6 +156,22 @@
       "additions": 11,
       "deletions": 0,
       "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "scripts/db/seed-items.test.ts",
+      "status": "added",
+      "additions": 64,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "scripts/db/seed-items.ts",
+      "status": "modified",
+      "additions": 80,
+      "deletions": 26,
+      "hunks": 3,
       "hasPatch": true
     },
     {

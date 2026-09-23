@@ -1,5 +1,19 @@
 [
   {
+    "pr": 73,
+    "repo": "Sonos-Inc/performer-library-service",
+    "title": "WIP SWPBL-262354 Add Playwright e2e suite for resolve",
+    "author": "andrewgoodnoughsonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/performer-library-service/pull/73",
+    "generated": "2026-09-23T18:00:00Z",
+    "steps": 10,
+    "page": "performer-library-service/pr-73.html",
+    "files": 23,
+    "additions": 1046,
+    "deletions": 341
+  },
+  {
     "pr": 598,
     "repo": "Sonos-Inc/player-connect-swift",
     "title": "PMA-32974: [CloudControl]: 1/4 Cloud websocket coder and send policy",
@@ -124,20 +138,6 @@
     "files": 4,
     "additions": 110,
     "deletions": 10
-  },
-  {
-    "pr": 73,
-    "repo": "Sonos-Inc/performer-library-service",
-    "title": "SWPBL-262354 Add Playwright e2e suite for resolve",
-    "author": "andrewgoodnoughsonos",
-    "baseRef": "main",
-    "url": "https://github.com/Sonos-Inc/performer-library-service/pull/73",
-    "generated": "2026-09-03T13:45:36Z",
-    "steps": 9,
-    "page": "performer-library-service/pr-73.html",
-    "files": 17,
-    "additions": 779,
-    "deletions": 314
   },
   {
     "pr": 48477,
