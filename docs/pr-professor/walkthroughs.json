@@ -14,6 +14,20 @@
     "deletions": 37
   },
   {
+    "pr": 598,
+    "repo": "Sonos-Inc/player-connect-swift",
+    "title": "PMA-32974: [CloudControl]: 1/4 Cloud websocket coder and send policy",
+    "author": "PeterVacekSonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/598",
+    "generated": "2026-09-22T12:00:00Z",
+    "steps": 7,
+    "page": "player-connect-swift/pr-598.html",
+    "files": 8,
+    "additions": 441,
+    "deletions": 1
+  },
+  {
     "pr": 48777,
     "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
     "title": "SWPBL-274092: [player] Event-client fixes: blocking I/O in in-process observer callbacks, and the unbounded AVT write holds behind them (~520K households)",

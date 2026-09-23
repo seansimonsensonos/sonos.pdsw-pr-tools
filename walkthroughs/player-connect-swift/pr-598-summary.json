@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/player-connect-swift",
+  "pr": 598,
+  "title": "PMA-32974: [CloudControl]: 1/4 Cloud websocket coder and send policy",
+  "author": "PeterVacekSonos",
+  "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/598",
+  "baseRef": "main",
+  "headRef": "topic/PMA-32974-cloud-6-s1-frames",
+  "baseSha": "152e2f1de46b18b79d9acb77808b600b6bc814a1",
+  "headSha": "c8386b160cad7fe587914e1f750da9a8c732f9ff",
+  "changedFiles": 8,
+  "fetchedFiles": 8,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "Sources/MuseTransport/CloudControl/CloudCommandPolicy.swift",
+      "status": "modified",
+      "additions": 24,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/CloudControl/CloudSocketMessaging.swift",
+      "status": "added",
+      "additions": 83,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/CloudControl/CloudSystem.swift",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/CloudControl/CloudWebsocketCoder.swift",
+      "status": "added",
+      "additions": 95,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/CloudControl/ServiceTable+CloudControl.swift",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/CloudControl/Target+CloudTarget.swift",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/MuseTransportTests/CloudRoutingTests.swift",
+      "status": "modified",
+      "additions": 19,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/MuseTransportTests/CloudSocketTests.swift",
+      "status": "added",
+      "additions": 214,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    }
+  ]
+}
