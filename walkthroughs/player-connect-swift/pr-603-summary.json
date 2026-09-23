@@ -7,8 +7,8 @@
   "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/603",
   "baseRef": "main",
   "headRef": "topic/PMA-32974-cloud-6-s4-integration",
-  "baseSha": "152e2f1de46b18b79d9acb77808b600b6bc814a1",
-  "headSha": "213e7cef20af311630fd64ccb27b71e8d8830ac9",
+  "baseSha": "b1ac2d35bd2dee590adee89b6121a06682dc434a",
+  "headSha": "7c16e9f6092cc8323fa8c8d25302fd89fa4c7678",
   "changedFiles": 24,
   "fetchedFiles": 24,
   "truncated": false,
@@ -33,7 +33,7 @@
     {
       "filename": "Sources/MuseTransport/CloudControl/CloudCommandPolicy.swift",
       "status": "modified",
-      "additions": 27,
+      "additions": 22,
       "deletions": 1,
       "hunks": 2,
       "hasPatch": true
@@ -49,7 +49,7 @@
     {
       "filename": "Sources/MuseTransport/CloudControl/CloudSocketMessaging.swift",
       "status": "added",
-      "additions": 83,
+      "additions": 87,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
@@ -65,7 +65,7 @@
     {
       "filename": "Sources/MuseTransport/CloudControl/CloudWebsocketCoder.swift",
       "status": "added",
-      "additions": 95,
+      "additions": 106,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
@@ -177,7 +177,7 @@
     {
       "filename": "Tests/MuseTransportTests/CloudRoutingTests.swift",
       "status": "modified",
-      "additions": 19,
+      "additions": 20,
       "deletions": 0,
       "hunks": 2,
       "hasPatch": true
@@ -185,7 +185,7 @@
     {
       "filename": "Tests/MuseTransportTests/CloudSocketTests.swift",
       "status": "added",
-      "additions": 134,
+      "additions": 295,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true

@@ -14,6 +14,20 @@
     "deletions": 341
   },
   {
+    "pr": 603,
+    "repo": "Sonos-Inc/player-connect-swift",
+    "title": "PMA-32974: [CloudControl]: Overview of PR stack - to overview whole websocket slice",
+    "author": "PeterVacekSonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/603",
+    "generated": "2026-09-23T18:00:00Z",
+    "steps": 13,
+    "page": "player-connect-swift/pr-603.html",
+    "files": 24,
+    "additions": 1279,
+    "deletions": 37
+  },
+  {
     "pr": 598,
     "repo": "Sonos-Inc/player-connect-swift",
     "title": "PMA-32974: [CloudControl]: 1/4 Cloud websocket coder and send policy",
@@ -26,20 +40,6 @@
     "files": 8,
     "additions": 490,
     "deletions": 1
-  },
-  {
-    "pr": 603,
-    "repo": "Sonos-Inc/player-connect-swift",
-    "title": "PMA-32974: [CloudControl]: Overview of PR stack - to overview whole websocket slice",
-    "author": "PeterVacekSonos",
-    "baseRef": "main",
-    "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/603",
-    "generated": "2026-09-23T00:49:35Z",
-    "steps": 13,
-    "page": "player-connect-swift/pr-603.html",
-    "files": 24,
-    "additions": 1107,
-    "deletions": 37
   },
   {
     "pr": 48777,
