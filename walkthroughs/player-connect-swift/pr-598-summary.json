@@ -8,7 +8,7 @@
   "baseRef": "main",
   "headRef": "topic/PMA-32974-cloud-6-s1-frames",
   "baseSha": "152e2f1de46b18b79d9acb77808b600b6bc814a1",
-  "headSha": "c8386b160cad7fe587914e1f750da9a8c732f9ff",
+  "headSha": "44a0e5321aa7a33fa2353ee2d2e0335fb9e8ebe8",
   "changedFiles": 8,
   "fetchedFiles": 8,
   "truncated": false,
@@ -17,7 +17,7 @@
     {
       "filename": "Sources/MuseTransport/CloudControl/CloudCommandPolicy.swift",
       "status": "modified",
-      "additions": 24,
+      "additions": 23,
       "deletions": 1,
       "hunks": 2,
       "hasPatch": true
@@ -73,7 +73,7 @@
     {
       "filename": "Tests/MuseTransportTests/CloudSocketTests.swift",
       "status": "added",
-      "additions": 214,
+      "additions": 228,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
