@@ -1,5 +1,19 @@
 [
   {
+    "pr": 603,
+    "repo": "Sonos-Inc/player-connect-swift",
+    "title": "PMA-32974: [CloudControl]: Overview of PR stack - to overview whole websocket slice",
+    "author": "PeterVacekSonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/603",
+    "generated": "2026-09-23T00:49:35Z",
+    "steps": 13,
+    "page": "player-connect-swift/pr-603.html",
+    "files": 24,
+    "additions": 1107,
+    "deletions": 37
+  },
+  {
     "pr": 48777,
     "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
     "title": "SWPBL-274092: [player] Event-client fixes: blocking I/O in in-process observer callbacks, and the unbounded AVT write holds behind them (~520K households)",

@@ -1,0 +1,210 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/player-connect-swift",
+  "pr": 603,
+  "title": "PMA-32974: [CloudControl]: Overview of PR stack - to overview whole websocket slice",
+  "author": "PeterVacekSonos",
+  "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/603",
+  "baseRef": "main",
+  "headRef": "topic/PMA-32974-cloud-6-s4-integration",
+  "baseSha": "152e2f1de46b18b79d9acb77808b600b6bc814a1",
+  "headSha": "213e7cef20af311630fd64ccb27b71e8d8830ac9",
+  "changedFiles": 24,
+  "fetchedFiles": 24,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "Sources/MuseTransport/Client+Connections.swift",
+      "status": "modified",
+      "additions": 29,
+      "deletions": 1,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/CloudControl/Client+CloudSystemsUpdating.swift",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 4,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/CloudControl/CloudCommandPolicy.swift",
+      "status": "modified",
+      "additions": 27,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/CloudControl/CloudResponseDispatcher.swift",
+      "status": "added",
+      "additions": 187,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/CloudControl/CloudSocketMessaging.swift",
+      "status": "added",
+      "additions": 83,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/CloudControl/CloudSystem.swift",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/CloudControl/CloudWebsocketCoder.swift",
+      "status": "added",
+      "additions": 95,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/CloudControl/ServiceTable+CloudControl.swift",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/CloudControl/Target+CloudTarget.swift",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/CloudControl/WebsocketFactory+CloudControl.swift",
+      "status": "added",
+      "additions": 51,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/Connections/Connection.swift",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/Connections/PersistentConnection.swift",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/Connections/PersistentConnectionImpl.swift",
+      "status": "modified",
+      "additions": 43,
+      "deletions": 7,
+      "hunks": 8,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/ServiceTable.swift",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 7,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/Target+EventStreams.swift",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/Transports/CloudSocketHub.swift",
+      "status": "added",
+      "additions": 237,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/Transports/CloudSocketOpener.swift",
+      "status": "added",
+      "additions": 84,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/Transports/CloudWebsocketTransport.swift",
+      "status": "added",
+      "additions": 60,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/Transports/TestTransport.swift",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/Transports/WebsocketTransport.swift",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/MuseTransportTests/CloudRoutingTests.swift",
+      "status": "modified",
+      "additions": 19,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/MuseTransportTests/CloudSocketTests.swift",
+      "status": "added",
+      "additions": 134,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/MuseTransportTests/CloudSystemsTests.swift",
+      "status": "modified",
+      "additions": 15,
+      "deletions": 12,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/MuseTransportTests/Mocks/MockPersistentConnectionImplFactory.swift",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    }
+  ]
+}

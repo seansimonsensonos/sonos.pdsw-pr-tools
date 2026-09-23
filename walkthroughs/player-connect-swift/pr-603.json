@@ -1,0 +1,512 @@
+{
+ "schema": 1,
+ "repo": "Sonos-Inc/player-connect-swift",
+ "pr": 603,
+ "title": "PMA-32974: [CloudControl]: Overview of PR stack - to overview whole websocket slice",
+ "author": "PeterVacekSonos",
+ "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/603",
+ "baseRef": "main",
+ "headRef": "topic/PMA-32974-cloud-6-s4-integration",
+ "baseSha": "152e2f1de46b18b79d9acb77808b600b6bc814a1",
+ "headSha": "213e7cef20af311630fd64ccb27b71e8d8830ac9",
+ "changedFiles": 24,
+ "generated": "2026-09-23T00:49:35Z",
+ "steps": [
+  {
+   "id": "overview",
+   "title": "Cloud-only players get websocket event subscriptions over one shared MFE socket",
+   "covers": "the problem, the shape of the change, and the terms the rest of the page uses",
+   "body": [
+    "This PR is the combined view of a four-PR stack. It exists so a reviewer can see the whole websocket slice in one place. The four commits match the four stacked PRs:",
+    {
+     "list": [
+      "`4fc717a9` cloud frames and send policy: `CloudWebsocketCoder`, `CloudWebsocketMessaging`, the socket policy.",
+      "`1954c432` the shared MFE socket: `CloudSocketOpener`, `CloudSocketHub`, `CloudWebsocketTransport`.",
+      "`3fd73ef0` the cloud leg: `CloudResponseDispatcher`, `openCloudConnection`, and connecting cloud entries on change.",
+      "`213e7cef` integration: the cloud leg wired into the factories, `PersistentConnectionImpl` and `Client` event handling."
+     ]
+    },
+    "Before this change, a cloud-only target was a service-table entry that only the REST send path used. Nothing connected it. `setCloudSystems` ignored its change flags, and `ServiceTable` removed cloud-only households from the reconnect. Two `TODO PMA-32974` comments marked both places. So a cloud-only target had no event streams.",
+    "After this change, a cloud-only target opens a persistent connection on the cloud leg. Every cloud player shares one MFE socket, which `CloudSocketHub` owns. Each player still gets its own `PersistentConnectionImpl`, with a cloud coder and a cloud response dispatcher. The existing target, subscription and retry machinery then runs unchanged on top.",
+    "All new behaviour sits behind one `isCloud` flag, which defaults to `false`. The LAN path changes only by new default arguments. Every touch point in shared code carries a `[cloud-control seam]` comment, so `grep` finds all of them.",
+    {
+     "svg": "<svg viewBox=\"0 0 890 300\" xmlns=\"http://www.w3.org/2000/svg\"><defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path class=\"d-head\" d=\"M0,0 L10,5 L0,10 z\"/></marker></defs><rect class=\"d-box\" x=\"10\" y=\"20\" width=\"220\" height=\"54\" rx=\"6\"/><text class=\"d-label\" x=\"120.0\" y=\"43\" text-anchor=\"middle\">Client</text><text class=\"d-sub\" x=\"120.0\" y=\"62\" text-anchor=\"middle\">connection(for: targetId)</text><rect class=\"d-box\" x=\"340\" y=\"20\" width=\"230\" height=\"54\" rx=\"6\"/><text class=\"d-label\" x=\"455.0\" y=\"43\" text-anchor=\"middle\">WebsocketFactory</text><text class=\"d-sub\" x=\"455.0\" y=\"62\" text-anchor=\"middle\">openConnection(isCloud:)</text><rect class=\"d-box\" x=\"680\" y=\"20\" width=\"200\" height=\"54\" rx=\"6\"/><text class=\"d-label\" x=\"780.0\" y=\"43\" text-anchor=\"middle\">LAN leg, unchanged</text><text class=\"d-sub\" x=\"780.0\" y=\"62\" text-anchor=\"middle\">one socket per player</text><line class=\"d-arrow\" x1=\"230\" y1=\"47\" x2=\"338\" y2=\"47\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"570\" y1=\"47\" x2=\"678\" y2=\"47\" marker-end=\"url(#ah)\"/><text class=\"d-cap\" x=\"625\" y=\"38\" text-anchor=\"middle\">isCloud false</text><rect class=\"d-add\" x=\"340\" y=\"120\" width=\"230\" height=\"54\" rx=\"6\"/><text class=\"d-label\" x=\"455.0\" y=\"143\" text-anchor=\"middle\">openCloudConnection</text><text class=\"d-sub\" x=\"455.0\" y=\"162\" text-anchor=\"middle\">WebsocketFactory+CloudControl</text><line class=\"d-arrow\" x1=\"455\" y1=\"74\" x2=\"455\" y2=\"118\" marker-end=\"url(#ah)\"/><text class=\"d-cap\" x=\"463\" y=\"100\" text-anchor=\"start\">isCloud true</text><rect class=\"d-add\" x=\"10\" y=\"120\" width=\"220\" height=\"54\" rx=\"6\"/><text class=\"d-label\" x=\"120.0\" y=\"143\" text-anchor=\"middle\">CloudSocketHub.shared</text><text class=\"d-sub\" x=\"120.0\" y=\"162\" text-anchor=\"middle\">one MFE socket per URL</text><line class=\"d-arrow\" x1=\"340\" y1=\"147\" x2=\"232\" y2=\"147\" marker-end=\"url(#ah)\"/><text class=\"d-cap\" x=\"285\" y=\"138\" text-anchor=\"middle\">makeTransport</text><rect class=\"d-add\" x=\"10\" y=\"225\" width=\"220\" height=\"54\" rx=\"6\"/><text class=\"d-label\" x=\"120.0\" y=\"248\" text-anchor=\"middle\">CloudWebsocketTransport xN</text><text class=\"d-sub\" x=\"120.0\" y=\"267\" text-anchor=\"middle\">every frame to every consumer</text><rect class=\"d-add\" x=\"340\" y=\"225\" width=\"230\" height=\"54\" rx=\"6\"/><text class=\"d-label\" x=\"455.0\" y=\"248\" text-anchor=\"middle\">PersistentConnectionImpl xN</text><text class=\"d-sub\" x=\"455.0\" y=\"267\" text-anchor=\"middle\">cloud coder + dispatcher</text><rect class=\"d-add\" x=\"680\" y=\"225\" width=\"200\" height=\"54\" rx=\"6\"/><text class=\"d-label\" x=\"780.0\" y=\"248\" text-anchor=\"middle\">Client monitor</text><text class=\"d-sub\" x=\"780.0\" y=\"267\" text-anchor=\"middle\">preprocessCloudEvent</text><line class=\"d-arrow\" x1=\"120\" y1=\"174\" x2=\"120\" y2=\"223\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"230\" y1=\"252\" x2=\"338\" y2=\"252\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"570\" y1=\"252\" x2=\"678\" y2=\"252\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"455\" y1=\"174\" x2=\"455\" y2=\"223\" marker-end=\"url(#ah)\"/><text class=\"d-cap\" x=\"463\" y=\"205\" text-anchor=\"start\">make(isCloud: true)</text></svg>"
+    },
+    {
+     "glossary": [
+      {
+       "term": "MFE",
+       "def": "The cloud front end that serves the Muse websocket API off-LAN. One URL serves every player of the user."
+      },
+      {
+       "term": "cloud leg",
+       "def": "The connection path taken when `isCloud` is true: `openCloudConnection`, the hub, the cloud coder and the cloud dispatcher."
+      },
+      {
+       "term": "cloud-only target",
+       "def": "A target whose service-table entries all have `serviceSources == [.cloud]`. `ServiceTable.isCloudTarget` decides this."
+      },
+      {
+       "term": "consumer",
+       "def": "One `PersistentConnectionImpl` attached to the hub through its own `CloudWebsocketTransport`."
+      },
+      {
+       "term": "cmdId",
+       "def": "The command id the SDK writes in every frame header. LAN responses echo it. MFE success responses do not."
+      },
+      {
+       "term": "corrId",
+       "def": "A second correlation id in the frame header. MFE success responses carry only this, so the cloud leg makes it a UUID."
+      },
+      {
+       "term": "foreign response",
+       "def": "A response on the shared socket to another player's command. It reaches every consumer and matches no demand in most of them."
+      },
+      {
+       "term": "seam",
+       "def": "A `[cloud-control seam]` comment. It marks each place where shared LAN code branches on `isCloud`."
+      }
+     ]
+    },
+    {
+     "steplist": true
+    },
+    {
+     "filemap": true
+    }
+   ],
+   "slices": []
+  },
+  {
+   "id": "is-cloud-seam",
+   "title": "An isCloud flag threads through both factory protocols with LAN defaults",
+   "covers": "the interface every later step depends on",
+   "body": [
+    "Two factory protocols gain an `isCloud` parameter: `PersistentConnectionFactory.openConnection` and `PersistentConnectionImplFactoryProtocol.make`. The new parameter is part of the protocol requirement. Each protocol also gets an extension method with the old signature, which forwards `isCloud: false`. So LAN call sites compile unchanged, and every conformer must implement the new shape.",
+    "`PersistentConnection` gains a public `isCloud` requirement. Its default, `false`, is in `WebsocketFactory+CloudControl.swift` (step 9), not next to the requirement. External conformers stay source-compatible because of that default.",
+    "`PersistentConnectionImpl` stores the flag, and its initializer defaults it to `false`. `TestConnectionFactory` and `MockPersistentConnectionImplFactory` take the new parameter. The mock also records `lastIsCloud`. No test in this diff reads `lastIsCloud`."
+   ],
+   "slices": [
+    {
+     "path": "Sources/MuseTransport/Connections/Connection.swift",
+     "hunks": "all"
+    },
+    {
+     "path": "Sources/MuseTransport/Connections/PersistentConnection.swift",
+     "hunks": "all"
+    },
+    {
+     "path": "Sources/MuseTransport/Connections/PersistentConnectionImpl.swift",
+     "hunks": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "note": "the requirement moves to the protocol; the old make(...) becomes a forwarding extension"
+    },
+    {
+     "path": "Sources/MuseTransport/Transports/TestTransport.swift",
+     "hunks": "all"
+    },
+    {
+     "path": "Tests/MuseTransportTests/Mocks/MockPersistentConnectionImplFactory.swift",
+     "hunks": "all"
+    }
+   ]
+  },
+  {
+   "id": "cloud-coder",
+   "title": "CloudWebsocketCoder wraps the LAN coder and handles two MFE wire differences",
+   "body": [
+    "`CloudWebsocketCoder` delegates to a private `WebsocketCoder`. It changes two things.",
+    {
+     "heading": "Encode: subscribe-class bodies become {}"
+    },
+    "For a non-UPnP `subscribe`, `unsubscribe` or `renew`, it encodes with the LAN coder, parses the frame back with `JSONSerialization`, and replaces the body element with `{}`. The header, `cmdId` included, stays as the LAN coder wrote it. The comment cites the web app as the source of this shape. The LAN subscribe body carries `durationSecs`; the cloud frame drops it.",
+    {
+     "heading": "Decode: a success response with no cmdId"
+    },
+    "MFE success responses carry no `cmdId`. The coder reads the header, and if `cmdId` is absent and a UUID `corrId`, `success` and `type` are present, it builds a `Response` with `id = corrId` and `isError = !success`. Every other frame goes to the LAN decoder. Error responses carry `cmdId` (see the fixture in step 12), so they take the LAN decode and keep `cmdId` as their id. Step 8 shows why this split matters to the dispatcher.",
+    "`Header` treats a `cmdId` that is not a UUID string as absent. That is the only condition that routes a frame with a `cmdId` field to the MFE branch."
+   ],
+   "slices": [
+    {
+     "path": "Sources/MuseTransport/CloudControl/CloudWebsocketCoder.swift",
+     "hunks": "all",
+     "focus": {
+      "side": "new",
+      "from": 21,
+      "to": 45
+     }
+    }
+   ]
+  },
+  {
+   "id": "send-preamble",
+   "title": "Every cloud send passes a socket policy and gets a UUID corrId",
+   "body": [
+    "`PersistentConnectionImpl.send` calls `CloudWebsocketMessaging.prepareOutgoing` first when `isCloud` is true. It does two things.",
+    {
+     "list": [
+      "It calls `CloudCommandPolicy.validateSocket`, and logs and rethrows on refusal. A refused command never reaches the shared socket.",
+      "It keeps a `corrId` that is already a UUID. Otherwise it replaces the `corrId` with a new UUID, and logs the old value if there was one."
+     ]
+    },
+    "`validateSocket` refuses with `.badRequest`, which is the same error `validateUpnp` uses on the REST path:",
+    {
+     "list": [
+      "every UPnP command, because UPnP subscriptions answer `ERROR_BAD_REQUEST` on the socket and UPnP calls take the REST path;",
+      "`subscribe`, `unsubscribe` and `renew` in `portableSurrounds`, which timed out on every attempt in the field;",
+      "`settings.getPlayerSettings`. The code and the PR body do not say why this one is refused."
+     ]
+    },
+    "`Command.with(corrId:)` copies every `Command` field by hand. A field added to `Command` later must be added here too. If that new initializer parameter has a default value, the compiler does not flag the omission, and the cloud leg drops the field silently."
+   ],
+   "slices": [
+    {
+     "path": "Sources/MuseTransport/Connections/PersistentConnectionImpl.swift",
+     "hunks": [
+      7
+     ],
+     "focus": {
+      "side": "new",
+      "from": 297,
+      "to": 298
+     }
+    },
+    {
+     "path": "Sources/MuseTransport/CloudControl/CloudCommandPolicy.swift",
+     "hunks": [
+      1
+     ],
+     "focus": {
+      "side": "new",
+      "from": 42,
+      "to": 63
+     }
+    },
+    {
+     "path": "Sources/MuseTransport/CloudControl/CloudSocketMessaging.swift",
+     "hunks": "all",
+     "focus": {
+      "side": "new",
+      "from": 17,
+      "to": 35
+     },
+     "note": "prepareOutgoing and Command.with(corrId:); the receive helpers are in the next step"
+    }
+   ]
+  },
+  {
+   "id": "receive-path",
+   "title": "Received cloud frames are redacted and logged before dispatch",
+   "body": [
+    "On receive, `PersistentConnectionImpl.dispatch` adds three cloud-only actions:",
+    {
+     "list": [
+      "An undecodable frame logs its full payload at error level, where the LAN path logs only a fixed message.",
+      "A decoded error response goes through `redactingBearer`. MFE error responses echo the request header, bearer token included. A regex replaces `Bearer <16+ token chars>` with `Bearer <redacted>` before any log line or error description sees it.",
+      "Every decoded message logs at info level with its id or namespace, type and targets."
+     ]
+    },
+    "Two things deserve a close look here. First, redaction runs only after a successful decode. An undecodable frame logs raw, so a bearer inside such a frame reaches the log unredacted. Second, the hub delivers every frame to every consumer (next step). So each info line in `logReceived` repeats once per cloud connection."
+   ],
+   "slices": [
+    {
+     "path": "Sources/MuseTransport/Connections/PersistentConnectionImpl.swift",
+     "hunks": [
+      6
+     ]
+    },
+    {
+     "path": "Sources/MuseTransport/CloudControl/CloudSocketMessaging.swift",
+     "hunks": "all",
+     "focus": {
+      "side": "new",
+      "from": 37,
+      "to": 61
+     },
+     "note": "redactingBearer, logUndecodableFrame, logReceived"
+    }
+   ]
+  },
+  {
+   "id": "socket-hub",
+   "title": "CloudSocketHub owns one MFE socket per URL and fans every frame out",
+   "body": [
+    "`CloudSocketHub` is an actor with one `shared` instance. It keeps one `Entry` per URL: the `URLSessionWebSocketTask`, the consumer continuations, a reader task, a keepalive task, and dedupe state.",
+    {
+     "heading": "Attach and detach"
+    },
+    "`makeTransport` reuses the socket for a known URL. For a new URL, it opens a task on `URLSession.sonosCloud()` and awaits the handshake. The actor can re-enter during that await, so the code checks `sockets[url]` again afterwards. If another caller won, it cancels its own task and uses the winner. There is no suspension between choosing the entry and adding the consumer. The consumer's stream `onTermination` calls `detach`, and the last consumer out closes the socket.",
+    {
+     "heading": "Fan-out and dedupe"
+    },
+    "The reader loop sends each data frame to `broadcast`, which yields it to every consumer. Each consumer's coder and demand table then filters for itself. MFE delivers each event frame about three times, so `broadcast` drops a frame that is byte-identical to the previous frame and less than 500 ms after it. The comparison is only against the last frame. A sequence A, B, A passes all three frames.",
+    {
+     "heading": "Failure and keepalive"
+    },
+    "`socketFailed` finishes every consumer with the error and removes the entry. The consumers then take their existing retry path, and the next `makeTransport` opens a new socket. The reader, the pinger and `broadcast` all check `entry.task === task`, so a late error from a superseded socket cannot remove a fresh entry.",
+    "The keepalive checks every 30 s and pings after 90 s without received frames. The comment gives the reason: the MFE load balancer resets an idle socket at 300 s. A pong that does not arrive in 15 s fails the socket. The per-player `Pingable` path is off for cloud connections (step 9), so this is the only keepalive on the cloud leg.",
+    "No test in this PR exercises the hub. It uses the static `shared` instance and `URLSession.sonosCloud()` directly, so a test has no way to inject a fake socket."
+   ],
+   "slices": [
+    {
+     "path": "Sources/MuseTransport/Transports/CloudSocketHub.swift",
+     "hunks": "all",
+     "focus": {
+      "side": "new",
+      "from": 121,
+      "to": 146
+     }
+    }
+   ]
+  },
+  {
+   "id": "opener-and-transport",
+   "title": "CloudSocketOpener awaits the handshake; CloudWebsocketTransport is the per-player facade",
+   "body": [
+    "`CloudSocketOpener` sets itself as the task's delegate and awaits `didOpenWithProtocol`, with a 10 s timeout. The continuation sits behind a lock, and whichever path takes it owns its single resume. It registers the continuation before it calls `task.resume()`, so a fast handshake cannot resume nothing. When the timeout wins, the cancellation handler cancels the task, so the socket cannot finish connecting later with no reader. The hub keeps the opener in the `Entry` for the socket's lifetime.",
+    "`CloudWebsocketTransport` implements `PersistentTransport` for one consumer. `messages` is the consumer's hub stream. `send` writes a text frame on the shared task, because the MFE rejects binary frames. `cancel` detaches the consumer from the hub. `detach` also runs from the stream's `onTermination`, and a second `detach` for the same consumer does nothing."
+   ],
+   "slices": [
+    {
+     "path": "Sources/MuseTransport/Transports/CloudSocketOpener.swift",
+     "hunks": "all"
+    },
+    {
+     "path": "Sources/MuseTransport/Transports/CloudWebsocketTransport.swift",
+     "hunks": "all"
+    }
+   ]
+  },
+  {
+   "id": "response-dispatcher",
+   "title": "CloudResponseDispatcher matches corrId-only responses and bounds foreign ones",
+   "body": [
+    "The LAN `ResponseDispatcher` keys demands and responses by one id and keeps unmatched responses with no limit. That does not work on the shared socket, for two reasons:",
+    {
+     "list": [
+      "success responses carry only the UUID `corrId`, while error responses carry `cmdId`;",
+      "every consumer receives every response, so most responses in a given dispatcher are foreign and never match."
+     ]
+    },
+    "`CloudResponseDispatcher` keeps the LAN shape and adds `CloudResponseCorrelation` inside the same lock:",
+    {
+     "list": [
+      "A demand is keyed by `command.id` (the `cmdId`). At insert, the command's UUID `corrId` is registered as an alias of that key.",
+      "`dispatch` maps the response id through the alias table, stores the response, satisfies demands, and prunes.",
+      "If a response arrived under its alias before the demand, `insert` moves it to the primary key.",
+      "Unmatched responses above 64 are pruned oldest first. The order list is compacted when it grows past 4 times the limit."
+     ]
+    },
+    "An early response is kept only until 64 newer unmatched responses arrive. How often that bound matters depends on how many cloud players share the socket and how busy they are. The PR does not measure it.",
+    "`PersistentConnectionImpl` picks this dispatcher when `isCloud` is true and no dispatcher is injected. The `fatalError()` in `satisfyDemands` is the same as in the LAN dispatcher."
+   ],
+   "slices": [
+    {
+     "path": "Sources/MuseTransport/Connections/PersistentConnectionImpl.swift",
+     "hunks": [
+      5
+     ],
+     "focus": {
+      "side": "new",
+      "from": 170,
+      "to": 172
+     }
+    },
+    {
+     "path": "Sources/MuseTransport/CloudControl/CloudResponseDispatcher.swift",
+     "hunks": "all",
+     "focus": {
+      "side": "new",
+      "from": 92,
+      "to": 125
+     }
+    }
+   ]
+  },
+  {
+   "id": "open-cloud-leg",
+   "title": "A cloud-only target opens its connection through openCloudConnection",
+   "body": [
+    "`Client.connection(for:)` passes `isCloud: services.isCloudTarget(targetId)` to the factory. For a household, user or location target, that is true when every entry of the household is `.cloud`. For other targets, it is true when the target's entry has exactly `[.cloud]` as sources. `WebsocketFactory.openConnection` sends `isCloud` connections to `openCloudConnection`.",
+    "`openCloudConnection` encodes the handshake rules the comment lists as observed against the MFE:",
+    {
+     "list": [
+      "subprotocol `v1.api.smartspeaker.audio`, and no `Authorization` header, because auth rides in each command;",
+      "the hub's shared socket on `URLSession.sonosCloud()`, not the per-player pinned session;",
+      "`pingable: nil`, because the hub owns keepalive;",
+      "`snapshotId` set to the socket URL, because every cloud player shares the one socket;",
+      "`CloudWebsocketCoder` and `isCloud: true`."
+     ]
+    },
+    "`Client` reuses an existing connection when the stored service has the same `websocketUrl`. A player that moves between LAN and cloud gets a new connection only because its URL changes. The code that sets the cloud URL is not in this diff.",
+    "`healthCheckActivityGroup` appends `_cloud` to the telemetry group for cloud connections, and the subscribe health event in `Target+EventStreams` now uses it. That keeps cloud subscription health apart from LAN in telemetry, with the same `_cloud` marking cloud REST already uses."
+   ],
+   "slices": [
+    {
+     "path": "Sources/MuseTransport/Client+Connections.swift",
+     "hunks": [
+      0
+     ]
+    },
+    {
+     "path": "Sources/MuseTransport/Transports/WebsocketTransport.swift",
+     "hunks": "all"
+    },
+    {
+     "path": "Sources/MuseTransport/CloudControl/WebsocketFactory+CloudControl.swift",
+     "hunks": "all"
+    },
+    {
+     "path": "Sources/MuseTransport/Target+EventStreams.swift",
+     "hunks": "all"
+    }
+   ]
+  },
+  {
+   "id": "switch-on",
+   "title": "setCloudSystems now connects cloud entries, and the reconnect filter is removed",
+   "covers": "the two lines that turn the feature on for flagged users",
+   "body": [
+    "`setCloudSystems` used to write the cloud entries and the cloud coordinator map, then discard both change flags. Now, when either flag is true, it calls `Client.updateConnectionsAndSubscriptions`. That is the routine LAN changes already use. It cancels connections whose service is gone and connects each target whose service exists.",
+    "In `ServiceTable`, the household reconnect used to drop households whose new entry was cloud-only. That filter is removed, so a household that changes to a cloud-only entry now reconnects like any other. `var actuallyChanged` becomes `let` as a result.",
+    "The feature flag is not in this diff. The tests build `Client` with `cloudControlEnabled: { true }`. This diff does not change where that closure is checked."
+   ],
+   "slices": [
+    {
+     "path": "Sources/MuseTransport/CloudControl/Client+CloudSystemsUpdating.swift",
+     "hunks": [
+      1
+     ]
+    },
+    {
+     "path": "Sources/MuseTransport/ServiceTable.swift",
+     "hunks": "all"
+    }
+   ]
+  },
+  {
+   "id": "cloud-events",
+   "title": "Events from the cloud socket skip the LAN topology preprocessing",
+   "body": [
+    "`Client.connection(_:didReceiveMessage:)` sends messages from a cloud connection to `preprocessCloudEvent`, before the LAN switch. The difference from LAN is in two event types:",
+    {
+     "list": [
+      "`Groups`: runs only `preprocess(groups:householdId:)`, which updates group membership and coordinators. The LAN path also runs `preprocess(players:)`, which adds services from the players' `DeviceInfo`. Those carry LAN addresses, which are unreachable off-LAN, and `setCloudSystems` owns cloud services.",
+      "`LocalDevices`: forwarded without preprocessing, for the same reason.",
+      "`GroupCoordinatorChanged` and `Sessions`: the same handlers as LAN."
+     ]
+    },
+    "An empty `groups` list is forwarded without preprocessing, as on LAN.",
+    "Check the fan-out interaction here. The hub delivers every frame to every consumer, and `PersistentConnectionImpl.dispatch` calls this monitor before `EventDispatcher` filters by target and namespace. So one household `Groups` event runs `preprocess(groups:)` once per cloud connection. The second and later calls see the same group ids, so nothing is removed. Whether a repeated `assign(coordinatorId:to:in:)` with an unchanged coordinator does nothing is not visible in this diff.",
+    "The same fan-out means any frame on the shared socket clears `isConnectionLost` for every cloud connection. That matches the model, since all of them share the one socket."
+   ],
+   "slices": [
+    {
+     "path": "Sources/MuseTransport/Client+Connections.swift",
+     "hunks": [
+      1,
+      2
+     ],
+     "focus": {
+      "side": "new",
+      "from": 290,
+      "to": 311
+     }
+    }
+   ]
+  },
+  {
+   "id": "tests",
+   "title": "The tests pin the coder, the preamble, redaction, the dispatcher and the connect trigger",
+   "body": [
+    "`CloudSocketTests` is new and covers the pure parts:",
+    {
+     "list": [
+      "Coder: a cloud subscribe, unsubscribe and renew frame has a `{}` body, while the LAN subscribe keeps `durationSecs`. UPnP and plain command frames keep their body.",
+      "Preamble: a UPnP subscribe is refused with `.badRequest`, and a Muse subscribe gets a UUID `corrId`.",
+      "Redaction: an error response that echoes a bearer has it redacted in `errorReason` and in the `MuseTransportError` description.",
+      "Dispatcher: a `corrId`-only response reaches the demand keyed by `cmdId`, an early response is still delivered, and after 101 foreign responses the oldest is pruned while the newest is delivered."
+     ]
+    },
+    "`CloudRoutingTests.socketPolicy` is a table test of `validateSocket`: four refusals and four passes.",
+    "`CloudSystemsTests` replaces `cloudOnlyTargetsStayDisconnected` with `cloudOnlyTargetsConnectOnCloudLeg`. The old test asserted that no connection opened. The new test records the `isCloud` value of each `openConnection` call and expects exactly `[true]` and one connection. The household and the player target are both subscribed. Both resolve to the only player, `p1`, so one connection opens.",
+    "Not covered: `CloudSocketHub` (sharing, dedupe, keepalive, the task identity guard), `CloudSocketOpener`, `CloudWebsocketTransport`, and `preprocessCloudEvent`."
+   ],
+   "slices": [
+    {
+     "path": "Tests/MuseTransportTests/CloudSocketTests.swift",
+     "hunks": "all"
+    },
+    {
+     "path": "Tests/MuseTransportTests/CloudRoutingTests.swift",
+     "hunks": [
+      1
+     ]
+    },
+    {
+     "path": "Tests/MuseTransportTests/CloudSystemsTests.swift",
+     "hunks": [
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "id": "the-rest",
+   "title": "The rest: file headers and one doc comment",
+   "body": [
+    "Nothing below changes behaviour. Each hunk adds the `team @controlplat-exp-ios` line and the prototype notice to a file header. It is here so the walkthrough covers the whole diff."
+   ],
+   "slices": [
+    {
+     "path": "Sources/MuseTransport/CloudControl/CloudSystem.swift",
+     "hunks": "all",
+     "note": "header only"
+    },
+    {
+     "path": "Sources/MuseTransport/CloudControl/ServiceTable+CloudControl.swift",
+     "hunks": "all",
+     "note": "header only"
+    },
+    {
+     "path": "Sources/MuseTransport/CloudControl/Target+CloudTarget.swift",
+     "hunks": "all",
+     "note": "header only"
+    },
+    {
+     "path": "Sources/MuseTransport/CloudControl/Client+CloudSystemsUpdating.swift",
+     "hunks": [
+      0
+     ],
+     "note": "header only"
+    },
+    {
+     "path": "Sources/MuseTransport/CloudControl/CloudCommandPolicy.swift",
+     "hunks": [
+      0
+     ],
+     "note": "header, and the enum doc now names websocket subscriptions as well as REST"
+    },
+    {
+     "path": "Tests/MuseTransportTests/CloudRoutingTests.swift",
+     "hunks": [
+      0
+     ],
+     "note": "header only"
+    },
+    {
+     "path": "Tests/MuseTransportTests/CloudSystemsTests.swift",
+     "hunks": [
+      0
+     ],
+     "note": "header only"
+    }
+   ]
+  }
+ ]
+}
