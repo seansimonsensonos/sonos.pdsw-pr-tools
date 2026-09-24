@@ -1,0 +1,357 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/player-connect-swift",
+  "pr": 599,
+  "title": "PMA-32974: [CloudControl]: 2/4 Shared MFE websocket (CloudSocketHub, opener, per-connection transport)",
+  "author": "PeterVacekSonos",
+  "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/599",
+  "baseRef": "topic/PMA-32974-cloud-6-s1-frames",
+  "headRef": "topic/PMA-32974-cloud-6-s2-socket",
+  "baseSha": "11075b2fbac70a172e045930fca1623faf31b19f",
+  "headSha": "37c4b19253bdc366fcd07eeef2f83a8e83815f79",
+  "changedFiles": 6,
+  "generated": "2026-09-24T12:00:00Z",
+  "steps": [
+    {
+      "id": "overview",
+      "title": "One shared MFE websocket, with a transport per cloud player on top",
+      "covers": "slice 2 of 4 in the cloud websocket stack; no caller until #601",
+      "body": [
+        "Cloud-only players receive events over the MFE websocket. The MFE URL is per environment, not per household or player. This PR adds the socket layer that the later slices plug into: one physical socket per URL, shared by every cloud player of every household.",
+        "Nothing calls this code yet. In the full stack (#603), `WebsocketFactory.openCloudConnection` calls `CloudSocketHub.shared.makeTransport(url:request:)` and passes the result to `PersistentConnectionImpl` with `pingable: nil`. Flag on or off, this PR alone changes no behaviour.",
+        "Three source files, three test files:",
+        {
+          "list": [
+            "`CloudSocketHub` — an actor with one `Entry` per URL. It opens, reads, fans out, dedupes, pings and closes.",
+            "`CloudSocketOpener` — a `URLSessionWebSocketDelegate` that turns the handshake into one awaitable call with a 10 s timeout.",
+            "`CloudWebsocketTransport` — the `PersistentTransport` a single `PersistentConnectionImpl` sees. It sends text frames and reads the hub's per-consumer stream.",
+            "`FakeSocketTask` plus two suites that pin attach/detach, fan-out, dedupe, keepalive, the stale-reader guard and the handshake outcomes."
+          ]
+        },
+        {
+          "svg": "<svg viewBox=\"0 0 760 300\" xmlns=\"http://www.w3.org/2000/svg\">\n<defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path class=\"d-head\" d=\"M0,0 L10,5 L0,10 z\"/></marker></defs>\n<text class=\"d-cap\" x=\"20\" y=\"22\">one connection per cloud player</text>\n<rect class=\"d-box\" x=\"20\" y=\"34\" width=\"170\" height=\"44\" rx=\"6\"/><text class=\"d-label\" x=\"34\" y=\"54\">player 1</text><text class=\"d-sub\" x=\"34\" y=\"70\">household A</text>\n<rect class=\"d-box\" x=\"20\" y=\"98\" width=\"170\" height=\"44\" rx=\"6\"/><text class=\"d-label\" x=\"34\" y=\"118\">player 2</text><text class=\"d-sub\" x=\"34\" y=\"134\">household A</text>\n<rect class=\"d-box\" x=\"20\" y=\"162\" width=\"170\" height=\"44\" rx=\"6\"/><text class=\"d-label\" x=\"34\" y=\"182\">player 3</text><text class=\"d-sub\" x=\"34\" y=\"198\">household B</text>\n<text class=\"d-cap\" x=\"230\" y=\"22\">added in this PR</text>\n<rect class=\"d-add\" x=\"230\" y=\"34\" width=\"190\" height=\"44\" rx=\"6\"/><text class=\"d-label\" x=\"244\" y=\"54\">CloudWebsocketTransport</text><text class=\"d-sub\" x=\"244\" y=\"70\">consumer 1</text>\n<rect class=\"d-add\" x=\"230\" y=\"98\" width=\"190\" height=\"44\" rx=\"6\"/><text class=\"d-label\" x=\"244\" y=\"118\">CloudWebsocketTransport</text><text class=\"d-sub\" x=\"244\" y=\"134\">consumer 2</text>\n<rect class=\"d-add\" x=\"230\" y=\"162\" width=\"190\" height=\"44\" rx=\"6\"/><text class=\"d-label\" x=\"244\" y=\"182\">CloudWebsocketTransport</text><text class=\"d-sub\" x=\"244\" y=\"198\">consumer 3</text>\n<rect class=\"d-add\" x=\"460\" y=\"34\" width=\"150\" height=\"172\" rx=\"6\"/>\n<text class=\"d-label\" x=\"474\" y=\"58\">CloudSocketHub</text><text class=\"d-sub\" x=\"474\" y=\"76\">actor, .shared</text>\n<text class=\"d-sub\" x=\"474\" y=\"104\">one Entry per URL</text><text class=\"d-sub\" x=\"474\" y=\"122\">reader task</text><text class=\"d-sub\" x=\"474\" y=\"140\">keepalive task</text><text class=\"d-sub\" x=\"474\" y=\"158\">500 ms dedupe</text><text class=\"d-sub\" x=\"474\" y=\"176\">consumers map</text>\n<rect class=\"d-box\" x=\"640\" y=\"92\" width=\"100\" height=\"56\" rx=\"6\"/><text class=\"d-label\" x=\"654\" y=\"116\">MFE</text><text class=\"d-sub\" x=\"654\" y=\"134\">one wss</text>\n<line class=\"d-arrow\" x1=\"190\" y1=\"56\" x2=\"228\" y2=\"56\" marker-end=\"url(#ah)\"/>\n<line class=\"d-arrow\" x1=\"190\" y1=\"120\" x2=\"228\" y2=\"120\" marker-end=\"url(#ah)\"/>\n<line class=\"d-arrow\" x1=\"190\" y1=\"184\" x2=\"228\" y2=\"184\" marker-end=\"url(#ah)\"/>\n<line class=\"d-arrow\" x1=\"420\" y1=\"56\" x2=\"458\" y2=\"80\" marker-end=\"url(#ah)\"/>\n<line class=\"d-arrow\" x1=\"420\" y1=\"120\" x2=\"458\" y2=\"120\" marker-end=\"url(#ah)\"/>\n<line class=\"d-arrow\" x1=\"420\" y1=\"184\" x2=\"458\" y2=\"160\" marker-end=\"url(#ah)\"/>\n<line class=\"d-arrow\" x1=\"610\" y1=\"112\" x2=\"638\" y2=\"112\" marker-end=\"url(#ah)\"/>\n<line class=\"d-arrow\" x1=\"640\" y1=\"130\" x2=\"612\" y2=\"130\" marker-end=\"url(#ah)\"/>\n<rect class=\"d-box\" x=\"460\" y=\"226\" width=\"280\" height=\"56\" rx=\"6\"/>\n<text class=\"d-label\" x=\"474\" y=\"248\">CloudSocketOpener</text><text class=\"d-sub\" x=\"474\" y=\"266\">awaits didOpen, 10 s timeout</text>\n<line class=\"d-rule\" x1=\"20\" y1=\"222\" x2=\"420\" y2=\"222\"/>\n<text class=\"d-sub\" x=\"20\" y=\"244\">send: consumer writes text frames straight to the shared task</text>\n<text class=\"d-sub\" x=\"20\" y=\"262\">receive: hub reads once, yields every frame to every consumer</text>\n<text class=\"d-sub\" x=\"20\" y=\"280\">each coder and demand table filters its own</text>\n</svg>"
+        },
+        "The design choice with the widest consequence: one socket serves every cloud connection. A socket error or an unanswered keepalive ping fails every consumer across all households at once. Each connection then goes down its existing close path. The PR description states this is intended for the prototype. LAN keeps one socket per player and is not touched.",
+        {
+          "note": "The PR description's Testing section says this slice has no tests. The branch now adds three test files (step 10 onward), so that section predates the `add tests` commit."
+        },
+        {
+          "heading": "Glossary"
+        },
+        {
+          "glossary": [
+            {
+              "term": "MFE",
+              "def": "Muse Frontend, the cloud websocket gateway. It accepts text frames only, subprotocol `v1.api.smartspeaker.audio`, and no `Authorization` header on the upgrade."
+            },
+            {
+              "term": "consumer",
+              "def": "One attached `CloudWebsocketTransport`, keyed by a `UUID` in `Entry.consumers`. Each holds one `AsyncThrowingStream` continuation."
+            },
+            {
+              "term": "Entry",
+              "def": "The hub's per-URL record: the socket task, the consumers, the reader and keepalive tasks, and the dedupe and idle timestamps."
+            },
+            {
+              "term": "CloudSocketTasking",
+              "def": "New protocol: the slice of `URLSessionWebSocketTask` the hub uses. It lets the tests substitute `FakeSocketTask`."
+            },
+            {
+              "term": "PersistentTransport, Pingable",
+              "def": "Existing protocols in `PersistentTransport.swift`. LAN conforms `URLSessionWebSocketTask` to both through extensions in `WebsocketTransport.swift`."
+            },
+            {
+              "term": "identity guard",
+              "def": "The `entry.task === task` check in `broadcast`, `lastRxAt` and `socketFailed`. It stops a task from a socket that was replaced from acting on the new entry for the same URL."
+            },
+            {
+              "term": "dedupe window",
+              "def": "500 ms. A frame byte-identical to the last delivered frame inside that window is dropped."
+            },
+            {
+              "term": "keepalive",
+              "def": "The hub's per-socket ping task: check every 30 s, ping after 90 s idle, fail the socket if no pong in 15 s."
+            }
+          ]
+        },
+        {
+          "heading": "Steps"
+        },
+        {
+          "steplist": true
+        },
+        {
+          "heading": "Files"
+        },
+        {
+          "filemap": true
+        }
+      ],
+      "slices": []
+    },
+    {
+      "id": "socket-seam",
+      "title": "CloudSocketTasking is the seam between the hub and a real socket",
+      "covers": "the protocol, the timing constants, and the per-URL Entry",
+      "body": [
+        "`CloudSocketTasking` lists what the hub needs from a socket: `response`, `receive()`, `send(_:)`, `cancel(with:reason:)`, and `sendPing()` inherited from `Pingable`. `URLSessionWebSocketTask` conforms with an empty extension, because every member already exists. `sendPing()` is satisfied by the LAN `Pingable` extension in `WebsocketTransport.swift`, which honours task cancellation. The keepalive timeout in step 7 depends on that.",
+        "The keepalive constants sit at the top of the file with their field reason: the MFE load balancer resets a socket idle for 300 s. With a 30 s check and a 90 s threshold, the first ping goes out by 120 s idle.",
+        "`Entry` (new lines 42–54) keeps two separate timestamps. `lastRxAt` moves on every received frame, deduped or not, and drives keepalive. `lastFrameAt` moves only when a frame is delivered, and drives dedupe. Step 6 shows why the two differ."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/Transports/CloudSocketHub.swift",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 19,
+            "to": 54
+          },
+          "note": "constants, protocol and Entry are new lines 19–54; the rest of the file is covered in steps 4–8"
+        }
+      ]
+    },
+    {
+      "id": "opener",
+      "title": "CloudSocketOpener makes the handshake an awaitable call with a 10 s timeout",
+      "covers": "why the cloud path awaits didOpen when LAN does not",
+      "body": [
+        "The LAN factory calls `resume()` and lets the first send fail. On the MFE, a wrong subprotocol or an `Authorization` header on the upgrade closes the socket without an error the app can attribute. Awaiting the open turns that into an error at `makeTransport`, with the HTTP status logged by the hub.",
+        "`awaitOpen` sets itself as the task-level delegate and races `handshake` against `Task.sleep(for: timeout)` in a task group. `handshake` registers the continuation under a lock **before** it calls `resume()`, so a fast open cannot arrive with nothing to resume. Every delegate callback and the cancel handler go through `takeContinuation()`, so whichever arrives first owns the single resume. Later callbacks see `nil` and do nothing.",
+        "When the timeout wins, the group cancels `handshake`. Its `onCancel` cancels the socket task with `.goingAway` and resumes with `MuseTransportError.timedOut`. That stops a slow socket from finishing its connection in the background with no reader.",
+        "Two details to look at. First, `onCancel` reports `timedOut` for any cancellation, so if the caller's own task is cancelled the error is `timedOut`, not `CancellationError`. This PR does not show whether any caller in the stack cancels `makeTransport`; that is in #601. Second, the timeout uses `Task.sleep` on the real clock, not an injected clock, so the opener tests use a real 200 ms wait.",
+        "The opener stays the task's delegate after the open. Its later `didClose` and `didCompleteWithError` calls find no continuation and return. Socket death after the open reaches the hub through `receive()` throwing, not through this delegate."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/Transports/CloudSocketOpener.swift",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 35,
+            "to": 53
+          },
+          "note": "the register-before-resume order and the cancel handler"
+        }
+      ]
+    },
+    {
+      "id": "hub-attach",
+      "title": "makeTransport opens the socket on first use and attaches every later caller",
+      "covers": "open, the post-handshake re-check, and consumer registration",
+      "body": [
+        "`openSocket` is the production `open` closure. It builds the task on `URLSession.sonosCloud()`, raises `maximumMessageSize` to 16 MB like LAN, and awaits `CloudSocketOpener`. On failure it logs the HTTP status from `wsTask.response` and rethrows, so no `Entry` is created and the next call opens again.",
+        "In `makeTransport`, an existing `Entry` for the URL is reused without a suspension point. With no entry, the actor suspends on `open(request)`. Because the actor is reentrant, a second caller for the same URL can enter during that wait. The re-check after the await handles that case: the loser cancels its own socket with `.normalClosure` and attaches to the winner's.",
+        "The TODO says the re-check is unreachable today because cloud opens are serialised on `Client.serialQueue`. This walkthrough did not read that serialisation, so treat it as unverified. There is also no in-flight tracking: two concurrent first callers each run a full handshake, and one socket is discarded. The TODO names that as the follow-up.",
+        "Consumer registration runs after the open, with no suspension between `startReader` and the insert into `consumers`. The reader's `broadcast` is actor-isolated, so it cannot run before `makeTransport` returns. A frame cannot arrive before the first consumer is registered.",
+        "`onTermination` on each consumer stream schedules `detach`. That fires when the consumer's reading task is cancelled, and also when the hub finishes the stream itself. Step 8 covers why the second case is safe."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/Transports/CloudSocketHub.swift",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 79,
+            "to": 114
+          },
+          "note": "makeTransport; openSocket is directly above at new lines 65–77"
+        }
+      ]
+    },
+    {
+      "id": "hub-fanout",
+      "title": "One reader per socket; every frame goes to every consumer",
+      "covers": "startReader and the fan-out half of broadcast",
+      "body": [
+        "`startReader` loops on `task.receive()` and hands each frame to `broadcast`. `message.data` is the existing LAN extension, which converts `.string` frames to UTF-8 `Data`, so text and binary both reach consumers as `Data`.",
+        "`receive()` on `URLSessionWebSocketTask` ignores task cancellation. After `detach` cancels the reader and closes the socket, the pending `receive()` throws late. By then a new `Entry` for the same URL can exist. The reader passes its own `task` to `broadcast` and `socketFailed`, and both return early unless `sockets[url].task === task`. That identity guard is what stops a stale reader from delivering old frames to, or tearing down, the new socket. The tests `staleReaderLateError` and `staleReaderLateFrame` pin both paths.",
+        "Fan-out yields every frame to every consumer, with no routing by player or household. Filtering happens downstream: each connection's `CloudWebsocketCoder` and response demand table (#598, #601) discard what is not theirs. With N cloud players, each event is decoded N times. For a prototype on one environment that is small, but the cost grows with player count."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/Transports/CloudSocketHub.swift",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 131,
+            "to": 147
+          },
+          "note": "startReader; the fan-out loop is at new lines 171–173"
+        }
+      ]
+    },
+    {
+      "id": "hub-dedupe",
+      "title": "Byte-identical frames inside 500 ms are delivered once",
+      "covers": "the dedupe half of broadcast, and its open question",
+      "body": [
+        "`broadcast` updates `lastRxAt` first, then compares the frame with `lastFrame`. If the bytes match and the last delivery was less than 500 ms ago, the frame is counted and dropped. A drop does not move `lastFrameAt`. A sustained identical stream therefore still passes one frame per 500 ms, rather than being suppressed forever. The dedupe test case at 0, 400 and 800 ms pins that.",
+        "The comparison is only against the single last frame. An A, B, A sequence delivers all three.",
+        "The reasoning for dedupe and the evidence for it disagree:",
+        {
+          "list": [
+            "The PR description says the cloud delivers the same event frame about three times on one socket, from phone logs.",
+            "The code TODO for PMA-34808 says duplicates were not seen in field runs on 2026-09-23, with zero drops.",
+            "The TODO names the risk: a legitimate identical frame, such as a resubscribe confirmation, dropped inside the window."
+          ]
+        },
+        "Responses carry a unique `corrId` or `cmdId`, so they cannot match byte for byte. Events are the only frames exposed to the drop. Whether dedupe stays is open, and PMA-34808 is where it is decided. The tests pin the current rule so that a change is deliberate."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/Transports/CloudSocketHub.swift",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 149,
+            "to": 174
+          },
+          "note": "broadcast: identity guard, dedupe, then fan-out"
+        }
+      ]
+    },
+    {
+      "id": "hub-keepalive",
+      "title": "The hub sends one keepalive ping per socket after 90 s of silence",
+      "covers": "startKeepalive, lastRxAt, and the ping timeout",
+      "body": [
+        "The hub owns keepalive because the per-connection `Pingable` path would send one ping per player on the same socket. The doc comment records that the MFE dropped those in the field. #601 passes `pingable: nil`, so `PersistentConnectionImpl.startPingable` returns without starting its own pinger.",
+        "Every 30 s the task reads `lastRxAt` through the actor. It treats `max(lastRxAt, lastPingAt)` as the last activity. Pongs do not come back through `receive()`, so a ping cannot move `lastRxAt`. The task keeps `lastPingAt` locally so that a silent socket gets one ping per 90 s, not one every 30 s after the threshold.",
+        "`lastRxAt(url:task:)` applies the same identity guard. A `nil` result stops a pinger whose socket was replaced.",
+        "The private `sendPing(timeout:clock:)` extension races `Pingable.sendPing()` against a 15 s sleep on the injected clock. It has the same shape as `PersistentConnectionImpl.sendPing(to:)`. When the timer wins, the group cancels the ping child, and the timeout only returns if that child finishes on cancellation. The LAN `sendPing()` has a cancellation handler that resumes with `CancellationError`, and the two real-task tests in step 11 pin that. On a failure or timeout the task calls `socketFailed`, which reaches every consumer the same way a reader error does.",
+        "`try? await clock.sleep` swallows the cancellation error. The next line's `Task.isCancelled` check ends the loop. This is correct but easy to misread."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/Transports/CloudSocketHub.swift",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 176,
+            "to": 209
+          },
+          "note": "startKeepalive and lastRxAt; the timeout extension is at new lines 225–241"
+        }
+      ]
+    },
+    {
+      "id": "hub-teardown",
+      "title": "Last consumer out closes the socket; a socket error fails every consumer",
+      "covers": "detach and socketFailed",
+      "body": [
+        "`detach` finishes and removes one consumer. When none remain, it cancels the reader and keepalive tasks, closes the socket with `.normalClosure`, and removes the entry. Two paths call it: `CloudWebsocketTransport.cancel()`, and the stream's `onTermination`. Both can fire for one consumer. The second call finds no consumer and no change, so the double call is harmless.",
+        "`socketFailed` removes the entry first, then finishes every consumer stream with the error and closes with `.goingAway`. Each `PersistentConnectionImpl` sees its `for try await` loop throw. Its dispatcher then calls `didClose(error)`, which fails pending responses and events and reports `connectionDidClose` to the monitor. What the monitor and `SubscriptionController` do next is the existing LAN recovery path. This walkthrough did not read it.",
+        "One interaction to check: finishing a consumer stream in `socketFailed` triggers that consumer's `onTermination`, which schedules `detach` for the same URL. By the time it runs, a reconnect may have created a new entry. `detach` has no identity guard, only the consumer `UUID`. It is still safe: the old `UUID` is not in the new entry, and an entry is never stored with zero consumers, so the empty-check cannot close the new socket. That rests on the invariant that an entry always has a consumer. Keep it in mind if in-flight open tracking lands."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/Transports/CloudSocketHub.swift",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 211,
+            "to": 222
+          },
+          "note": "socketFailed; detach is at new lines 116–129"
+        }
+      ]
+    },
+    {
+      "id": "transport",
+      "title": "CloudWebsocketTransport sends text frames and reads its own consumer stream",
+      "covers": "the PersistentTransport a single PersistentConnectionImpl sees",
+      "body": [
+        "LAN conforms `URLSessionWebSocketTask` itself to `PersistentTransport`, and its `send(data:)` sends `.data` frames. The MFE rejects binary frames, and an extension cannot switch framing per instance, so the cloud path needs its own type.",
+        "`send(data:)` converts the bytes to a `String` and sends `.string`. Bytes that are not valid UTF-8 throw `badMessageFormat` and send nothing. `CloudWebsocketCoder` (#598) encodes with `JSONSerialization`, so that branch guards against a coder bug rather than a runtime case. All consumers call `send` on the one shared task. The order of concurrent sends from different players is whatever `URLSessionWebSocketTask` gives, which is the same as LAN within one player.",
+        "`messages` returns the same stream on every access. The LAN extension builds a new stream and reader per access. The difference is harmless because `PersistentConnectionImpl` reads `messages` once, in its dispatcher.",
+        "`cancel()` schedules `detach` in a `Task` and returns at once. That matches the synchronous `PersistentTransport.cancel()` requirement. `PersistentConnectionImpl.cancelAndAwait` calls it last, after its own dispatcher is cancelled, so by then `onTermination` has usually already scheduled a detach."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/Transports/CloudWebsocketTransport.swift",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 38,
+            "to": 44
+          }
+        }
+      ]
+    },
+    {
+      "id": "tests-fake",
+      "title": "FakeSocketTask scripts frames, failures, pings and closes",
+      "covers": "the test double the hub suite drives",
+      "body": [
+        "The fake exposes three `AsyncStream` signals — `closes`, `pings` and `receives` — so tests wait on events instead of sleeping. `receives` yields each time the reader re-enters `receive()`, which means the previous frame is fully broadcast. The dedupe test relies on this to advance the clock between frames.",
+        "`receive()` reads the incoming stream inside an unstructured `Task`. That imitates the real task, which ignores cancellation of the caller. `receiveFailsOnCancel = false` keeps a pending `receive()` open after `cancel(with:)`, so a stale-reader test can inject a late error or frame afterwards.",
+        "`FakeSocketFactory` stands in for the hub's `open` closure. It counts opens, hands out a fresh fake each time, and can fail the next open once."
+      ],
+      "slices": [
+        {
+          "path": "Tests/MuseTransportTests/CloudControl/FakeSocketTask.swift",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 82,
+            "to": 91
+          },
+          "note": "receive() and why it ignores cancellation"
+        }
+      ]
+    },
+    {
+      "id": "tests-hub",
+      "title": "The hub suite pins attach/detach, dedupe, the identity guard and keepalive",
+      "covers": "CloudSocketHubTests, on a TestClock with a one-minute time limit",
+      "body": [
+        "The suite injects a `TestClock` into the hub, so keepalive and dedupe run on virtual time. The `.timeLimit(.minutes(1))` turns a missed signal into a failure instead of a hang.",
+        {
+          "list": [
+            "Happy path: one open per URL, a second URL opens its own socket, every consumer gets every frame in order, and the last consumer out closes with `.normalClosure` so the next call reopens.",
+            "Dedupe: four parameterised cases, including the 0, 400, 800 ms case that pins \"a drop does not restart the window\".",
+            "Errors: a failed handshake leaves no entry; a socket error finishes every consumer with that error and closes with `.goingAway`; a stale reader's late error or late frame does not reach the new socket.",
+            "Transport: text frames only, and non-UTF-8 data throws without sending. Cancelling the reading task detaches, which is how `PersistentConnectionImpl` stops reading.",
+            "Keepalive: no ping at 60 s, a ping at 90 s, none at 120 s, a frame at 120 s resets idle, the next ping at 210 s. An unanswered ping fails at exactly 15 s. A thrown ping fails at once."
+          ]
+        },
+        "The last two tests run a real `URLSessionWebSocketTask` that is never resumed. They check that `sendPing()` through `CloudSocketTasking` resolves to the cancellable LAN `Pingable` witness. If it did not, the keepalive timeout in step 7 would wait on a ping that never returns.",
+        "Not covered: the reentrant double-open re-check from step 4, because the fake open does not suspend between two callers. The TODO calls that path unreachable today."
+      ],
+      "slices": [
+        {
+          "path": "Tests/MuseTransportTests/CloudControl/CloudSocketHubTests.swift",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 275,
+            "to": 303
+          },
+          "note": "the keepalive timeline; the stale-reader tests are at new lines 182–226"
+        }
+      ]
+    },
+    {
+      "id": "tests-opener",
+      "title": "The opener suite calls the delegate methods directly",
+      "covers": "CloudSocketOpenerTests",
+      "body": [
+        "Each test creates a session with a suspended delegate queue and a task pointed at a TEST-NET-1 address that never answers. The system's own callbacks cannot arrive, so the test calls the delegate methods itself. `startHandshake` waits until the task leaves `.suspended`, which shows the continuation is registered.",
+        "The five cases: open returns, close before open throws `connectionClosed`, an upgrade error is passed through as is, a 200 ms timeout throws `timedOut` and leaves the task canceling or completed, and a delegate call after the open is ignored. The last one is the single-resume guarantee from step 3. A second resume of a checked continuation would trap."
+      ],
+      "slices": [
+        {
+          "path": "Tests/MuseTransportTests/CloudControl/CloudSocketOpenerTests.swift",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 80,
+            "to": 89
+          },
+          "note": "the timeout case, the one that runs on real time"
+        }
+      ]
+    }
+  ]
+}

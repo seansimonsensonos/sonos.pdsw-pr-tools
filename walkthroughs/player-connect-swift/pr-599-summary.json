@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/player-connect-swift",
+  "pr": 599,
+  "title": "PMA-32974: [CloudControl]: 2/4 Shared MFE websocket (CloudSocketHub, opener, per-connection transport)",
+  "author": "PeterVacekSonos",
+  "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/599",
+  "baseRef": "topic/PMA-32974-cloud-6-s1-frames",
+  "headRef": "topic/PMA-32974-cloud-6-s2-socket",
+  "baseSha": "11075b2fbac70a172e045930fca1623faf31b19f",
+  "headSha": "37c4b19253bdc366fcd07eeef2f83a8e83815f79",
+  "changedFiles": 6,
+  "fetchedFiles": 6,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "Sources/MuseTransport/Transports/CloudSocketHub.swift",
+      "status": "added",
+      "additions": 241,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/Transports/CloudSocketOpener.swift",
+      "status": "added",
+      "additions": 84,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/Transports/CloudWebsocketTransport.swift",
+      "status": "added",
+      "additions": 52,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/MuseTransportTests/CloudControl/CloudSocketHubTests.swift",
+      "status": "added",
+      "additions": 373,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/MuseTransportTests/CloudControl/CloudSocketOpenerTests.swift",
+      "status": "added",
+      "additions": 102,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/MuseTransportTests/CloudControl/FakeSocketTask.swift",
+      "status": "added",
+      "additions": 155,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    }
+  ]
+}

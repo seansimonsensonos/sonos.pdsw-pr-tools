@@ -1,5 +1,19 @@
 [
   {
+    "pr": 599,
+    "repo": "Sonos-Inc/player-connect-swift",
+    "title": "PMA-32974: [CloudControl]: 2/4 Shared MFE websocket (CloudSocketHub, opener, per-connection transport)",
+    "author": "PeterVacekSonos",
+    "baseRef": "topic/PMA-32974-cloud-6-s1-frames",
+    "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/599",
+    "generated": "2026-09-24T12:00:00Z",
+    "steps": 12,
+    "page": "player-connect-swift/pr-599.html",
+    "files": 6,
+    "additions": 1007,
+    "deletions": 0
+  },
+  {
     "pr": 73,
     "repo": "Sonos-Inc/performer-library-service",
     "title": "WIP SWPBL-262354 Add Playwright e2e suite for resolve",
