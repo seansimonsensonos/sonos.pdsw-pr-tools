@@ -1,0 +1,98 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/performer-library-service",
+  "pr": 93,
+  "title": "SWPBL-262356 Add tap count validation to patchPerformer",
+  "author": "andrewgoodnoughsonos",
+  "url": "https://github.com/Sonos-Inc/performer-library-service/pull/93",
+  "baseRef": "SWPBL-262355-hash-validation",
+  "headRef": "SWPBL-262356-count-validation",
+  "baseSha": "f20cecd8bab7e0f3565f664202ea614f2df5fe33",
+  "headSha": "1eb4fda44ddaac9c36ed929813861a130e5137f4",
+  "changedFiles": 10,
+  "fetchedFiles": 10,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "package.json",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 4,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "src/db/performers.ts",
+      "status": "modified",
+      "additions": 32,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "src/functions/performer-library/msw/dynamodbServer.ts",
+      "status": "modified",
+      "additions": 14,
+      "deletions": 3,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "src/functions/performer-library/msw/expressions.ts",
+      "status": "modified",
+      "additions": 37,
+      "deletions": 12,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "src/functions/performer-library/patchPerformer/index.app.test.ts",
+      "status": "modified",
+      "additions": 56,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "src/functions/performer-library/patchPerformer/index.ts",
+      "status": "modified",
+      "additions": 46,
+      "deletions": 3,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "src/nfc/index.ts",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "src/nfc/util.test.ts",
+      "status": "modified",
+      "additions": 26,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "src/nfc/util.ts",
+      "status": "modified",
+      "additions": 15,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "yarn.lock",
+      "status": "modified",
+      "additions": 82,
+      "deletions": 240,
+      "hunks": 16,
+      "hasPatch": true
+    }
+  ]
+}

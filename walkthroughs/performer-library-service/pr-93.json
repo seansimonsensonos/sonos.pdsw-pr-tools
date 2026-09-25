@@ -1,0 +1,181 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/performer-library-service",
+  "pr": 93,
+  "title": "SWPBL-262356 Add tap count validation to patchPerformer",
+  "author": "andrewgoodnoughsonos",
+  "url": "https://github.com/Sonos-Inc/performer-library-service/pull/93",
+  "baseRef": "SWPBL-262355-hash-validation",
+  "headRef": "SWPBL-262356-count-validation",
+  "baseSha": "f20cecd8bab7e0f3565f664202ea614f2df5fe33",
+  "headSha": "1eb4fda44ddaac9c36ed929813861a130e5137f4",
+  "generated": "2026-09-25T19:00:00Z",
+  "changedFiles": 10,
+  "steps": [
+    {
+      "id": "overview",
+      "title": "A tap counter joins the hash check as a second anti-clone signal",
+      "body": [
+        "Every call to `patchPerformer` already checks a signed hash, added in PR #88, to prove a tapped tag was not cloned. This change adds a second, independent signal: a tap counter the client sends with the request. The handler compares that counter to the counter the tag's own record last stored, and rejects a request whose counter has drifted too far from it.",
+        "The check is deliberately loose for now. A request with no counter, or with one within 10 of the stored value in either direction, is accepted. Only a bigger gap is rejected, with a 409 response.",
+        {
+          "note": "This PR's base branch is `SWPBL-262355-hash-validation` (PR #88, still open), not `main`. The diff below is only the work this PR adds on top of that branch."
+        },
+        {
+          "glossary": [
+            {
+              "term": "tap",
+              "def": "One physical placement of an NFC-tagged Performer on a Stage device, which triggers a `PATCH /v1/performers/:nfcId` call."
+            },
+            {
+              "term": "count",
+              "def": "A tap counter the client reports with the request. Meant to climb roughly in step with real taps on the genuine tag, so a cloned tag's counter drifts away from it over time; the exact cadence depends on player-side behavior outside this diff."
+            },
+            {
+              "term": "MAX_COUNT_DEVIATION",
+              "def": "The acceptance window (10) around the stored count. A starting value, not a derived one — see the linked plan."
+            },
+            {
+              "term": "the DynamoDB double",
+              "def": "The in-memory fake in `msw/dynamodbServer.ts` that stands in for DynamoDB in the app-level tests, so the real handler and the real `src/db/performers.ts` run against something, without a live database."
+            },
+            {
+              "term": "ConditionExpression",
+              "def": "DynamoDB's way to make a write conditional on the item's current state, atomically, with no separate read-then-write race."
+            }
+          ]
+        },
+        {
+          "svg": "<svg viewBox=\"0 0 860 140\"><defs><marker id=\"arrow\" markerWidth=\"8\" markerHeight=\"8\" refX=\"4\" refY=\"4\" orient=\"auto\"><path class=\"d-head\" d=\"M0,0 L8,4 L0,8 Z\"/></marker></defs><g><rect class=\"d-box\" x=\"0\" y=\"20\" width=\"150\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"75\" y=\"52\" text-anchor=\"middle\">Check hash</text><text class=\"d-sub\" x=\"75\" y=\"70\" text-anchor=\"middle\">already in #88</text><line class=\"d-arrow\" x1=\"150\" y1=\"50\" x2=\"170\" y2=\"50\" marker-end=\"url(#arrow)\"/><rect class=\"d-add\" x=\"172\" y=\"20\" width=\"150\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"247\" y=\"52\" text-anchor=\"middle\">Check count</text><text class=\"d-sub\" x=\"247\" y=\"70\" text-anchor=\"middle\">new, this PR</text><line class=\"d-arrow\" x1=\"322\" y1=\"50\" x2=\"342\" y2=\"50\" marker-end=\"url(#arrow)\"/><rect class=\"d-box\" x=\"344\" y=\"20\" width=\"150\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"419\" y=\"52\" text-anchor=\"middle\">Claim owner</text><line class=\"d-arrow\" x1=\"494\" y1=\"50\" x2=\"514\" y2=\"50\" marker-end=\"url(#arrow)\"/><rect class=\"d-add\" x=\"516\" y=\"20\" width=\"150\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"591\" y=\"52\" text-anchor=\"middle\">Record count</text><text class=\"d-sub\" x=\"591\" y=\"70\" text-anchor=\"middle\">new, this PR</text><line class=\"d-arrow\" x1=\"666\" y1=\"50\" x2=\"686\" y2=\"50\" marker-end=\"url(#arrow)\"/><rect class=\"d-box\" x=\"688\" y=\"20\" width=\"150\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"763\" y=\"52\" text-anchor=\"middle\">Resolve content</text></g></svg>"
+        },
+        { "steplist": true },
+        { "filemap": true }
+      ],
+      "slices": []
+    },
+    {
+      "id": "acceptance-window",
+      "title": "isValidTapCount: how far a counter may drift",
+      "covers": "the pure rule the rest of the change enforces",
+      "body": [
+        "`isValidTapCount` compares the counter the request sends to the counter the tag's record stores. It accepts when either value is missing — there is nothing to compare yet, so the request is not held to a rule it cannot meet. Otherwise it accepts when the two values are within `MAX_COUNT_DEVIATION` (10) of each other, and rejects anything wider.",
+        "The function reads nothing and sends nothing. It takes two numbers and returns a boolean, so both the handler and its own unit tests can call it directly.",
+        {
+          "note": "10 is a starting value, not a derived one. Both the code comment and the linked plan say so, and the handler logs every rejection with the stored and requested counts for future tuning."
+        }
+      ],
+      "slices": [
+        { "path": "src/nfc/util.ts", "hunks": "all" },
+        {
+          "path": "src/nfc/index.ts",
+          "hunks": "all",
+          "note": "adds isValidTapCount to the module's public exports"
+        }
+      ]
+    },
+    {
+      "id": "recording-the-count",
+      "title": "recordTapCount: the stored counter only moves forward",
+      "covers": "the write half of the check, and why it needs its own DynamoDB condition",
+      "body": [
+        "`recordTapCount` writes the request's counter onto the tag's record, but only when it is larger than what is already stored. Its `ConditionExpression` makes that comparison atomic: `attribute_not_exists(#count) OR :count > #count`.",
+        "The `attribute_not_exists` half covers a tag that has never had a counter stored — every current record, since this field is new. The `>` half stops the stored value from ever moving backward, even when a request with an older counter still passes `isValidTapCount` and gets accepted.",
+        "A failed condition is not an error here. It means a later write already moved the counter past this one, so the function returns without doing anything — the same lost-race handling `claimPerformer` and `removePerformer` already use elsewhere in this file.",
+        {
+          "note": "`count` is a reserved word in DynamoDB, so the field is written through an `ExpressionAttributeNames` alias (`#count`) rather than by its own name."
+        }
+      ],
+      "slices": [{ "path": "src/db/performers.ts", "hunks": "all" }]
+    },
+    {
+      "id": "reading-and-checking-the-count",
+      "title": "The handler reads the count and checks it",
+      "covers": "three small functions added ahead of the handler body",
+      "body": [
+        "`parseCount` reads `count` from the request body. A missing or non-numeric value is not an error: it returns `undefined`, which `isValidTapCount` treats as nothing to check.",
+        "`checkTapCount` wraps `isValidTapCount` with the 409 response and a log line. The log line records the tag, the stored count, and the request's count, so either a real clone attempt or a legitimate device that genuinely drifted leaves a trail.",
+        "`recordTapCountBestEffort` calls `recordTapCount` and swallows any error, logging it instead. A write failure here must not stop the tap from resolving — the same resilience rule the handler already applies to the `claimPerformer` call just above it.",
+        "The now-stale `count validation` TODO comment is removed here too. The `geo validation` TODO beside it is untouched; that check is still not built."
+      ],
+      "slices": [
+        {
+          "path": "src/functions/performer-library/patchPerformer/index.ts",
+          "hunks": [0, 1, 2],
+          "note": "the import, the three new helper functions, and the removed TODO line"
+        }
+      ]
+    },
+    {
+      "id": "wiring-the-check-into-the-tap-flow",
+      "title": "Where the check and the write sit in the request",
+      "body": [
+        "The count check runs right after the hash check succeeds, and before the tap claims the tag for the tapping user. By that point the request has already proven it holds a valid hash for this specific tag, so a count failure can get its own 409 instead of the hash check's generic 404 — there is no tag-ID-probing risk left to guard against at this point.",
+        "The write happens after the ownership claim, alongside it. Both are best-effort side effects of a successful tap, and neither one blocks the response that resolves the tag's content."
+      ],
+      "slices": [
+        {
+          "path": "src/functions/performer-library/patchPerformer/index.ts",
+          "hunks": [3, 4],
+          "note": "the two call sites this step's helpers are used from"
+        }
+      ]
+    },
+    {
+      "id": "teaching-the-mock-a-new-condition-shape",
+      "title": "The DynamoDB test double learns OR, comparison, and aliasing",
+      "body": [
+        "The app-level tests for `patchPerformer` fake DynamoDB with an in-memory double, not a mock of the handler's own code, so the real handler and the real `src/db/performers.ts` run against it. `recordTapCount`'s `ConditionExpression` uses three things that double did not understand yet: a top-level `OR`, a `:placeholder > field` comparison, and an `ExpressionAttributeNames` alias.",
+        "`evalCondition` in `expressions.ts` now splits a condition on `OR` and accepts it if either side is true, adds a `>` comparison that treats a missing or non-numeric field as false (matching real DynamoDB's own behavior), and resolves every field name through the alias map before it looks the field up.",
+        {
+          "note": "Without this, the double would throw `Unhandled ConditionExpression` on every call to `recordTapCount`, by design — its own doc comment says an unsupported shape should fail loudly rather than silently no-op. That failure is what surfaced the gap."
+        }
+      ],
+      "slices": [
+        {
+          "path": "src/functions/performer-library/msw/expressions.ts",
+          "hunks": "all"
+        },
+        {
+          "path": "src/functions/performer-library/msw/dynamodbServer.ts",
+          "hunks": "all",
+          "note": "threads ExpressionAttributeNames through to evalCondition, and updates the file's own doc comment to list the new call path"
+        }
+      ]
+    },
+    {
+      "id": "the-tests",
+      "title": "What the new tests pin down",
+      "body": [
+        "The app test adds six cases to `patchPerformer`'s existing suite: a missing count, a tag with no stored count yet, a normal forward tap, a backward tap inside the window that must not move the stored value, and one rejection in each direction.",
+        "Each case sends a real, valid hash alongside the count, generated with the same `generateHash` helper the hash-validation suite already uses, so the count check is the only thing under test.",
+        "`nfc/util.test.ts` adds five direct cases for `isValidTapCount`'s boundary: exactly 10 away accepts, 11 away rejects, and either side missing accepts."
+      ],
+      "slices": [
+        {
+          "path": "src/functions/performer-library/patchPerformer/index.app.test.ts",
+          "hunks": "all"
+        },
+        { "path": "src/nfc/util.test.ts", "hunks": "all" }
+      ]
+    },
+    {
+      "id": "the-rest",
+      "title": "The rest",
+      "body": [
+        "Nothing below is part of this change. `package.json` and `yarn.lock` differ only because this branch and its base (`SWPBL-262355-hash-validation`) each carry their own copy of the same automated version-bump and dependency-update commits, with different commit hashes for identical content — a history artifact of the two branches, not a real edit in this PR."
+      ],
+      "slices": [
+        {
+          "path": "package.json",
+          "hunks": "all",
+          "note": "base-branch history noise, not a change made by this PR"
+        },
+        {
+          "path": "yarn.lock",
+          "hunks": "all",
+          "note": "base-branch history noise, not a change made by this PR"
+        }
+      ]
+    }
+  ]
+}

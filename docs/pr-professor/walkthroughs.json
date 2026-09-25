@@ -1,5 +1,19 @@
 [
   {
+    "pr": 93,
+    "repo": "Sonos-Inc/performer-library-service",
+    "title": "SWPBL-262356 Add tap count validation to patchPerformer",
+    "author": "andrewgoodnoughsonos",
+    "baseRef": "SWPBL-262355-hash-validation",
+    "url": "https://github.com/Sonos-Inc/performer-library-service/pull/93",
+    "generated": "2026-09-25T19:00:00Z",
+    "steps": 8,
+    "page": "performer-library-service/pr-93.html",
+    "files": 10,
+    "additions": 321,
+    "deletions": 263
+  },
+  {
     "pr": 599,
     "repo": "Sonos-Inc/player-connect-swift",
     "title": "PMA-32974: [CloudControl]: 2/4 Shared MFE websocket (CloudSocketHub, opener, per-connection transport)",
