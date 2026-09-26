@@ -1,5 +1,19 @@
 [
   {
+    "pr": 610,
+    "repo": "Sonos-Inc/player-connect-swift",
+    "title": "PMA-34845: [code-gen]: Check cloud command and subscription availability against the cloud OAS",
+    "author": "PeterVacekSonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/610",
+    "generated": "2026-09-26T12:00:00Z",
+    "steps": 8,
+    "page": "player-connect-swift/pr-610.html",
+    "files": 9,
+    "additions": 323,
+    "deletions": 2
+  },
+  {
     "pr": 93,
     "repo": "Sonos-Inc/performer-library-service",
     "title": "SWPBL-262356 Add tap count validation to patchPerformer",

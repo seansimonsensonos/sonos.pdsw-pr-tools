@@ -1,0 +1,286 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/player-connect-swift",
+  "pr": 610,
+  "title": "PMA-34845: [code-gen]: Check cloud command and subscription availability against the cloud OAS",
+  "author": "PeterVacekSonos",
+  "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/610",
+  "baseRef": "main",
+  "headRef": "topic/PMA-34845-cloud-check-oas",
+  "baseSha": "e317bbf957a52fd61597dcb68dd45019fb8b0321",
+  "headSha": "5486ff8dc2879a3e5ec3966856b13ef9e3998f53",
+  "changedFiles": 9,
+  "generated": "2026-09-26T12:00:00Z",
+  "steps": [
+    {
+      "id": "overview",
+      "title": "The cloud OAS becomes the source for what the cloud serves",
+      "covers": "the problem, the shape of the change, and how it compares with #611",
+      "body": [
+        "Cloud control needs to refuse a command that the cloud socket does not serve. Today the only record of that is hand-written policy and field observation. This PR derives the answer from the checked-in cloud OAS, so Swift and Kotlin can share one generated source.",
+        "The Muse API tooling generates the cloud OAS. It leaves out every command marked `service=\"player\"`. The marking is per command, not per namespace: `portableSurrounds` exposes three reads to the cloud and keeps its subscribe, unsubscribe and 13 other commands LAN-only. So the check has to work per command name, and subscriptions need their own per-namespace answer.",
+        "The change has three parts:",
+        {
+          "list": [
+            "The existing cloud codegen pass collects, per namespace, the Muse command names and whether the namespace has a subscribe operation. It does this before the generator strips subscriptions.",
+            "A new Mustache template writes that data to `CloudOas.swift` in `MuseV1Models` and `MuseV3Models`: two `package` constants per version.",
+            "`CommandProtocol.isInCloudOas` in `MuseTransport` looks a command up in the table for its API version."
+          ]
+        },
+        "Nothing calls `isInCloudOas` yet, so the PR changes no runtime behaviour. The first caller is `validateSocket` in #598 or a follow-up. No existing generated file changes, and `Package.swift` does not change.",
+        {
+          "svg": "<svg viewBox=\"0 0 720 250\" xmlns=\"http://www.w3.org/2000/svg\"><defs><marker id=\"a\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path class=\"d-head\" d=\"M0,0 L10,5 L0,10 z\"/></marker></defs><text class=\"d-cap\" x=\"10\" y=\"18\">CODEGEN (./gradlew generateV1 / generateV3, cloud pass)</text><rect class=\"d-box\" x=\"10\" y=\"30\" width=\"170\" height=\"56\" rx=\"6\"/><text class=\"d-label\" x=\"24\" y=\"54\">cloud-oas-vN.json</text><text class=\"d-sub\" x=\"24\" y=\"72\">checked in</text><rect class=\"d-add\" x=\"230\" y=\"30\" width=\"210\" height=\"56\" rx=\"6\"/><text class=\"d-label\" x=\"244\" y=\"54\">collateCloudOas</text><text class=\"d-sub\" x=\"244\" y=\"72\">before subscription strip</text><rect class=\"d-add\" x=\"490\" y=\"30\" width=\"220\" height=\"56\" rx=\"6\"/><text class=\"d-label\" x=\"504\" y=\"54\">CloudOas.mustache</text><text class=\"d-sub\" x=\"504\" y=\"72\">map to list for Mustache</text><line class=\"d-arrow\" x1=\"180\" y1=\"58\" x2=\"228\" y2=\"58\" marker-end=\"url(#a)\"/><line class=\"d-arrow\" x1=\"440\" y1=\"58\" x2=\"488\" y2=\"58\" marker-end=\"url(#a)\"/><line class=\"d-rule\" x1=\"10\" y1=\"110\" x2=\"710\" y2=\"110\"/><text class=\"d-cap\" x=\"10\" y=\"134\">SWIFT PACKAGE</text><rect class=\"d-add\" x=\"490\" y=\"146\" width=\"220\" height=\"70\" rx=\"6\"/><text class=\"d-label\" x=\"504\" y=\"170\">CloudOasV1 / CloudOasV3</text><text class=\"d-sub\" x=\"504\" y=\"188\">commandsByNamespace</text><text class=\"d-sub\" x=\"504\" y=\"204\">subscriptionNamespaces</text><rect class=\"d-add\" x=\"230\" y=\"146\" width=\"210\" height=\"70\" rx=\"6\"/><text class=\"d-label\" x=\"244\" y=\"170\">isInCloudOas</text><text class=\"d-sub\" x=\"244\" y=\"188\">CommandProtocol extension</text><text class=\"d-sub\" x=\"244\" y=\"204\">MuseTransport, internal</text><rect class=\"d-box\" x=\"10\" y=\"146\" width=\"170\" height=\"70\" rx=\"6\"/><text class=\"d-label\" x=\"24\" y=\"170\">validateSocket</text><text class=\"d-sub\" x=\"24\" y=\"188\">#598 or follow-up</text><text class=\"d-sub\" x=\"24\" y=\"204\">not in this PR</text><line class=\"d-arrow\" x1=\"600\" y1=\"86\" x2=\"600\" y2=\"144\" marker-end=\"url(#a)\"/><line class=\"d-arrow\" x1=\"490\" y1=\"181\" x2=\"442\" y2=\"181\" marker-end=\"url(#a)\"/><line class=\"d-arrow\" x1=\"230\" y1=\"181\" x2=\"182\" y2=\"181\" marker-end=\"url(#a)\"/><text class=\"d-sub\" x=\"10\" y=\"242\">Green boxes are new in this PR. Arrows show data flow.</text></svg>"
+        },
+        {
+          "heading": "Compared with #611"
+        },
+        "[#611](https://github.com/Sonos-Inc/player-connect-swift/pull/611) answers the same question in a different shape: each generated command carries a stored `isInCloudOas` Bool, set by codegen. Only one of the two PRs lands. Step 7 sets the two side by side. In short, #610 adds two generated files and no public API. #611 regenerates 207 API files, adds a public stored property to `Command`, and couples the LAN codegen pass to the cloud spec.",
+        {
+          "glossary": [
+            {
+              "term": "OAS",
+              "def": "OpenAPI specification. The repo checks in two per Muse version: `oas-vN.json` for the LAN and `cloud-oas-vN.json` for the cloud."
+            },
+            {
+              "term": "cloud OAS",
+              "def": "`muse-generator/cloud-oas-v1.json` and `cloud-oas-v3.json`. The Muse API tooling generates them and leaves out every command marked `service=\"player\"`."
+            },
+            {
+              "term": "cloud pass",
+              "def": "The codegen run with `isCloud` set to true. It generates the `+Cloud+` API files from the cloud OAS. The local pass generates the LAN API files from the LAN OAS."
+            },
+            {
+              "term": "summary",
+              "def": "The OAS operation summary. The generator uses it as the Muse command name, except for settings groups."
+            },
+            {
+              "term": "settings group",
+              "def": "Settings V2 endpoints. The OAS has one endpoint per group, with summaries such as `getSettingsGroupAudio`. The Muse command name is `getSettingsGroup`, and the group name goes in the body."
+            },
+            {
+              "term": "cloud-control seam",
+              "def": "The marker the cloud-control work uses in doc comments for code that exists for the cloud path."
+            },
+            {
+              "term": "V1 / V3",
+              "def": "The Muse API version. A command's version is the major of `availableSince`, and V1 when `availableSince` is absent."
+            }
+          ]
+        },
+        {
+          "steplist": true
+        },
+        {
+          "filemap": true
+        }
+      ],
+      "slices": []
+    },
+    {
+      "id": "generator-collect",
+      "title": "The cloud pass records commands and subscription namespaces before it strips subscriptions",
+      "covers": "MuseSwiftGenerator.java: registration, the collect call, and the collect step",
+      "body": [
+        "The first hunk registers `CloudOas.mustache` as a supporting file, but only when `isCloud` is true. So only the cloud pass writes `CloudOas.swift`. The local pass does not produce or touch it.",
+        "The second hunk calls `collateCloudOas` inside `postProcessOperationsWithModels`, once per API class. The position matters. The next line removes subscribe and unsubscribe from the operation list, because `MuseTransport` builds those commands itself. The collect call must come first, or no subscription namespace would ever be recorded.",
+        "The third hunk is the collect step. For each operation of a non-UPnP namespace:",
+        {
+          "list": [
+            "`subscribe` adds the namespace to the subscription set.",
+            "`unsubscribe` is skipped. The subscription set already answers for it.",
+            "Every other operation adds its Muse command name under the namespace. For a settings group, that is `getSettingsGroup` or `updateSettingsGroup`, the same name `addMuseCommandName` writes into `x-muse-command`."
+          ]
+        },
+        "The namespace comes from `toNamespace(classname)`, which takes the part after the last `+` and lower-camel-cases it. So `PlayerTarget+Cloud+PortableSurrounds` and `HouseholdTarget+Cloud+PortableSurrounds` both land under `portableSurrounds`. The table is per namespace, not per target.",
+        "UPnP namespaces are skipped by prefix. The cloud OAS lists `playback-control-all` for every UPnP operation, so it cannot express the `upnpContentDirectory` refusal. That policy stays hand-written in `CloudCommandPolicy.upnpNamespaces`.",
+        "Both sets live in `additionalProperties` as sorted collections, so the generated file is stable across runs. `postProcessSupportingFileData` converts the command map into a list of `{ namespace, commands }`, because Mustache cannot iterate a map."
+      ],
+      "slices": [
+        {
+          "path": "muse-generator/muse_generator_swift/src/main/java/com/sonos/MuseSwiftCodegen/MuseSwiftGenerator.java",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 629,
+            "to": 637
+          },
+          "note": "the collect call is at line 201, one line above the subscription removal; the bar marks the split between subscriptions and commands"
+        }
+      ]
+    },
+    {
+      "id": "template",
+      "title": "One template writes both versions of the table",
+      "covers": "CloudOas.mustache",
+      "body": [
+        "The template emits `package enum CloudOasV{{museVersion}}`, so one file serves V1 and V3. Both constants are `package`, not `public`. They are visible to `MuseTransport` in the same package and not to app code.",
+        "The header comment says `Generated by openapi-generator`, like the other support files. A hand edit to the output is lost on the next `generateV1` or `generateV3` run."
+      ],
+      "slices": [
+        {
+          "path": "muse-generator/muse_generator_swift/src/main/resources/muse-swift/CloudOas.mustache",
+          "hunks": "all"
+        }
+      ]
+    },
+    {
+      "id": "generated-output",
+      "title": "The generated tables for V1 and V3",
+      "covers": "the two CloudOas.swift files",
+      "body": [
+        "V3 is small enough to read in full: 7 namespaces and 3 subscription namespaces. `portableSurrounds` has exactly the three reads, and it is absent from `subscriptionNamespaces`. That is the `service=\"player\"` case from the Overview.",
+        "V1 has 53 namespaces. Across both versions the table holds 322 commands in 60 namespaces, plus 39 subscription namespaces. The PR description says a direct parse of both cloud OAS files gives the same data.",
+        "In V1, `settings` lists `getSettingsGroup` and `updateSettingsGroup` once, not per group. The cloud OAS today has every settings group the LAN OAS has. The LAN V1 OAS has 4 groups; the cloud V1 OAS has those 4 and 11 more. So the collapse loses no information today. It would matter only if the cloud dropped a group that the LAN keeps.",
+        "`settings` also lists `subscribePlayerSettings` and `unsubscribePlayerSettings` as commands. Those are ordinary operations with their own names, not the `subscribe` operation, so this is correct."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseV3Models/SupportFiles/CloudOas.swift",
+          "hunks": "all"
+        },
+        {
+          "path": "Sources/MuseV1Models/SupportFiles/CloudOas.swift",
+          "hunks": "all",
+          "note": "53 namespaces; skim for shape, the test pins specific entries"
+        }
+      ]
+    },
+    {
+      "id": "runtime-check",
+      "title": "isInCloudOas looks a command up by version, namespace and name",
+      "covers": "CommandProtocol+CloudOas.swift in MuseTransport",
+      "body": [
+        "The check is a computed property on `CommandProtocol`, so it answers for any command object, generated or hand-built. It is `internal` to `MuseTransport`: no public API changes.",
+        "It picks the table by `availableSince?.major == 3`, else V1. `Command.url(to:relativeTo:)` uses `availableSince?.major ?? 1` for the URL, so the two agree for V1 and V3. A command built by hand without `availableSince` counts as V1 in both places.",
+        "Subscribe and unsubscribe are matched by namespace only. Every other command is matched by namespace and Muse command name. A namespace missing from the table reads `false`, so an unknown command fails closed.",
+        "UPnP commands always read `false`, because the generator skipped UPnP namespaces. A caller has to test `isUpnp` before it relies on this property. The `validateSocket` sketch in the PR description does that."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/CloudControl/CommandProtocol+CloudOas.swift",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 17,
+            "to": 23
+          }
+        }
+      ]
+    },
+    {
+      "id": "tests",
+      "title": "The tests pin the collect step and the checked-in OAS content",
+      "covers": "MuseSwiftGeneratorTest.java and CloudRoutingTests.swift",
+      "body": [
+        "The Java tests drive `collateCloudOas` with fake operation lists. The first test feeds five API classes and checks the whole result:",
+        {
+          "list": [
+            "subscribe and unsubscribe do not appear as commands;",
+            "a namespace with only subscribe and unsubscribe (`timers`) lands in the subscription set and not in the command map;",
+            "settings-group summaries collapse to `getSettingsGroup` and `updateSettingsGroup`;",
+            "the UPnP class contributes nothing;",
+            "the template data is a sorted list of `{ namespace, commands }`."
+          ]
+        },
+        "The second test checks that a local run records nothing, including in the template data.",
+        "The Swift test runs against the real generated tables. It covers a served and a LAN-only subscription, a served and a LAN-only command in the same namespace (`portableSurrounds`), and the V1 fallback when `availableSince` is absent. Because it reads the real tables, an OAS bump that changes cloud exposure fails it. The fix then is to regenerate and update the test, which is the intent."
+      ],
+      "slices": [
+        {
+          "path": "muse-generator/muse_generator_swift/src/test/java/com/sonos/MuseSwiftCodegen/MuseSwiftGeneratorTest.java",
+          "hunks": [
+            1
+          ],
+          "focus": {
+            "side": "new",
+            "from": 87,
+            "to": 107
+          }
+        },
+        {
+          "path": "Tests/MuseTransportTests/CloudRoutingTests.swift",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 62,
+            "to": 74
+          }
+        }
+      ]
+    },
+    {
+      "id": "compare-611",
+      "title": "How this compares with #611",
+      "covers": "the same question answered as a flag on each generated command",
+      "body": [
+        "[#611](https://github.com/Sonos-Inc/player-connect-swift/pull/611) is the alternative to this PR. The substance of #611 is commit [74ebc82f](https://github.com/Sonos-Inc/player-connect-swift/pull/611/commits/74ebc82fff1e1aa6f31d5c13d1b0e90e25aab9ec). Its second commit carries 207 regenerated API files. The notes below come from reading that commit at head `76f83614`. The diff panes on this page show #610 only.",
+        {
+          "heading": "What #611 does"
+        },
+        {
+          "list": [
+            "The local codegen pass reads the cloud spec next to the LAN spec. `build.gradle.kts` declares it as an input of the local task.",
+            "`addIsInCloudOas` sets `x-in-cloud-oas` on each operation. The cloud pass sets it true for every operation. The local pass looks up `namespace.summary` in the cloud spec, so each settings group is matched on its own.",
+            "`api.mustache` passes the value into `Command(...)` and emits `public static let is<Command>InCloudOas` next to `is<Command>Supported`.",
+            "`Command` gains a stored `public let isInCloudOas: Bool`, defaulted to `false` on both initialisers. `with(globalAuthorization:)` carries it.",
+            "`CloudOas.swift` keeps only `subscriptionNamespaces`. `subscribe` and `unsubscribe` set the flag from it through `VersionedNamespace.isSubscriptionInCloudOas`.",
+            "The two hand-built commands with a generated twin pass the static: `getHistoryFix` and `Client+UserSettings`."
+          ]
+        },
+        {
+          "svg": "<svg viewBox=\"0 0 720 150\" xmlns=\"http://www.w3.org/2000/svg\"><defs><marker id=\"b\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path class=\"d-head\" d=\"M0,0 L10,5 L0,10 z\"/></marker></defs><text class=\"d-cap\" x=\"10\" y=\"18\">#611: LOCAL PASS READS BOTH SPECS</text><rect class=\"d-box\" x=\"10\" y=\"30\" width=\"150\" height=\"44\" rx=\"6\"/><text class=\"d-label\" x=\"22\" y=\"57\">oas-vN.json</text><rect class=\"d-box\" x=\"10\" y=\"86\" width=\"150\" height=\"44\" rx=\"6\"/><text class=\"d-label\" x=\"22\" y=\"113\">cloud-oas-vN.json</text><rect class=\"d-add\" x=\"210\" y=\"50\" width=\"170\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"222\" y=\"76\">addIsInCloudOas</text><text class=\"d-sub\" x=\"222\" y=\"94\">namespace.summary</text><rect class=\"d-add\" x=\"430\" y=\"50\" width=\"280\" height=\"60\" rx=\"6\"/><text class=\"d-label\" x=\"442\" y=\"76\">207 generated API files</text><text class=\"d-sub\" x=\"442\" y=\"94\">isInCloudOas: literal, static</text><line class=\"d-arrow\" x1=\"160\" y1=\"52\" x2=\"208\" y2=\"70\" marker-end=\"url(#b)\"/><line class=\"d-arrow\" x1=\"160\" y1=\"108\" x2=\"208\" y2=\"90\" marker-end=\"url(#b)\"/><line class=\"d-arrow\" x1=\"380\" y1=\"80\" x2=\"428\" y2=\"80\" marker-end=\"url(#b)\"/></svg>"
+        },
+        {
+          "heading": "Where the two differ"
+        },
+        {
+          "list": [
+            "**Where the answer lives.** #610 keeps it in a lookup table and computes it per call. #611 stores it on each `Command`. Both are cheap; neither is on a hot path.",
+            "**Generated churn.** #610 adds two generated files and changes none. #611 regenerates 207 API files (+4,490/−898).",
+            "**Spec coupling.** In #610 the local and cloud passes stay independent. In #611 a cloud OAS bump regenerates LAN API files, so the two specs have to move together.",
+            "**API surface.** #610 adds an internal computed property. #611 adds a public stored property, a defaulted initialiser parameter, and one public static per generated command. All additive and source-compatible.",
+            "**Hand-built commands.** #610 answers for any command from its namespace and name, but a V3 command built without `availableSince` is looked up in the V1 table. #611 reads `false` unless the author passes the generated static, so it fails closed.",
+            "**Settings-group granularity.** #610 collapses groups to `getSettingsGroup`. #611 matches each group endpoint. The output is the same today, because the cloud V1 OAS has every LAN settings group.",
+            "**Protocol reach.** #610 extends `CommandProtocol`. #611 adds the property to `Command` only; `CommandProtocol` is unchanged.",
+            "**Kotlin port.** #610 needs the same collect step and a `.kt` template. #611 needs the local-pass change as well."
+          ]
+        },
+        {
+          "heading": "Where they agree"
+        },
+        "Both keep a generated subscription table, because `subscribe` and `unsubscribe` are built from a namespace name at runtime. Both fail closed for a command they do not know. Both leave UPnP to the hand-written policy.",
+        "For the hand-built commands in the tree at #610's head, both give the same answer. `getHistory` reads `true`. User-target `getSettings` and the legacy REST `explicitContentFiltering` setter in `RestrictedAdminSettingsRoot` read `false`. The last one is not in the cloud V1 table, and #611 does not pass it a flag.",
+        {
+          "note": "Open point for the choice: with #610, a future hand-built V3 command must set `availableSince`, or the check reads the V1 table. With #611, it must pass the generated static, or the check reads `false`. Each design has one rule a hand-built command must follow."
+        }
+      ],
+      "slices": []
+    },
+    {
+      "id": "the-rest",
+      "title": "The rest",
+      "body": [
+        "Nothing below changes behaviour. It is here so the walkthrough covers the whole diff."
+      ],
+      "slices": [
+        {
+          "path": "README.md",
+          "hunks": "all",
+          "note": "documents CloudOas.swift, and that generateV1 and generateV3 need separate Gradle invocations"
+        },
+        {
+          "path": "muse-generator/muse_generator_swift/README.md",
+          "hunks": "all",
+          "note": "adds the new collateCloudOas tests to the documented test filter"
+        },
+        {
+          "path": "muse-generator/muse_generator_swift/src/test/java/com/sonos/MuseSwiftCodegen/MuseSwiftGeneratorTest.java",
+          "hunks": [
+            0
+          ],
+          "note": "imports for the new tests"
+        }
+      ]
+    }
+  ]
+}

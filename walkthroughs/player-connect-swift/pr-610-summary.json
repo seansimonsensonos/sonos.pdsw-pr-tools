@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/player-connect-swift",
+  "pr": 610,
+  "title": "PMA-34845: [code-gen]: Check cloud command and subscription availability against the cloud OAS",
+  "author": "PeterVacekSonos",
+  "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/610",
+  "baseRef": "main",
+  "headRef": "topic/PMA-34845-cloud-check-oas",
+  "baseSha": "e317bbf957a52fd61597dcb68dd45019fb8b0321",
+  "headSha": "5486ff8dc2879a3e5ec3966856b13ef9e3998f53",
+  "changedFiles": 9,
+  "fetchedFiles": 9,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "README.md",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/CloudControl/CommandProtocol+CloudOas.swift",
+      "status": "added",
+      "additions": 25,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseV1Models/SupportFiles/CloudOas.swift",
+      "status": "added",
+      "additions": 106,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseV3Models/SupportFiles/CloudOas.swift",
+      "status": "added",
+      "additions": 27,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/MuseTransportTests/CloudRoutingTests.swift",
+      "status": "modified",
+      "additions": 26,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "muse-generator/muse_generator_swift/README.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "muse-generator/muse_generator_swift/src/main/java/com/sonos/MuseSwiftCodegen/MuseSwiftGenerator.java",
+      "status": "modified",
+      "additions": 52,
+      "deletions": 0,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "muse-generator/muse_generator_swift/src/main/resources/muse-swift/CloudOas.mustache",
+      "status": "added",
+      "additions": 23,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "muse-generator/muse_generator_swift/src/test/java/com/sonos/MuseSwiftCodegen/MuseSwiftGeneratorTest.java",
+      "status": "modified",
+      "additions": 57,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    }
+  ]
+}
