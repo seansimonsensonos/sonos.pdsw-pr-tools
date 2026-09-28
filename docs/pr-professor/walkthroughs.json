@@ -1,5 +1,19 @@
 [
   {
+    "pr": 49214,
+    "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+    "title": "SWPBL-275243: Move DPMoreInfo, zone config bits and two stringifiers into utility components",
+    "author": "NicholasManiskassonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/49214",
+    "generated": "2026-09-28T12:00:00Z",
+    "steps": 13,
+    "page": "pdsw-sonos-controller-player-s2/pr-49214.html",
+    "files": 96,
+    "additions": 876,
+    "deletions": 641
+  },
+  {
     "pr": 610,
     "repo": "Sonos-Inc/player-connect-swift",
     "title": "PMA-34845: [code-gen]: Check cloud command and subscription availability against the cloud OAS",

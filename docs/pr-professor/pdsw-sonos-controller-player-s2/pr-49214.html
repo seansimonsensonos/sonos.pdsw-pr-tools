@@ -1,0 +1,1106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>PR Professor</title>
+<style>
+:root {
+  --surface: #fcfcfb;
+  --plane: #f9f9f7;
+  --ink: #0b0b0b;
+  --ink2: #52514e;
+  --muted: #898781;
+  --rule: #e4e3de;
+  --grid: #e1e0d9;
+  --good: #0ca30c;
+  --warning: #fab219;
+  --serious: #ec835a;
+  --critical: #d03b3b;
+  --serious-ink: #a4451c;
+  --critical-ink: #a52a2a;
+  --accent: #2563a8;
+  --add-bg: #e6ffec;
+  --add-gutter: #ccffd8;
+  --add-ink: #0a5c1f;
+  --del-bg: #ffebe9;
+  --del-gutter: #ffd7d5;
+  --del-ink: #82071e;
+  --hunk-bg: #eef3f9;
+  --hunk-ink: #52514e;
+  --focus-bar: #d9a300;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --surface: #1a1a19;
+    --plane: #0d0d0d;
+    --ink: #ffffff;
+    --ink2: #c3c2b7;
+    --muted: #898781;
+    --rule: #302f2c;
+    --grid: #2c2c2a;
+    --serious-ink: #ec835a;
+    --critical-ink: #f07575;
+    --accent: #7fb0e8;
+    --add-bg: #12261c;
+    --add-gutter: #1b4523;
+    --add-ink: #7ee787;
+    --del-bg: #2b1416;
+    --del-gutter: #5a1d21;
+    --del-ink: #ff9b95;
+    --hunk-bg: #1d2430;
+    --hunk-ink: #a9a8a2;
+    --focus-bar: #b08800;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--plane);
+  color: var(--ink);
+  font: 14px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); }
+code, .mono, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.hidden { display: none !important; }
+
+/* ---------------------------------------------------------------- chrome */
+.top {
+  position: sticky; top: 0; z-index: 30;
+  background: var(--surface);
+  border-bottom: 1px solid var(--rule);
+  padding: 10px 20px;
+}
+.topline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; max-width: 1400px; margin: 0 auto; }
+h1 { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+h1 .prno { color: var(--muted); font-weight: 400; }
+/* The ticket key and the PR number are links, but the heading should still read as a
+   heading: they take its colour and only underline on hover or keyboard focus. */
+h1 a { color: inherit; text-decoration: none; }
+h1 a:hover, h1 a:focus-visible { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.sub { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.spacer { flex: 1 1 auto; }
+button, select, input {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 6px; padding: 3px 9px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid var(--rule); border-radius: 999px; padding: 1px 9px;
+  font-size: 12px; color: var(--ink2); background: var(--surface); white-space: nowrap;
+}
+.chip.add { color: var(--add-ink); }
+.chip.del { color: var(--del-ink); }
+.bar { height: 3px; background: var(--grid); border-radius: 2px; overflow: hidden; max-width: 1400px; margin: 8px auto 0; }
+.bar > i { display: block; height: 100%; background: var(--good); width: 0; transition: width 0.2s; }
+
+/* ---------------------------------------------------------------- layout */
+.shell { display: grid; grid-template-columns: 268px minmax(0, 1fr); gap: 28px; max-width: 1400px; margin: 0 auto; padding: 20px; }
+@media (max-width: 900px) { .shell { grid-template-columns: minmax(0, 1fr); gap: 12px; } .rail { position: static !important; max-height: none !important; } .card > .fh { position: static; } }
+
+.rail { position: sticky; top: calc(var(--topH, 62px) + 14px); align-self: start; max-height: calc(100vh - var(--topH, 62px) - 34px); overflow: auto; font-size: 13px; }
+.rail h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+.rail ol { list-style: none; margin: 0 0 16px; padding: 0; counter-reset: step; }
+.rail li { counter-increment: step; }
+.rail a.st {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px;
+  padding: 5px 8px; border-radius: 6px; color: var(--ink2); text-decoration: none; border-left: 2px solid transparent;
+}
+.rail a.st:hover { background: var(--surface); }
+.rail a.st.on { background: var(--surface); border-left-color: var(--accent); color: var(--ink); font-weight: 500; }
+.rail a.st .n { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.rail a.st.done .n::after { content: "✓"; color: var(--good); }
+.rail a.st.done .n i { display: none; }
+.rail .files { color: var(--muted); font-size: 11.5px; margin: 1px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jump { width: 100%; margin-bottom: 14px; }
+
+/* ---------------------------------------------------------------- panels */
+.panel, .card { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
+.panel { padding: 14px 16px; margin-bottom: 14px; }
+.panel h2 { font-size: 14px; margin: 0 0 8px; }
+.note { border-left: 3px solid var(--accent); padding: 8px 12px; background: var(--surface); border-radius: 0 6px 6px 0; color: var(--ink2); margin: 12px 0; }
+.err { border-left-color: var(--critical); color: var(--critical-ink); }
+.warn { border-left-color: var(--warning); }
+.foot { color: var(--muted); font-size: 12px; border-top: 1px solid var(--rule); margin-top: 24px; padding: 12px 0 40px; }
+pre.cmd { position: relative; background: var(--plane); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; margin: 8px 0; overflow-x: auto; }
+pre.cmd button { position: absolute; right: 6px; top: 6px; }
+
+/* ---------------------------------------------------------------- step */
+.stephead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.stepno { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+h2.title { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; margin: 2px 0 0; }
+.covers { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+.prose p, .prose ul, .prose h3, .prose > .note, .prose pre { max-width: 76ch; }
+.prose p { margin: 12px 0; }
+.prose ul { margin: 12px 0; padding-left: 22px; }
+.prose li { margin: 4px 0; }
+.prose h3 { font-size: 14.5px; margin: 20px 0 6px; }
+.prose pre { background: var(--plane); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; overflow-x: auto; font-size: 12.5px; }
+.prose code { background: var(--plane); border: 1px solid var(--rule); border-radius: 4px; padding: 0 3px; font-size: 12.5px; }
+.prose pre code { background: none; border: 0; padding: 0; }
+dl.gloss { margin: 12px 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; max-width: 76ch; }
+dl.gloss dt { font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+dl.gloss dd { margin: 0; color: var(--ink2); }
+.diagram { margin: 16px 0; overflow-x: auto; }
+.diagram svg { max-width: 100%; height: auto; }
+.diagram .d-box { fill: var(--surface); stroke: var(--rule); }
+.diagram .d-add { fill: var(--add-bg); stroke: var(--add-ink); }
+.diagram .d-del { fill: var(--del-bg); stroke: var(--del-ink); }
+.diagram .d-rule { stroke: var(--rule); fill: none; }
+.diagram .d-arrow { stroke: var(--muted); fill: none; }
+.diagram .d-head { fill: var(--ink2); }
+.diagram .d-label { fill: var(--ink); font: 600 12px ui-sans-serif, system-ui, sans-serif; }
+.diagram .d-sub { fill: var(--muted); font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.diagram .d-cap { fill: var(--ink2); font: 600 11px ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.06em; }
+.nav { display: flex; gap: 8px; align-items: center; margin: 18px 0 0; flex-wrap: wrap; }
+table.map { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 12px 0; }
+table.map th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--rule); padding: 4px 8px 4px 0; }
+table.map td { padding: 3px 8px 3px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+table.map td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.map td code { overflow-wrap: anywhere; }
+table.map td.step { min-width: 190px; }
+table.map .sub { white-space: normal; }
+
+/* ---------------------------------------------------------------- diff */
+.card { margin: 18px 0; overflow: hidden; overflow: clip; }
+.card > .fh {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 7px 10px; background: var(--plane); border-bottom: 1px solid var(--rule);
+  position: sticky; top: calc(var(--topH, 62px) + 2px); z-index: 5;
+}
+.fh .path { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; min-width: 0; overflow-wrap: anywhere; }
+.fh .path .dir { color: var(--muted); }
+.fh .path b { font-weight: 600; }
+.fh details { position: relative; }
+.fh summary { list-style: none; cursor: pointer; border: 1px solid var(--rule); border-radius: 6px; padding: 1px 8px; font-size: 13px; background: var(--surface); color: var(--ink2); }
+.fh summary::-webkit-details-marker { display: none; }
+.fh details[open] > .menu { display: block; }
+.fh .menu {
+  display: none; position: absolute; right: 0; top: 26px; z-index: 20; min-width: 232px;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 5px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+.fh .menu a, .fh .menu button {
+  display: block; width: 100%; text-align: left; padding: 5px 8px; font-size: 13px;
+  color: var(--ink); text-decoration: none; border: 0; background: none; border-radius: 5px;
+}
+.fh .menu a:hover, .fh .menu button:hover { background: var(--plane); }
+.fh .menu hr { border: 0; border-top: 1px solid var(--rule); margin: 4px 2px; }
+.slicenote { padding: 8px 10px; color: var(--ink2); font-size: 13px; border-bottom: 1px solid var(--rule); background: var(--surface); }
+
+table.diff { width: 100%; border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; }
+table.diff td { padding: 0; vertical-align: top; }
+td.ln {
+  width: 1%; min-width: 44px; text-align: right; padding: 0 8px; user-select: none;
+  color: var(--muted); background: var(--plane); border-right: 1px solid var(--grid);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+td.ln a { color: inherit; text-decoration: none; display: block; }
+td.ln a:hover { color: var(--accent); text-decoration: underline; }
+td.tx { padding: 0 10px 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid transparent; }
+tr.add td.tx { background: var(--add-bg); }
+tr.add td.ln { background: var(--add-gutter); color: var(--add-ink); }
+tr.del td.tx { background: var(--del-bg); }
+tr.del td.ln { background: var(--del-gutter); color: var(--del-ink); }
+tr.focus td.tx { border-left-color: var(--focus-bar); }
+tr.hunk td { background: var(--hunk-bg); color: var(--hunk-ink); font-size: 11.5px; padding: 2px 10px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+tr.hunk .sect { color: var(--muted); }
+tr.gap td { background: var(--plane); border-top: 1px solid var(--grid); border-bottom: 1px solid var(--grid); }
+tr.gap button { border: 0; background: none; color: var(--accent); font-size: 11.5px; padding: 2px 10px; width: 100%; text-align: left; font-family: inherit; }
+tr.nonl td { color: var(--muted); font-style: italic; font-size: 11px; padding: 1px 10px; }
+tr.omit td { color: var(--muted); font-size: 11.5px; padding: 2px 10px; background: var(--plane); }
+.pane { padding: 14px 12px; color: var(--ink2); font-size: 13px; }
+.pane .why { color: var(--muted); font-size: 12px; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="topline">
+    <h1><span id="hTitle">PR Professor</span> <span class="prno" id="hPr"></span></h1>
+    <div class="spacer"></div>
+    <span class="chip hidden" id="cState"></span>
+    <span class="chip hidden" id="cChurn"></span>
+    <a class="chip hidden" id="cRepo" target="_blank" rel="noopener"></a>
+    <button id="tokenBtn">Token…</button>
+    <a class="chip" href="../index.html">All walkthroughs</a>
+  </div>
+  <div class="bar"><i id="progBar"></i></div>
+</div>
+
+<div class="shell">
+  <nav class="rail" id="rail"></nav>
+
+  <main id="main">
+    <div class="panel hidden" id="drift"></div>
+    <div class="panel hidden" id="err"></div>
+
+    <div class="panel hidden" id="tokenPanel">
+      <h2>One-time setup</h2>
+      <p>
+        This page reads the GitHub API directly from your browser, so it needs a token of
+        your own. Nothing is stored on a server — the token stays in this browser's
+        <code>localStorage</code>, and the page can only ever show you what you can already
+        see on GitHub. It is the same token the PR dashboards use.
+      </p>
+      <p>If you have the <code>gh</code> CLI set up, this is the whole thing — run it, then paste the output below:</p>
+      <pre class="cmd"><code>gh auth token</code><button id="copyCmd">Copy</button></pre>
+      <p class="sub">A classic token needs the <code>repo</code> scope. A fine-grained token needs this repository granted, with Contents and Pull requests set to Read.</p>
+      <div class="nav">
+        <input type="password" id="tokenInput" placeholder="ghp_… / github_pat_…" autocomplete="off" spellcheck="false" style="width:min(340px,100%)">
+        <button id="tokenSave" class="primary">Save</button>
+        <button id="tokenClear">Clear</button>
+        <span class="sub" id="tokenState"></span>
+      </div>
+    </div>
+
+    <div id="step"></div>
+    <div class="foot" id="foot"></div>
+  </main>
+</div>
+
+<script>
+"use strict";
+
+/* The walkthrough is injected at publish time by scripts/inject.py. */
+const WALKTHROUGH = {"schema":1,"repo":"Sonos-Inc/pdsw-sonos-controller-player-s2","pr":49214,"title":"SWPBL-275243: Move DPMoreInfo, zone config bits and two stringifiers into utility components","author":"NicholasManiskassonos","url":"https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/49214","baseRef":"main","headRef":"SWPBL-275243_topology_types_to_utility_components","baseSha":"66af2674332430eb6fd6536e0105b88e431742a8","headSha":"addf30717cbb82624bd5ff3568d9c4b6e4f67476","changedFiles":96,"generated":"2026-09-28T12:00:00Z","steps":[{"id":"overview","title":"Four topology types move out of anacapa, and CsvWriter changes how it handles a full buffer","covers":"the problem, the shape of the change, and the terms the rest of the page uses","body":["The new sonos-topology component (SWPBL-275244) needs four things that live in anacapa or sonos-upnp today. This PR moves them into the two utility components, so that sonos-topology can use them without a dependency on anacapa.",{"list":["The MoreInfo parser `RDPMoreInfo` moves from `all/oc/zone/common` to sonos-cxx-utils, as `sonos::DPMoreInfo`.","The `R_ZONE_CONFIG_*` bits move from sonos-upnp's `common.h` to a new sonos-mini-utils header, `zone_config.h`.","`RZPOrientationHelper::orientationToString` and `RRCMediaRenderer::getSonarStateAsString` become free C functions in sonos-mini-utils, beside their enums in `dp_protocol_enums.h`.","`RZPOrientation` becomes `ZPOrientation`. The `R_ORIENTATION_*` enumerators keep their prefix."]},"Most of the 96 files are mechanical: the rename, and include fixes. Three changes carry behaviour, and they deserve the most time:",{"list":["`DPMoreInfo` no longer logs. `parseCSV` becomes public, returns false on a rejected element, and hands that element back to the caller.","`CsvWriter::append` no longer loops forever when one byte is left and the next character needs an escape.","`CsvWriter::append` now drops a value that does not fit, instead of cutting it. This change reaches every `CsvWriter` user in the tree, not only MoreInfo."]},"The branch has five commits, and the PR body asks for review one commit at a time. The first commit moves the code unchanged. This page follows the final state of the branch, and it groups the files by topic, not by commit.",{"svg":"<svg viewBox=\"0 0 760 250\" xmlns=\"http://www.w3.org/2000/svg\"><defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path class=\"d-head\" d=\"M0,0 L10,5 L0,10 z\"/><\/marker><\/defs><text class=\"d-cap\" x=\"20\" y=\"22\">BEFORE<\/text><text class=\"d-cap\" x=\"440\" y=\"22\">AFTER<\/text><rect class=\"d-del\" x=\"20\" y=\"36\" width=\"300\" height=\"52\" rx=\"6\"/><text class=\"d-label\" x=\"34\" y=\"58\">anacapa  all/oc/zone/common<\/text><text class=\"d-sub\" x=\"34\" y=\"76\">RDPMoreInfo, dp_moreinfo_gtest<\/text><rect class=\"d-del\" x=\"20\" y=\"100\" width=\"300\" height=\"52\" rx=\"6\"/><text class=\"d-label\" x=\"34\" y=\"122\">anacapa  orientation.h, rc_impl<\/text><text class=\"d-sub\" x=\"34\" y=\"140\">orientationToString, getSonarStateAsString<\/text><rect class=\"d-del\" x=\"20\" y=\"164\" width=\"300\" height=\"52\" rx=\"6\"/><text class=\"d-label\" x=\"34\" y=\"186\">sonos-upnp  common.h<\/text><text class=\"d-sub\" x=\"34\" y=\"204\">R_ZONE_CONFIG_* bits<\/text><rect class=\"d-add\" x=\"440\" y=\"36\" width=\"300\" height=\"52\" rx=\"6\"/><text class=\"d-label\" x=\"454\" y=\"58\">sonos-cxx-utils<\/text><text class=\"d-sub\" x=\"454\" y=\"76\">sonos::DPMoreInfo, CsvWriter fix<\/text><rect class=\"d-add\" x=\"440\" y=\"100\" width=\"300\" height=\"116\" rx=\"6\"/><text class=\"d-label\" x=\"454\" y=\"122\">sonos-mini-utils<\/text><text class=\"d-sub\" x=\"454\" y=\"144\">dp_protocol_enums.h/.c:<\/text><text class=\"d-sub\" x=\"454\" y=\"162\">  orientationToString()<\/text><text class=\"d-sub\" x=\"454\" y=\"180\">  sonarStateToString()<\/text><text class=\"d-sub\" x=\"454\" y=\"202\">zone_config.h<\/text><line class=\"d-arrow\" x1=\"322\" y1=\"62\" x2=\"436\" y2=\"62\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"322\" y1=\"126\" x2=\"436\" y2=\"140\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"322\" y1=\"190\" x2=\"436\" y2=\"198\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"20\" y=\"242\">sonos-topology (SWPBL-275244) will depend only on the right-hand side.<\/text><\/svg>"},{"glossary":[{"term":"MoreInfo","def":"A field of the DeviceProperties service. It is a CSV of `<KEY>:<VALUE>` elements, up to `DP_MORE_INFO_LEN` (511) bytes, and it carries battery state, speaker ID, target room name and the Bluetooth source name. Other players and controllers parse it."},{"term":"DPMoreInfo","def":"The class that parses and writes MoreInfo. It was `RDPMoreInfo` in anacapa."},{"term":"Configuration value","def":"A per-player bit field, stored as a setting and evented in DeviceProperties and ZoneGroupTopology. The `R_ZONE_CONFIG_*` macros name its bits."},{"term":"CsvWriter","def":"The sonos-cxx-utils class that appends escaped values to a fixed-size CSV buffer. `DPMoreInfo::serializeCSV` uses it, and so do about 15 other anacapa files."},{"term":"ZPOrientation","def":"The C enum of player orientations in `dp_protocol_enums.h`. It was `RZPOrientation`."},{"term":"sonos-cxx-utils, sonos-mini-utils","def":"The C++ and the C utility components under `components/`. sonos-topology can depend on them; it cannot depend on anacapa."}]},{"steplist":true},{"filemap":true}],"slices":[]},{"id":"dpmoreinfo-interface","title":"DPMoreInfo gets a namespace, loses copying, and exposes parseCSV","covers":"the new header in sonos-cxx-utils, compared with the header it replaces","body":["Read the new header next to the deleted one. The enum, the key strings and `DP_MORE_INFO_FORMAT` are the same, so the wire format does not change. The differences are in the class shape:",{"list":["The class is `sonos::DPMoreInfo`. It deletes its copy constructor and copy assignment, because it owns `malloc`'d strings. The old class was copyable, and a copy would have freed each string twice.","The parsing constructor `RDPMoreInfo(const char*)` is gone. `parseCSV` replaces it, and it is now public.","`parseCSV` returns false when it rejects an element, and it writes the first rejected element into a buffer that the caller supplies. That lets the caller choose the log category.","`m_values` is zero-initialized in the class body, so the default constructor is `= default`."]},"The doxygen for `MoreInfoKey` now names the readers on other players and on controllers (`SwfObjZonePlayer::getMoreInfoElement()` on `release/controllers`). It also says why new keys go at the end: `serializeCSV` writes in enum order, so a truncated field loses the newest keys first.","Check the `parseCSV` contract closely, because the next step implements it. It says an element longer than `DP_MORE_INFO_LEN` ends the parse, so the elements after it are not set. That was also true of the old code, but the old header did not say it."],"slices":[{"path":"components/sonos-cxx-utils/include/sonos/cxx-utils/dp_moreinfo.h","focus":{"side":"new","from":84,"to":95},"note":"the parseCSV contract is the part that is new"},{"path":"all/oc/zone/common/dp_moreinfo.h","note":"the deleted header, for comparison"}]},{"id":"dpmoreinfo-parse","title":"parseCSV reports the first rejected element instead of logging each one","covers":"the implementation in dp_moreinfo.cxx","body":["Git records `dp_moreinfo.cxx` as a rename, so the diff shows only what changed after the move. Most hunks are the `R` prefix. Two hunks carry behaviour.","The last hunk deletes the `SONOS_LOG` call from `parseKVPair`. The old code logged every element it could not match, under anacapa's `dp_impl` category, at `NOTE`. sonos-cxx-utils no longer needs anacapa's log category for this.","The `parseCSV` hunk changes the loop. The old loop was `while (parseNextCsvValue(...))`, so it stopped silently at the first element that `parseNextCsvValue` could not read. The new loop runs until the end of the string. When `parseNextCsvValue` returns false, the loop records the element as rejected and then stops. `parseNextCsvValue` returns false for two cases: a trailing escape backslash, and an element too long for `rgchKVP`.","So the set of values that the parse stores is the same as before. What changes is what the caller learns: the first rejected element, cut to fit `pRejected`, and a false return.","One edge case is open. An empty element, for example the middle of `a,,b`, makes `parseKVPair(\"\")` return NULL. `parseCSV` then returns false with an empty `pRejected`, so a caller logs `unable to parse MoreInfo element ` with nothing after it. The old code logged an empty string in the same case, so this is not a regression. The doxygen says `pRejected` is empty \"if none was\" rejected, which a reader can misread for this case.","The `serializeCSV` hunk is a rename of `buffer` to `pBuffer` and a comment change. Its behaviour changes only through `CsvWriter`, which the next step covers."],"slices":[{"path":"components/sonos-cxx-utils/src/dp_moreinfo.cxx","hunks":[6,7],"focus":{"side":"new","from":132,"to":166},"note":"the new parse loop, then the deleted log call"},{"path":"components/sonos-cxx-utils/src/dp_moreinfo.cxx","hunks":[0,5],"note":"includes: sonos-logger and sonos-upnp are gone; the constructors are gone"}]},{"id":"csvwriter-append","title":"CsvWriter::append stops at the last byte, and drops a value that does not fit","covers":"commits four and five: a hang fix, and a change of truncation behaviour","body":["This is the hunk with the most risk in the PR. It holds two separate changes.",{"heading":"The hang"},"In the old loop, a comma or backslash with exactly one byte of room left hit `break`. That `break` left the `switch`, not the `while`. Nothing advanced `pszValue` or decreased `lBufLenOutput`, so the loop ran forever. The new code sets `lBufLenOutput = 0` before the `break`, so the `while` condition ends the loop.",{"heading":"Drop, not cut"},"The old code wrote as much of a value as fitted. The new code writes into the buffer, and then checks two things: the separator fitted (`bFits`), and the whole value was consumed (`*pszValue == '\\0'`). If either check fails, it moves `m_lBufPos` back to where the append started, sets `m_bDropped`, and returns 0. Every later append writes nothing until `reset()`.","The PR body gives the reason. A cut value still parses as a real value, so `BattPct:50` cut to `BattPct:5` reads as 5%. A cut could also leave a trailing comma, which reads as an empty last value.",{"note":"This behaviour change is not limited to MoreInfo. `CsvWriter` has about 15 other users in anacapa, for example `avt_impl.cxx`, `shareindex.cxx`, `chsrc.cxx`, `delegated_queue_context.cxx` and `musequeueaddition.cxx`. Each of them now gets a shorter CSV that ends at the last whole value, where before it got a cut last value. For a buffer that is large enough, nothing changes. The PR does not list these callers, and it does not say whether any of them relies on a partial last value or on the return count."},"Two smaller points to check in the hunk:",{"list":["When the separator does not fit, the loop still writes the value into the buffer, past the old end. The rollback then puts the terminator back at `lStartPos`. The bytes after the terminator are stale, but they are inside the buffer.","The first value can now be dropped. Then the CSV is empty, but `DPMoreInfo::serializeCSV` still returns true, because it counts values it held, not values it wrote."]}],"slices":[{"path":"components/sonos-cxx-utils/src/csv.cxx","hunks":[2],"focus":{"side":"new","from":156,"to":182},"note":"the escape case at the last byte, then the fit check and rollback"},{"path":"components/sonos-cxx-utils/src/csv.cxx","hunks":[1],"note":"reset() clears the dropped state"},{"path":"components/sonos-cxx-utils/include/sonos/cxx-utils/csv.h","hunks":[1,2],"note":"the new contract, and the m_bDropped member"}]},{"id":"parsecsv-callers","title":"The two MoreInfo readers log the rejected element under topology","covers":"TopologyDatastoreEntry::isCharging and PortableAttributes","body":["The old code parsed through the constructor, and the log came from inside `parseKVPair`. The two production readers now call `parseCSV` directly and log the rejected element themselves, under `topology`, at `NOTE`.","They log only the element, not the whole CSV. The PR body gives the reason: the CSV can carry a paired phone's name in `BtSrcName`. The rejected element can still be a `BtSrcName` element, so the log does not remove that exposure completely. It limits it to one element.","Two differences from the old logging:",{"list":["The old code logged every unmatched element. The new code logs one line per parse, for the first rejected element.","The category changes from `dp_impl` to `topology`. A log filter or a triage query on the old category text will not match."]},"`topology_portable.h` also drops its include of `dp_impl.h`. It now includes what it uses directly: `dp_moreinfo.h`, `string_sizes.h`, `log.h`, and three standard headers. It changes its guard to `#pragma once`. Some other files got types through that `dp_impl.h` include; the include-fixes step covers them."],"slices":[{"path":"all/oc/zone/common/topology/topology_datastore_entry.cxx","focus":{"side":"new","from":76,"to":83}},{"path":"all/oc/zone/common/topology_portable.h","hunks":[0,1],"focus":{"side":"new","from":37,"to":42}},{"path":"all/oc/zone/common/topology_portable.h","hunks":[2],"note":"the closing #endif goes with the guard"},{"path":"all/oc/zone/common/topology/topology_datastore_entry.h","note":"the old dp_moreinfo.h include becomes string_sizes.h; zone_config.h is now direct"}]},{"id":"dpmoreinfo-writers","title":"The MoreInfo writers change only the type name","covers":"RDPZoneImpl, RZPDeviceProperties and RTopologyImpl","body":["These files hold a `DPMoreInfo`, set values on it, and pass it to `RTopologyImpl::updateLocalMoreInfo`. Every hunk is the include, a `using sonos::DPMoreInfo;`, or `RDPMoreInfo::` becoming `DPMoreInfo::`. No logic changes.","`topology_base.h` forward-declares `sonos::DPMoreInfo` instead of including the header, and `topology_base.cxx` includes it. `dp_impl.h` also sorts one include (`channelmapset.h`), which is noise."],"slices":[{"path":"all/oc/zone/common/dp_impl.h"},{"path":"all/oc/zone/common/dp_impl.cxx"},{"path":"all/oc/zone/zoneplayer/dp_zpimpl.cxx","hunks":[0,1,2,3,4,8,9],"note":"the other hunks are the ZPOrientation rename"},{"path":"all/oc/zone/common/topology/topology_base.h"},{"path":"all/oc/zone/common/topology/topology_base.cxx"}]},{"id":"mini-utils-stringifiers","title":"orientationToString and sonarStateToString become C functions in sonos-mini-utils","covers":"the new dp_protocol_enums.c, and the code it replaces","body":["Both functions now sit beside the enums they name, in `dp_protocol_enums.h`, inside `extern \"C\"`. The new `dp_protocol_enums.c` holds both bodies.","Compare `orientationToString` with the deleted body in `orientation.cxx`. The strings are the same. One case changes: `R_ORIENTATION_VERTICAL_TAG_LEFT` used a runtime `assert` on its length, and it now uses `STATIC_ASSERT` like the others. The strings go into logs, telemetry, the status page and DSP configuration names, so a changed string would matter. None changed.","`sonarStateToString` is the old `getSonarStateAsString` body, unchanged. The doxygen says that `SONARSTATE_SECONDARY_STATE_IGNORED_BY_CR` returns \"INVALID\". That is the old behaviour too, through the `default` case.","`R_ORIENTATION_MAX_STRING_SIZE` moves from `orientation.h` to `dp_protocol_enums.h`. `ZPOrientationHelper` keeps only the two model checks, and it drops the includes that only `orientationToString` needed (`strutils.h`, `sonos_assert.h`, `assert.h`)."],"slices":[{"path":"components/sonos-mini-utils/include/sonos/mini-utils/dp_protocol_enums.h","hunks":[1]},{"path":"components/sonos-mini-utils/src/dp_protocol_enums.c"},{"path":"all/oc/common/src/orientation.cxx","hunks":[0],"focus":{"side":"old","from":23,"to":25},"note":"the deleted body; the runtime assert is on the old side here"},{"path":"all/oc/common/include/orientation.h"},{"path":"all/oc/zone/zoneplayer/rc_impl.cxx","hunks":[2],"note":"the deleted getSonarStateAsString"},{"path":"all/oc/zone/zoneplayer/rc_impl.h"}]},{"id":"zone-config","title":"The zone configuration bits move to their own header","covers":"zone_config.h, and the files that now include it","body":["The three `R_ZONE_CONFIG_*` macros move from sonos-upnp's `common.h` to `sonos/mini-utils/zone_config.h`, with the same values. The new comment names the readers: controllers set `R_ZONE_CONFIG_NAME_AND_ICON` through `SetZoneAttributes`, and other players read the bits from events.","Every file that uses an `R_ZONE_CONFIG_*` macro at the PR head now includes `zone_config.h` directly. I checked this with `git grep` at the head commit: seven users, seven includes. So no file depends on getting the macros through another header."],"slices":[{"path":"components/sonos-mini-utils/include/sonos/mini-utils/zone_config.h"},{"path":"components/sonos-upnp/include/sonos/upnp/common.h"},{"path":"all/oc/zone/common/mod_common.cxx"},{"path":"all/oc/zone/zoneplayer/hdmi_callbacks.cxx"},{"path":"all/oc/zone/zoneplayer/media_player.cxx","note":"also switches to sonarStateToString"},{"path":"all/oc/zone/zoneplayer/gunit/hwevt_action_allowed_gtest.cxx"}]},{"id":"stringifier-callers","title":"Callers switch to the free functions","covers":"every RZPOrientationHelper::orientationToString and getSonarStateAsString call site","body":["Each hunk here replaces `RZPOrientationHelper::orientationToString(x)` with `orientationToString(x)`, or `getSonarStateAsString(x)` with `sonarStateToString(x)`. Where a file used to get the declaration through `orientation.h`, it now includes `dp_protocol_enums.h`.","Some hunks also rename locals to the `psz` prefix, for example `oldOrientation` to `pszOldOrientation` in `hwevt_handler.cxx`. clang-format rewraps several calls because the new name is shorter. None of this changes behaviour.","`topology_objects.cxx` is the one caller that tests the result: it compares with \"UNSUPPORTED\" to reject an unknown orientation from an event. That string did not change, so the check still works."],"slices":[{"path":"all/oc/zone/common/topology/topology_objects.cxx"},{"path":"all/oc/zone/zoneplayer/rc_impl.cxx","hunks":[0,1,3]},{"path":"all/oc/zone/zoneplayer/hwevt_handler.cxx","hunks":[0,1,3,4,6,7]},{"path":"all/oc/zone/zoneplayer/htc_zpimpl.cxx"},{"path":"all/oc/zone/zoneplayer/topology.cxx","hunks":[0,1,4,5]},{"path":"all/oc/zone/zoneplayer/zp.cxx"},{"path":"all/oc/zone/zoneplayer/dsp_voiceSelfTrueplayDataUploader.cxx"},{"path":"all/oc/zone/audio/dsplib/audio/control/dspControlDynamic.cxx"},{"path":"all/oc/zone/test/playbackSim/simulatorconfig.cxx"}]},{"id":"zporientation-rename","title":"RZPOrientation becomes ZPOrientation everywhere","covers":"commit three, a sed rename","body":["Commit three drops the legacy `R` from `RZPOrientation`, `RZPOrientationHelper`, `hasAllowedRZPOrientation` and the test fixture. The enumerators keep `R_ORIENTATION_*`: the PR body says the unprefixed names collide with the `ORIENTATION_INVALID` fault bit and with `HardwareTriggeredAction` values in `hwevt_common.h`.","A `git grep -w` at the head commit finds no remaining `RZPOrientation`, `RZPOrientationHelper`, `RDPMoreInfo` or `getSonarStateAsString`. The rename also reaches `topology_datastore_fields.toml`, which generates code, so check that the generated file picks up `ZPOrientation`. The amd64 and apollo builds in the Testing section would fail if it did not.","Some files in this sweep also change `/// Copyright (c) YYYY-2026, Sonos, Inc.  All rights reserved.` to the `//` house form. That is cosmetic."],"slices":[{"path":"components/sonos-mini-utils/include/sonos/mini-utils/dp_protocol_enums.h","hunks":[0],"note":"copyright line; the typedef rename is in the stringifier step"},{"path":"all/oc/zone/common/topology/topology_datastore_fields.toml","note":"generated-code input"},{"path":"all/oc/zone/zoneplayer/dp_zpimpl.cxx","hunks":[5,6,7]},{"path":"all/oc/zone/zoneplayer/dp_zpimpl.h"},{"path":"all/oc/zone/zoneplayer/hwevt_handler.cxx","hunks":[2,5]},{"path":"all/oc/zone/zoneplayer/hwevt_handler.h"},{"path":"all/oc/zone/zoneplayer/topology.cxx","hunks":[2,3]},{"path":"all/oc/zone/zoneplayer/topology.h"},{"path":"all/oc/zone/zoneplayer/htc_zpimpl.h"},{"path":"all/oc/zone/zoneplayer/dsp_voiceSelfTrueplayDataUploader.h"},{"path":"all/oc/zone/zoneplayer/audiocore.cxx"},{"path":"all/oc/zone/zoneplayer/audiocore.h"},{"path":"all/oc/zone/zoneplayer/sonar_zone_description.h"},{"path":"all/oc/zone/test/playbackSim/userio.cxx"},{"path":"all/oc/zone/test/playbackSim/userio.h"},{"path":"all/oc/zone/audio/devices/chirp_sample_formatter.cxx"},{"path":"all/oc/zone/audio/devices/chirp_sample_formatter.h"},{"path":"all/oc/zone/audio/devices/dac_formatter.cxx","hunks":[1]},{"path":"all/oc/zone/audio/devices/dac_formatter.h"},{"path":"all/oc/zone/audio/devices/hw_sample_output_formatter.cxx"},{"path":"all/oc/zone/audio/devices/hw_sample_output_formatter.h"},{"path":"all/oc/zone/audio/dsplib/audio/control/dspControl.cxx"},{"path":"all/oc/zone/audio/dsplib/audio/control/dspControl.h"},{"path":"all/oc/zone/audio/dsplib/audio/control/dspControlApollo.cxx"},{"path":"all/oc/zone/audio/dsplib/audio/control/dspControlApollo.h"},{"path":"all/oc/zone/audio/dsplib/audio/control/dspControlDynamic.h"},{"path":"all/oc/zone/audio/dsplib/audio/control/dspControlEncore.cxx"},{"path":"all/oc/zone/audio/dsplib/audio/control/dspControlEncore.h"},{"path":"all/oc/zone/audio/dsplib/audio/control/dspControlMonaco.cxx"},{"path":"all/oc/zone/audio/dsplib/audio/control/dspControlMonaco.h"},{"path":"all/oc/zone/audio/dsplib/audio/system/dspSystemEncore.cxx"},{"path":"all/oc/zone/audio/dsplib/audio/system/dspSystemEncore.h"},{"path":"all/oc/zone/audio/dsplib/audio/system/dspSystemHTChProc.cxx"},{"path":"all/oc/zone/audio/dsplib/audio/system/dspSystemHTChProc.h"},{"path":"all/oc/zone/audio/hometheater/htaudio_chprocessing.cxx","hunks":[1]},{"path":"all/oc/zone/audio/hometheater/htaudio_chprocessing.h"},{"path":"all/oc/zone/audio/hometheater/htaudio_dyn_chprocessing.cxx","hunks":[1]},{"path":"all/oc/zone/audio/hometheater/htaudio_dyn_chprocessing.h"},{"path":"all/oc/zone/audio/playback/audio_playback.cxx"},{"path":"all/oc/zone/audio/playback/audio_playback.h"},{"path":"all/oc/zone/audio/playback/sounddev.cxx"},{"path":"all/oc/zone/audio/playback/sounddev.h"},{"path":"all/oc/zone/audio/trueplay/dsp_sonarInterfaces.h"},{"path":"all/oc/zone/audio/trueplay/trueplay_manager.cxx"},{"path":"all/oc/zone/audio/trueplay/trueplay_manager.h"},{"path":"all/oc/zone/zoneplayer/gunit/topology_gtest.cxx"}]},{"id":"include-fixes","title":"Files that got headers transitively now include them directly","covers":"fallout from the headers that orientation.h and topology_portable.h no longer include","body":["`orientation.h` no longer includes `strutils.h`, which included `sonos_string.h`. The DSP and audio files below use the `literal_strlen` family of macros from `sonos_string.h`, so each one now includes it. `dac_formatter.cxx` adds `<cassert>` for the same reason, after `orientation.h` dropped `assert.h`.","`topology_portable.h` no longer includes `dp_impl.h`. `bt_ctrl.h` now includes `zone_name_changed_event.h`, and `mdns_discovery.cxx` now includes `topology/topology_datastore.h`; both got those through the old chain.","These are compile fixes. The risk is an arch-gated file that also depended on the old chain and that neither the amd64 nor the apollo build compiles. Premerge builds of the other arches answer that."],"slices":[{"path":"all/oc/zone/audio/dsplib/audio/dspStateManager.cxx"},{"path":"all/oc/zone/audio/dsplib/audio/dsp_AIExtractionProcessor.cxx"},{"path":"all/oc/zone/audio/dsplib/audio/dsp_HTLoudness.cxx"},{"path":"all/oc/zone/audio/dsplib/audio/dsp_speechEnhance.cxx"},{"path":"all/oc/zone/audio/hometheater/htaudio_chprocessing.cxx","hunks":[0]},{"path":"all/oc/zone/audio/hometheater/htaudio_dyn_chprocessing.cxx","hunks":[0]},{"path":"all/oc/zone/audio/playback/audio_stream_local.cxx"},{"path":"all/oc/zone/audio/devices/dac_formatter.cxx","hunks":[0]},{"path":"all/oc/zone/bluetooth/bt_ctrl.h"},{"path":"all/oc/zone/common/mdns_discovery.cxx"}]},{"id":"tests","title":"The MoreInfo gunit moves with the class, and CsvWriter gets new expectations","covers":"what the tests pin down, and one test that changed its buffer size","body":["The MoreInfo gunit moves to sonos-cxx-utils. It no longer needs `dp_impl.h`, `topology_base.h` or the `g_pTimedJobManager` global. Three new cases cover `parseCSV`:",{"list":["`InvalidKeys` now also checks which element comes back in `rejected`.","`ParseCSVResult` covers an empty CSV, a known key with no value, an unknown key, a trailing escape backslash, and a `rejected` buffer too small for the element.","`ParseCSVStopsAtLongElement` checks that an element over `DP_MORE_INFO_LEN` ends the parse, and that the element after it is not set."]},{"note":"`OverflowCSV` changes its buffer from 10 bytes to 20 bytes. The old test expected `SPID:{123`, a cut value. With the new `CsvWriter`, a 10-byte buffer gives an empty CSV. The new test uses a size where the first value fits and the second is dropped, so it tests the drop. No test pins the case where the first value does not fit, with `serializeCSV` returning true for an empty CSV."},"`csv_gtest.cxx` changes three existing tests from cut output to dropped output, and adds `escapeAtLastByte` for the hang. The PR body says that test hangs until the meson timeout without the fix.","`orientation_gtest.cxx` and `hp_hmp_selector_gtest.cxx` follow the renames. `setCharging` in the second one now asserts that `parseCSV` succeeds, which it did not check before."],"slices":[{"path":"components/sonos-cxx-utils/gunit/dp_moreinfo_gtest.cxx","focus":{"side":"new","from":164,"to":204}},{"path":"all/oc/zone/common/gunit/dp_moreinfo_gtest.cxx","note":"the old copy; compare OverflowCSV"},{"path":"components/sonos-cxx-utils/gunit/csv_gtest.cxx"},{"path":"all/oc/zone/zoneplayer/gunit/hp_hmp_selector_gtest.cxx"},{"path":"all/oc/common/gunit/orientation_gtest.cxx"}]},{"id":"the-rest","title":"Build wiring","covers":"meson and bitbake changes that follow the moves","body":["Nothing below changes behaviour. sonos-cxx-utils now depends on sonos-defines, because `dp_moreinfo.h` includes `string_sizes.h`. The dependency is in the public `declare_dependency`, which is correct for a header that users include. The Yocto recipe adds the same `DEPENDS`."],"slices":[{"path":"components/sonos-cxx-utils/src/meson.build","note":"adds dp_moreinfo.cxx and sonos-defines"},{"path":"components/sonos-cxx-utils/dependencies/meson.build","note":"declares sonos_defines_dep"},{"path":"components/sonos-cxx-utils/include/sonos/cxx-utils/meson.build","note":"installs dp_moreinfo.h"},{"path":"components/sonos-cxx-utils/gunit/meson.build","note":"adds the dp_moreinfo gunit"},{"path":"components/sonos-cxx-utils/include/sonos/cxx-utils/csv.h","hunks":[0],"note":"copyright line"},{"path":"components/sonos-cxx-utils/src/csv.cxx","hunks":[0],"note":"copyright line"},{"path":"components/sonos-mini-utils/src/meson.build","note":"adds dp_protocol_enums.c"},{"path":"components/sonos-mini-utils/include/sonos/mini-utils/meson.build","note":"installs zone_config.h"},{"path":"all/oc/zone/common/meson.build","note":"drops dp_moreinfo.cxx from anacapa"},{"path":"all/oc/zone/common/gunit/meson.build","note":"drops the old gunit"},{"path":"platforms/yocto/meta-sonos-prop/recipes-core/sonos-cxx-utils/sonos-cxx-utils.bb","note":"DEPENDS on sonos-defines"}]}],"files":[{"filename":"all/oc/common/gunit/orientation_gtest.cxx","status":"modified","additions":11,"deletions":11},{"filename":"all/oc/common/include/orientation.h","status":"modified","additions":11,"deletions":13},{"filename":"all/oc/common/src/orientation.cxx","status":"modified","additions":5,"deletions":62},{"filename":"all/oc/zone/audio/devices/chirp_sample_formatter.cxx","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/audio/devices/chirp_sample_formatter.h","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/audio/devices/dac_formatter.cxx","status":"modified","additions":3,"deletions":1},{"filename":"all/oc/zone/audio/devices/dac_formatter.h","status":"modified","additions":2,"deletions":2},{"filename":"all/oc/zone/audio/devices/hw_sample_output_formatter.cxx","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/audio/devices/hw_sample_output_formatter.h","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/audio/dsplib/audio/control/dspControl.cxx","status":"modified","additions":2,"deletions":2},{"filename":"all/oc/zone/audio/dsplib/audio/control/dspControl.h","status":"modified","additions":6,"deletions":6},{"filename":"all/oc/zone/audio/dsplib/audio/control/dspControlApollo.cxx","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/audio/dsplib/audio/control/dspControlApollo.h","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/audio/dsplib/audio/control/dspControlDynamic.cxx","status":"modified","additions":5,"deletions":8},{"filename":"all/oc/zone/audio/dsplib/audio/control/dspControlDynamic.h","status":"modified","additions":2,"deletions":2},{"filename":"all/oc/zone/audio/dsplib/audio/control/dspControlEncore.cxx","status":"modified","additions":6,"deletions":7},{"filename":"all/oc/zone/audio/dsplib/audio/control/dspControlEncore.h","status":"modified","additions":6,"deletions":6},{"filename":"all/oc/zone/audio/dsplib/audio/control/dspControlMonaco.cxx","status":"modified","additions":2,"deletions":2},{"filename":"all/oc/zone/audio/dsplib/audio/control/dspControlMonaco.h","status":"modified","additions":2,"deletions":2},{"filename":"all/oc/zone/audio/dsplib/audio/dspStateManager.cxx","status":"modified","additions":1,"deletions":0},{"filename":"all/oc/zone/audio/dsplib/audio/dsp_AIExtractionProcessor.cxx","status":"modified","additions":1,"deletions":0},{"filename":"all/oc/zone/audio/dsplib/audio/dsp_HTLoudness.cxx","status":"modified","additions":1,"deletions":0},{"filename":"all/oc/zone/audio/dsplib/audio/dsp_speechEnhance.cxx","status":"modified","additions":2,"deletions":1},{"filename":"all/oc/zone/audio/dsplib/audio/system/dspSystemEncore.cxx","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/audio/dsplib/audio/system/dspSystemEncore.h","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/audio/dsplib/audio/system/dspSystemHTChProc.cxx","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/audio/dsplib/audio/system/dspSystemHTChProc.h","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/audio/hometheater/htaudio_chprocessing.cxx","status":"modified","additions":2,"deletions":1},{"filename":"all/oc/zone/audio/hometheater/htaudio_chprocessing.h","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/audio/hometheater/htaudio_dyn_chprocessing.cxx","status":"modified","additions":2,"deletions":1},{"filename":"all/oc/zone/audio/hometheater/htaudio_dyn_chprocessing.h","status":"modified","additions":2,"deletions":2},{"filename":"all/oc/zone/audio/playback/audio_playback.cxx","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/audio/playback/audio_playback.h","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/audio/playback/audio_stream_local.cxx","status":"modified","additions":1,"deletions":0},{"filename":"all/oc/zone/audio/playback/sounddev.cxx","status":"modified","additions":2,"deletions":2},{"filename":"all/oc/zone/audio/playback/sounddev.h","status":"modified","additions":4,"deletions":4},{"filename":"all/oc/zone/audio/trueplay/dsp_sonarInterfaces.h","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/audio/trueplay/trueplay_manager.cxx","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/audio/trueplay/trueplay_manager.h","status":"modified","additions":2,"deletions":2},{"filename":"all/oc/zone/bluetooth/bt_ctrl.h","status":"modified","additions":1,"deletions":0},{"filename":"all/oc/zone/common/dp_impl.cxx","status":"modified","additions":5,"deletions":2},{"filename":"all/oc/zone/common/dp_impl.h","status":"modified","additions":3,"deletions":3},{"filename":"all/oc/zone/common/dp_moreinfo.h","status":"removed","additions":0,"deletions":91},{"filename":"all/oc/zone/common/gunit/dp_moreinfo_gtest.cxx","status":"removed","additions":0,"deletions":176},{"filename":"all/oc/zone/common/gunit/meson.build","status":"modified","additions":0,"deletions":1},{"filename":"all/oc/zone/common/mdns_discovery.cxx","status":"modified","additions":1,"deletions":0},{"filename":"all/oc/zone/common/meson.build","status":"modified","additions":0,"deletions":1},{"filename":"all/oc/zone/common/mod_common.cxx","status":"modified","additions":1,"deletions":0},{"filename":"all/oc/zone/common/topology/topology_base.cxx","status":"modified","additions":2,"deletions":1},{"filename":"all/oc/zone/common/topology/topology_base.h","status":"modified","additions":5,"deletions":1},{"filename":"all/oc/zone/common/topology/topology_datastore_entry.cxx","status":"modified","additions":13,"deletions":2},{"filename":"all/oc/zone/common/topology/topology_datastore_entry.h","status":"modified","additions":2,"deletions":1},{"filename":"all/oc/zone/common/topology/topology_datastore_fields.toml","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/common/topology/topology_objects.cxx","status":"modified","additions":3,"deletions":4},{"filename":"all/oc/zone/common/topology_portable.h","status":"modified","additions":24,"deletions":14},{"filename":"all/oc/zone/test/playbackSim/simulatorconfig.cxx","status":"modified","additions":4,"deletions":3},{"filename":"all/oc/zone/test/playbackSim/userio.cxx","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/test/playbackSim/userio.h","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/zoneplayer/audiocore.cxx","status":"modified","additions":2,"deletions":2},{"filename":"all/oc/zone/zoneplayer/audiocore.h","status":"modified","additions":2,"deletions":2},{"filename":"all/oc/zone/zoneplayer/dp_zpimpl.cxx","status":"modified","additions":15,"deletions":12},{"filename":"all/oc/zone/zoneplayer/dp_zpimpl.h","status":"modified","additions":2,"deletions":2},{"filename":"all/oc/zone/zoneplayer/dsp_voiceSelfTrueplayDataUploader.cxx","status":"modified","additions":5,"deletions":4},{"filename":"all/oc/zone/zoneplayer/dsp_voiceSelfTrueplayDataUploader.h","status":"modified","additions":2,"deletions":2},{"filename":"all/oc/zone/zoneplayer/gunit/hp_hmp_selector_gtest.cxx","status":"modified","additions":9,"deletions":3},{"filename":"all/oc/zone/zoneplayer/gunit/hwevt_action_allowed_gtest.cxx","status":"modified","additions":2,"deletions":0},{"filename":"all/oc/zone/zoneplayer/gunit/topology_gtest.cxx","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/zoneplayer/hdmi_callbacks.cxx","status":"modified","additions":3,"deletions":1},{"filename":"all/oc/zone/zoneplayer/htc_zpimpl.cxx","status":"modified","additions":3,"deletions":2},{"filename":"all/oc/zone/zoneplayer/htc_zpimpl.h","status":"modified","additions":2,"deletions":2},{"filename":"all/oc/zone/zoneplayer/hwevt_handler.cxx","status":"modified","additions":12,"deletions":13},{"filename":"all/oc/zone/zoneplayer/hwevt_handler.h","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/zoneplayer/media_player.cxx","status":"modified","additions":3,"deletions":1},{"filename":"all/oc/zone/zoneplayer/rc_impl.cxx","status":"modified","additions":7,"deletions":26},{"filename":"all/oc/zone/zoneplayer/rc_impl.h","status":"modified","additions":1,"deletions":3},{"filename":"all/oc/zone/zoneplayer/sonar_zone_description.h","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/zoneplayer/topology.cxx","status":"modified","additions":6,"deletions":6},{"filename":"all/oc/zone/zoneplayer/topology.h","status":"modified","additions":2,"deletions":2},{"filename":"all/oc/zone/zoneplayer/zp.cxx","status":"modified","additions":3,"deletions":7},{"filename":"components/sonos-cxx-utils/dependencies/meson.build","status":"modified","additions":1,"deletions":0},{"filename":"components/sonos-cxx-utils/gunit/csv_gtest.cxx","status":"modified","additions":28,"deletions":12},{"filename":"components/sonos-cxx-utils/gunit/dp_moreinfo_gtest.cxx","status":"added","additions":233,"deletions":0},{"filename":"components/sonos-cxx-utils/gunit/meson.build","status":"modified","additions":1,"deletions":0},{"filename":"components/sonos-cxx-utils/include/sonos/cxx-utils/csv.h","status":"modified","additions":10,"deletions":2},{"filename":"components/sonos-cxx-utils/include/sonos/cxx-utils/dp_moreinfo.h","status":"added","additions":121,"deletions":0},{"filename":"components/sonos-cxx-utils/include/sonos/cxx-utils/meson.build","status":"modified","additions":1,"deletions":0},{"filename":"components/sonos-cxx-utils/src/csv.cxx","status":"modified","additions":55,"deletions":35},{"filename":"components/sonos-cxx-utils/src/dp_moreinfo.cxx","status":"renamed","additions":47,"deletions":37},{"filename":"components/sonos-cxx-utils/src/meson.build","status":"modified","additions":3,"deletions":0},{"filename":"components/sonos-mini-utils/include/sonos/mini-utils/dp_protocol_enums.h","status":"modified","additions":24,"deletions":2},{"filename":"components/sonos-mini-utils/include/sonos/mini-utils/meson.build","status":"modified","additions":1,"deletions":0},{"filename":"components/sonos-mini-utils/include/sonos/mini-utils/zone_config.h","status":"added","additions":16,"deletions":0},{"filename":"components/sonos-mini-utils/src/dp_protocol_enums.c","status":"added","additions":84,"deletions":0},{"filename":"components/sonos-mini-utils/src/meson.build","status":"modified","additions":1,"deletions":0},{"filename":"components/sonos-upnp/include/sonos/upnp/common.h","status":"modified","additions":0,"deletions":5},{"filename":"platforms/yocto/meta-sonos-prop/recipes-core/sonos-cxx-utils/sonos-cxx-utils.bb","status":"modified","additions":1,"deletions":0}]};
+
+const TOKEN_KEY = "prdash_token";       /* shared with index.html and open-prs.html */
+const API = "https://api.github.com";
+const GAP_CHUNK = 20;                   /* lines a gap expander reveals per click */
+
+const W = WALKTHROUGH;
+const PROG_KEY = "prprof_done_" + W.repo + "#" + W.pr;
+
+const state = {
+  cmp: null,          /* the pinned compare payload */
+  prLive: null,       /* live PR metadata, for drift detection */
+  stepIdx: 0,
+  files: new Map(),   /* path -> compare file entry */
+  blobs: new Map(),   /* path -> array of whole-file lines */
+  expand: new Map(),  /* "stepId|path|gapIdx" -> lines revealed */
+  whole: new Set(),   /* "stepId|path" showing the whole file */
+  done: new Set(),
+  loading: false,
+};
+
+const $ = (id) => document.getElementById(id);
+const tok = () => localStorage.getItem(TOKEN_KEY);
+
+/* ------------------------------------------------------------------ text */
+function esc(s) {
+  return String(s === null || s === undefined ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/* Inline formatting only: `code`, **bold**, *italic*, [text](url). Escape first, so
+   the walkthrough can never inject markup into the page. */
+function inline(s) {
+  let out = esc(s);
+  out = out.replace(/`([^`]+)`/g, (_m, c) => "<code>" + c + "</code>");
+  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  out = out.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,
+    (_m, t, u) => '<a href="' + u + '" target="_blank" rel="noopener">' + t + "</a>");
+  return out;
+}
+
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+
+/* ------------------------------------------------------------ svg diagrams */
+/* A walkthrough's diagram is authored markup, and a walkthrough is written from
+   pull-request content, which an attacker can influence. So the diagram is never
+   handed to innerHTML. It is parsed, then rebuilt element by element against a
+   fixed allowlist: anything not named here — every event handler, every href,
+   every unknown element — is dropped rather than escaped, and no node from the
+   parsed document is ever adopted into this one. */
+const SVG_NS = "http://www.w3.org/2000/svg";
+const SVG_TAGS = new Set([
+  "svg", "g", "defs", "marker", "title", "desc",
+  "rect", "circle", "ellipse", "line", "polyline", "polygon", "path",
+  "text", "tspan",
+]);
+const SVG_ATTRS = new Set([
+  "viewbox", "width", "height", "x", "y", "dx", "dy", "rx", "ry",
+  "cx", "cy", "r", "d", "points", "x1", "y1", "x2", "y2", "transform",
+  "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-dasharray",
+  "stroke-linecap", "stroke-linejoin", "stroke-opacity", "opacity",
+  "font-family", "font-size", "font-weight", "font-style", "letter-spacing",
+  "text-anchor", "dominant-baseline", "marker-end", "marker-start", "marker-mid",
+  "refx", "refy", "markerwidth", "markerheight", "orient", "markerunits",
+  "preserveaspectratio", "role", "aria-label", "id", "class",
+]);
+const SVG_ATTR_CASE = {
+  viewbox: "viewBox",
+  refx: "refX",
+  refy: "refY",
+  markerwidth: "markerWidth",
+  markerheight: "markerHeight",
+  markerunits: "markerUnits",
+  preserveaspectratio: "preserveAspectRatio",
+};
+/* Only these may carry a url(#id) reference, and only to a local fragment. */
+const SVG_REF_ATTRS = new Set(["marker-end", "marker-start", "marker-mid", "fill", "stroke"]);
+
+function safeAttrValue(name, value) {
+  const v = String(value);
+  if (/[<>]/.test(v)) return null;
+  if (/url\s*\(/i.test(v)) {
+    /* A local fragment reference is the only url() a diagram needs. */
+    if (!SVG_REF_ATTRS.has(name) || !/^url\(#[A-Za-z0-9_:.-]+\)$/.test(v.trim())) return null;
+  }
+  if (/(^|[^a-z])(javascript|vbscript)\s*:/i.test(v)) return null;
+  return v;
+}
+
+function rebuildSvg(src, out) {
+  for (const node of src.childNodes) {
+    if (node.nodeType === 3) { out.appendChild(document.createTextNode(node.nodeValue)); continue; }
+    if (node.nodeType !== 1) continue;                    /* comments, CDATA, PIs */
+    const tag = node.localName ? node.localName.toLowerCase() : "";
+    if (!SVG_TAGS.has(tag)) continue;                     /* script, style, use, image, foreignObject … */
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const attr of node.attributes) {
+      const name = attr.localName ? attr.localName.toLowerCase() : "";
+      if (name.startsWith("on") || !SVG_ATTRS.has(name)) continue;   /* href, xlink:href included */
+      const value = safeAttrValue(name, attr.value);
+      if (value !== null) el.setAttribute(SVG_ATTR_CASE[name] || name, value);
+    }
+    rebuildSvg(node, el);
+    out.appendChild(el);
+  }
+}
+
+function renderDiagrams(root) {
+  for (const holder of root.querySelectorAll(".diagram[data-svg]")) {
+    const markup = holder.dataset.svg;
+    holder.removeAttribute("data-svg");
+    holder.textContent = "";
+    let doc = null;
+    try {
+      doc = new DOMParser().parseFromString(markup, "image/svg+xml");
+    } catch (_e) {
+      doc = null;
+    }
+    const src = doc && doc.documentElement;
+    if (!src || src.localName !== "svg" || doc.getElementsByTagName("parsererror").length) {
+      holder.className = "diagram sub";
+      holder.textContent = "(the diagram could not be parsed)";
+      continue;
+    }
+    const svg = document.createElementNS(SVG_NS, "svg");
+    for (const attr of src.attributes) {
+      const name = attr.localName ? attr.localName.toLowerCase() : "";
+      if (name.startsWith("on") || !SVG_ATTRS.has(name)) continue;
+      const value = safeAttrValue(name, attr.value);
+      if (value !== null) svg.setAttribute(SVG_ATTR_CASE[name] || name, value);
+    }
+    rebuildSvg(src, svg);
+    holder.appendChild(svg);
+  }
+}
+/* ---------------------------------------------------------------- sha256 */
+/* GitHub's per-file diff anchor is "diff-" + hex sha256 of the file path, so the page
+   needs a hash. This is synchronous on purpose: crypto.subtle is async and the anchors
+   are needed while rendering. */
+const SHA_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+const rotr = (x, n) => ((x >>> n) | (x << (32 - n))) >>> 0;
+
+function sha256hex(str) {
+  const msg = new TextEncoder().encode(str);
+  const total = ((msg.length + 9 + 63) >> 6) << 6;   /* 0x80 + zeros + 8-byte length */
+  const buf = new Uint8Array(total);
+  buf.set(msg);
+  buf[msg.length] = 0x80;
+  const dv = new DataView(buf.buffer);
+  const bits = msg.length * 8;
+  dv.setUint32(total - 8, Math.floor(bits / 4294967296));
+  dv.setUint32(total - 4, bits >>> 0);
+
+  const h = new Uint32Array([
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+  ]);
+  const w = new Uint32Array(64);
+
+  for (let off = 0; off < total; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const a15 = w[i - 15], a2 = w[i - 2];
+      const s0 = (rotr(a15, 7) ^ rotr(a15, 18) ^ (a15 >>> 3)) >>> 0;
+      const s1 = (rotr(a2, 17) ^ rotr(a2, 19) ^ (a2 >>> 10)) >>> 0;
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+    for (let i = 0; i < 64; i++) {
+      const S1 = (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) >>> 0;
+      const ch = ((e & f) ^ (~e & g)) >>> 0;
+      const t1 = (hh + S1 + ch + SHA_K[i] + w[i]) >>> 0;
+      const S0 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) >>> 0;
+      const mj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+      const t2 = (S0 + mj) >>> 0;
+      hh = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h[0] = (h[0] + a) >>> 0; h[1] = (h[1] + b) >>> 0; h[2] = (h[2] + c) >>> 0; h[3] = (h[3] + d) >>> 0;
+    h[4] = (h[4] + e) >>> 0; h[5] = (h[5] + f) >>> 0; h[6] = (h[6] + g) >>> 0; h[7] = (h[7] + hh) >>> 0;
+  }
+  let out = "";
+  for (let i = 0; i < 8; i++) out += h[i].toString(16).padStart(8, "0");
+  return out;
+}
+
+const anchorCache = new Map();
+function fileAnchor(path) {
+  if (!anchorCache.has(path)) anchorCache.set(path, "diff-" + sha256hex(path));
+  return anchorCache.get(path);
+}
+
+/* ----------------------------------------------------------------- heading */
+/* A PR title normally opens with its ticket key, so the key becomes a link to the
+   ticket and the PR number becomes a link to the pull request. */
+const JIRA_BROWSE = "https://sonosinc.atlassian.net/browse/";
+const JIRA_KEY_RE = /\b[A-Z][A-Z0-9]+-\d+\b/;
+
+function headingHtml(title) {
+  /* Escape first, then wrap the matched key: the title is walkthrough-controlled text,
+     and a ticket key survives escaping unchanged, so the match still lands. */
+  const safe = esc(title || "PR Professor");
+  return safe.replace(JIRA_KEY_RE, (key) =>
+    '<a href="' + JIRA_BROWSE + encodeURIComponent(key) + '" target="_blank" rel="noopener"' +
+    ' title="Open ' + key + ' in Jira">' + key + "</a>");
+}
+
+/* --------------------------------------------------------------- gh links */
+const ghBase = () => "https://github.com/" + W.repo;
+
+/* The pinned Files-changed view: its line numbers match what this walkthrough
+   describes, whatever commits the PR gains later. */
+function lineUrl(path, side, n) {
+  return ghBase() + "/pull/" + W.pr + "/files/" + W.headSha +
+    "#" + fileAnchor(path) + (side === "old" ? "L" : "R") + n;
+}
+const latestFileUrl = (path) => ghBase() + "/pull/" + W.pr + "/files#" + fileAnchor(path);
+const blobUrl = (path) => ghBase() + "/blob/" + W.headSha + "/" + path;
+const blameUrl = (path) => ghBase() + "/blame/" + W.headSha + "/" + path;
+const historyUrl = (path) => ghBase() + "/commits/" + W.headSha + "/" + path;
+
+/* ------------------------------------------------------------ diff parsing */
+const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: ?(.*))?$/;
+
+/* A GitHub `patch` is hunks only: no `diff --git`, no ---/+++ headers, and no
+   trailing newline.
+
+   Parsing is memoised per file: a step can hold several slices of one file, and
+   navigation and gap expansion re-render, so an un-cached parse would walk the same
+   patch repeatedly. The pinned compare is immutable, so the cache never goes stale. */
+const patchCache = new Map();
+function parsePatchCached(path, patch) {
+  if (!patchCache.has(path)) patchCache.set(path, parsePatch(patch));
+  return patchCache.get(path);
+}
+
+function parsePatch(patch) {
+  const hunks = [];
+  let cur = null;
+  for (const line of String(patch || "").split("\n")) {
+    const m = HUNK_RE.exec(line);
+    if (m) {
+      cur = {
+        oldStart: +m[1], oldCount: m[2] === undefined ? 1 : +m[2],
+        newStart: +m[3], newCount: m[4] === undefined ? 1 : +m[4],
+        heading: m[5] || "", rows: [],
+      };
+      cur.oldNo = cur.oldStart;
+      cur.newNo = cur.newStart;
+      hunks.push(cur);
+      continue;
+    }
+    if (!cur) continue;                       /* nothing before the first @@ */
+    const c = line.charAt(0);
+    if (c === "\\") {                          /* "\ No newline at end of file" */
+      const prev = cur.rows[cur.rows.length - 1];
+      if (prev) prev.noNewline = true;
+      continue;
+    }
+    if (c === "+") cur.rows.push({ kind: "add", old: null, new: cur.newNo++, text: line.slice(1) });
+    else if (c === "-") cur.rows.push({ kind: "del", old: cur.oldNo++, new: null, text: line.slice(1) });
+    else cur.rows.push({ kind: "ctx", old: cur.oldNo++, new: cur.newNo++, text: line.slice(1) });
+  }
+  for (const h of hunks) {
+    h.oldEnd = h.oldStart + h.oldCount - 1;
+    h.newEnd = h.newStart + h.newCount - 1;
+  }
+  return hunks;
+}
+
+function whyNoPatch(f) {
+  if (f.changes === 0 && f.additions === 0 && f.deletions === 0) return "This file is empty — there is nothing to diff.";
+  if (/\.(png|jpe?g|gif|zip|gz|tgz|bin|so|a|o|pdf|ico|woff2?|ttf|mp3|wav|upd)$/i.test(f.filename)) return "GitHub reports no text diff for this file, so it is binary.";
+  return "GitHub returned no patch for this file — it is probably too large to diff in the API.";
+}
+
+/* ------------------------------------------------------------------ fetch */
+async function api(path, accept) {
+  const t = tok();
+  const headers = { Accept: accept || "application/vnd.github+json" };
+  if (t) headers.Authorization = "Bearer " + t;
+  const r = await fetch(API + path, { headers });
+  if (!r.ok) {
+    let msg = "";
+    try { msg = (await r.json()).message || ""; } catch (_e) { msg = ""; }
+    const e = new Error(msg || r.statusText || ("HTTP " + r.status));
+    e.status = r.status;
+    e.remaining = r.headers.get("x-ratelimit-remaining");
+    e.reset = r.headers.get("x-ratelimit-reset");
+    throw e;
+  }
+  return accept === "application/vnd.github.raw" ? r.text() : r.json();
+}
+
+function classify(e) {
+  if (e.status === 401) return "GitHub rejected the token (401 Bad credentials). It may be expired or revoked — open Token… and paste a fresh one.";
+  if (e.status === 403 && e.remaining === "0") {
+    const at = e.reset ? new Date(+e.reset * 1000).toLocaleTimeString() : "shortly";
+    return "GitHub rate limit reached. It resets at " + at + ".";
+  }
+  if (e.status === 403) return "GitHub refused the request (403). Your token may lack the repository grant it needs.";
+  if (e.status === 404) {
+    return "Your token cannot reach " + W.repo + " (404 — GitHub hides repositories a token cannot read). " +
+      "A classic token needs the repo scope; a fine-grained token needs this repository granted, with Contents and Pull requests set to Read.";
+  }
+  return e.message || "The request failed.";
+}
+
+const cacheKey = () => "prprof:" + W.repo + ":" + W.pr + ":" + W.baseSha + "..." + W.headSha;
+
+async function loadCompare() {
+  try {
+    const hit = sessionStorage.getItem(cacheKey());
+    if (hit) return JSON.parse(hit);
+  } catch (_e) { /* private mode, or a full quota — fetch instead */ }
+  const data = await api("/repos/" + W.repo + "/compare/" + W.baseSha + "..." + W.headSha + "?per_page=100");
+  try { sessionStorage.setItem(cacheKey(), JSON.stringify(data)); } catch (_e) { /* fine */ }
+  return data;
+}
+
+async function load() {
+  if (!tok() || state.loading) return;
+  state.loading = true;
+  $("err").classList.add("hidden");
+  try {
+    /* The PR call is the auth canary and the drift check; the compare call is the
+       diff, and it is immutable so it is cached for the session. They do not depend
+       on each other, so they go out together rather than one after the other. */
+    const [prLive, cmp] = await Promise.all([
+      api("/repos/" + W.repo + "/pulls/" + W.pr),
+      loadCompare(),
+    ]);
+    state.prLive = prLive;
+    state.cmp = cmp;
+    state.files = new Map((state.cmp.files || []).map((f) => [f.filename, f]));
+  } catch (e) {
+    const extra = e.status === 404 && state.prLive
+      ? " The commit this walkthrough was written against (" + W.headSha.slice(0, 7) +
+        ") may no longer exist — the branch was force-pushed or rebased. The text below " +
+        "still describes that commit; the code shown on GitHub may have moved."
+      : "";
+    $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + esc(extra) + "</div>";
+    $("err").classList.remove("hidden");
+  } finally {
+    state.loading = false;
+    render();
+  }
+}
+
+async function loadBlob(path) {
+  if (state.blobs.has(path)) return state.blobs.get(path);
+  const f = state.files.get(path);
+  if (!f || !f.sha) throw new Error("no blob id for " + path);
+  /* By blob id, not by path: no path escaping, and it is immune to renames. */
+  const text = await api("/repos/" + W.repo + "/git/blobs/" + f.sha, "application/vnd.github.raw");
+  const lines = text.split("\n");
+  if (lines.length && lines[lines.length - 1] === "") lines.pop();
+  state.blobs.set(path, lines);
+  return lines;
+}
+
+/* ------------------------------------------------------------------ render */
+function stepFiles(step) {
+  const out = [];
+  for (const s of step.slices || []) if (!out.includes(s.path)) out.push(s.path);
+  return out;
+}
+
+function renderRail() {
+  const rail = [];
+  rail.push('<input class="jump" id="jump" list="paths" placeholder="Jump to a file…" spellcheck="false">');
+  rail.push('<datalist id="paths">');
+  for (const p of coveredPaths()) rail.push("<option>" + esc(p) + "</option>");
+  rail.push("</datalist>");
+  rail.push("<h2>Steps</h2><ol>");
+  W.steps.forEach((s, i) => {
+    const files = stepFiles(s);
+    const cls = "st" + (i === state.stepIdx ? " on" : "") + (state.done.has(s.id) ? " done" : "");
+    rail.push(
+      '<li><a class="' + cls + '" href="#' + esc(s.id) + '">' +
+      '<span class="n"><i>' + (i + 1) + "</i></span><span><span>" + esc(s.title) + "</span>" +
+      (files.length ? '<div class="files">' + esc(files.length === 1 ? files[0].split("/").pop() : plural(files.length, "file", "files")) + "</div>" : "") +
+      "</span></a></li>"
+    );
+  });
+  rail.push("</ol>");
+  rail.push('<h2>The pull request</h2><div class="sub">');
+  rail.push('<a href="' + esc(W.url || (ghBase() + "/pull/" + W.pr)) + '" target="_blank" rel="noopener">Open PR #' + W.pr + " on GitHub</a><br>");
+  rail.push('<a href="' + esc(ghBase() + "/pull/" + W.pr + "/files/" + W.headSha) + '" target="_blank" rel="noopener">Files changed, pinned to ' + esc(W.headSha.slice(0, 7)) + "</a><br>");
+  if (W.baseRef) rail.push("base <code>" + esc(W.baseRef) + "</code><br>");
+  rail.push("</div>");
+  $("rail").innerHTML = rail.join("");
+
+  const jump = $("jump");
+  jump.onchange = () => {
+    const p = jump.value.trim();
+    const idx = W.steps.findIndex((s) => stepFiles(s).includes(p));
+    if (idx >= 0) go(idx);
+    jump.value = "";
+  };
+}
+
+function coveredPaths() {
+  const set = [];
+  for (const s of W.steps) for (const p of stepFiles(s)) if (!set.includes(p)) set.push(p);
+  return set.sort();
+}
+
+function blocks(list) {
+  const out = [];
+  for (const b of list || []) {
+    if (typeof b === "string") { out.push("<p>" + inline(b) + "</p>"); continue; }
+    if (b.heading) { out.push("<h3>" + inline(b.heading) + "</h3>"); continue; }
+    if (b.list) { out.push("<ul>" + b.list.map((x) => "<li>" + inline(x) + "</li>").join("") + "</ul>"); continue; }
+    if (b.note) { out.push('<div class="note">' + inline(b.note) + "</div>"); continue; }
+    if (b.code) { out.push("<pre><code>" + esc(b.code) + "</code></pre>"); continue; }
+    if (b.glossary) {
+      out.push('<dl class="gloss">' + b.glossary.map((g) =>
+        "<dt>" + esc(g.term) + "</dt><dd>" + inline(g.def) + "</dd>").join("") + "</dl>");
+      continue;
+    }
+    if (b.svg) { out.push('<div class="diagram" data-svg="' + esc(b.svg) + '"></div>'); continue; }
+    if (b.steplist) { out.push(stepListHtml()); continue; }
+    if (b.filemap) { out.push(fileMapHtml()); continue; }
+  }
+  return out.join("");
+}
+
+function stepListHtml() {
+  const rows = W.steps.slice(1).map((s, i) =>
+    '<tr><td class="n">' + (i + 2) + '</td><td><a href="#' + esc(s.id) + '">' + esc(s.title) + "</a>" +
+    (s.covers ? '<div class="sub">' + esc(s.covers) + "</div>" : "") + "</td></tr>"
+  );
+  return '<table class="map"><thead><tr><th></th><th>Step</th></tr></thead><tbody>' + rows.join("") + "</tbody></table>";
+}
+
+function fileMapHtml() {
+  /* Prefers the live compare payload, and falls back to the file list baked in at
+     publish time. Filenames and churn counts are not code, and every path is already
+     on the page as a slice, so baking them costs nothing and lets the overview render
+     in full without a token. */
+  const files = (state.cmp && state.cmp.files) || W.files || [];
+  if (!files.length) {
+    return '<div class="note">The file map is not available for this walkthrough.</div>';
+  }
+  const owner = new Map();
+  W.steps.forEach((s, i) => { for (const p of stepFiles(s)) if (!owner.has(p)) owner.set(p, i); });
+  const rows = files.map((f) => {
+    const i = owner.get(f.filename);
+    const step = i === undefined ? '<span class="sub">not covered</span>'
+      : '<a href="#' + esc(W.steps[i].id) + '">' + (i + 1) + ". " + esc(W.steps[i].title) + "</a>";
+    return "<tr><td><code>" + esc(f.filename) + "</code></td>" +
+      '<td class="n"><span class="chip add">+' + f.additions + '</span> <span class="chip del">−' + f.deletions + "</span></td>" +
+      '<td class="step">' + step + "</td></tr>";
+  });
+  return '<table class="map"><thead><tr><th>File</th><th class="n">Churn</th><th>Step</th></tr></thead><tbody>' +
+    rows.join("") + "</tbody></table>";
+}
+
+/* ------------------------------------------------------------- diff cards */
+function menuHtml(path) {
+  return '<details><summary>⋯</summary><div class="menu">' +
+    '<a href="' + esc(lineUrl(path, "new", 1)) + '" target="_blank" rel="noopener">Open in the PR (pinned)</a>' +
+    '<a href="' + esc(latestFileUrl(path)) + '" target="_blank" rel="noopener">Open in the PR (latest)</a>' +
+    '<a href="' + esc(blobUrl(path)) + '" target="_blank" rel="noopener">View whole file on GitHub</a>' +
+    '<a href="' + esc(historyUrl(path)) + '" target="_blank" rel="noopener">View file history</a>' +
+    '<a href="' + esc(blameUrl(path)) + '" target="_blank" rel="noopener">View blame</a><hr>' +
+    '<button data-act="whole" data-path="' + esc(path) + '">Show whole file here</button>' +
+    '<button data-act="copypath" data-path="' + esc(path) + '">Copy path</button>' +
+    '<button data-act="copyperma" data-path="' + esc(path) + '">Copy permalink</button>' +
+    "</div></details>";
+}
+
+function pathHtml(path) {
+  const i = path.lastIndexOf("/");
+  return i < 0 ? "<b>" + esc(path) + "</b>"
+    : '<span class="dir">' + esc(path.slice(0, i + 1)) + "</span><b>" + esc(path.slice(i + 1)) + "</b>";
+}
+
+function rowHtml(path, r, focus) {
+  /* focus.side selects which gutter the range is measured against, so a
+     deletions-only region can be highlighted too. */
+  const fLine = focus && focus.side === "old" ? r.old : r.new;
+  const foc = focus && fLine !== null && fLine >= focus.from && fLine <= focus.to ? " focus" : "";
+  const oldCell = r.old === null ? '<td class="ln"></td>'
+    : '<td class="ln"><a href="' + esc(lineUrl(path, "old", r.old)) + '" target="_blank" rel="noopener" title="Comment on this line in the PR">' + r.old + "</a></td>";
+  const newCell = r.new === null ? '<td class="ln"></td>'
+    : '<td class="ln"><a href="' + esc(lineUrl(path, "new", r.new)) + '" target="_blank" rel="noopener" title="Comment on this line in the PR">' + r.new + "</a></td>";
+  const sign = r.kind === "add" ? "+" : r.kind === "del" ? "-" : " ";
+  return '<tr class="' + r.kind + foc + '">' + oldCell + newCell +
+    '<td class="tx">' + esc(sign + r.text) + "</td></tr>" +
+    (r.noNewline ? '<tr class="nonl"><td></td><td></td><td>\\ No newline at end of file</td></tr>' : "");
+}
+
+function gapRow(key, from, to, lines) {
+  const n = to - from + 1;
+  if (n <= 0) return "";
+  if (!lines) {
+    return '<tr class="gap"><td colspan="3"><button data-act="gap" data-key="' + esc(key) +
+      '">Expand ' + plural(n, "line", "lines") + "</button></td></tr>";
+  }
+  return '<tr class="gap"><td colspan="3"><button data-act="gap" data-key="' + esc(key) +
+    '">Expand ' + plural(Math.min(GAP_CHUNK, n), "line", "lines") + " of " + n + "</button></td></tr>";
+}
+
+function contextRows(path, from, to, lines) {
+  /* Whole-file lines are new-side content, so both gutters cannot be known here.
+     Only the new-side number is real; the old gutter stays blank. */
+  const out = [];
+  for (let n = from; n <= to; n++) {
+    const text = lines[n - 1];
+    if (text === undefined) break;
+    out.push(rowHtml(path, { kind: "ctx", old: null, new: n, text: text }, null));
+  }
+  return out.join("");
+}
+
+function diffCard(step, slice) {
+  const path = slice.path;
+  const f = state.files.get(path);
+  const head = [];
+  head.push('<div class="card" data-path="' + esc(path) + '">');
+  head.push('<div class="fh"><span class="path">' + pathHtml(path) + "</span>");
+  if (f) {
+    head.push('<span class="chip">' + esc(f.status) + "</span>");
+    head.push('<span class="chip add">+' + f.additions + "</span>");
+    head.push('<span class="chip del">−' + f.deletions + "</span>");
+  }
+  head.push('<span class="spacer"></span>' + menuHtml(path) + "</div>");
+  if (slice.note) head.push('<div class="slicenote">' + inline(slice.note) + "</div>");
+
+  if (!tok()) {
+    head.push('<div class="pane">The diff loads from the GitHub API in your browser. ' +
+      '<button data-act="token">Add a token</button> to show it, or ' +
+      '<a href="' + esc(lineUrl(path, "new", 1)) + '" target="_blank" rel="noopener">read this file in the PR</a>.' +
+      '<div class="why">Everything else on this page — the explanation, the steps, every link — works without one.</div></div>');
+    return head.join("") + "</div>";
+  }
+  if (!state.cmp) {
+    head.push('<div class="pane">Loading the diff…</div>');
+    return head.join("") + "</div>";
+  }
+  if (!f) {
+    head.push('<div class="pane">This file is not in the pinned diff. ' +
+      '<a href="' + esc(latestFileUrl(path)) + '" target="_blank" rel="noopener">Open it in the PR</a>.</div>');
+    return head.join("") + "</div>";
+  }
+  if (!f.patch) {
+    head.push('<div class="pane">' + esc(whyNoPatch(f)) +
+      ' <a href="' + esc(blobUrl(path)) + '" target="_blank" rel="noopener">View it at ' + esc(W.headSha.slice(0, 7)) + "</a>.</div>");
+    return head.join("") + "</div>";
+  }
+
+  const wholeKey = step.id + "|" + path;
+  if (state.whole.has(wholeKey)) {
+    const lines = state.blobs.get(path);
+    if (!lines) {
+      head.push('<div class="pane">Loading the whole file…</div>');
+      return head.join("") + "</div>";
+    }
+    const added = new Set();
+    for (const h of parsePatchCached(path, f.patch)) for (const r of h.rows) if (r.kind === "add") added.add(r.new);
+    const rows = lines.map((text, i) => rowHtml(path, { kind: added.has(i + 1) ? "add" : "ctx", old: null, new: i + 1, text: text }, slice.focus));
+    head.push('<table class="diff"><tbody>');
+    head.push('<tr class="hunk"><td colspan="3">whole file at ' + esc(W.headSha.slice(0, 7)) +
+      " — " + plural(lines.length, "line", "lines") + ", " + plural(added.size, "added line", "added lines") + " highlighted" +
+      ' <button data-act="unwhole" data-path="' + esc(path) + '" data-step="' + esc(step.id) + '">back to the diff</button></td></tr>');
+    head.push(rows.join(""));
+    head.push("</tbody></table>");
+    return head.join("") + "</div>";
+  }
+
+  const hunks = parsePatchCached(path, f.patch);
+  const want = slice.hunks === undefined || slice.hunks === "all"
+    ? hunks.map((_h, i) => i)
+    : slice.hunks.filter((i) => i >= 0 && i < hunks.length);
+  const lines = state.blobs.get(path);
+  const body = [];
+
+  if (slice.hunks !== undefined && slice.hunks !== "all" && want.length < hunks.length) {
+    body.push('<tr class="omit"><td colspan="3">' +
+      plural(hunks.length - want.length, "other hunk", "other hunks") + " in this file " +
+      (hunks.length - want.length === 1 ? "is" : "are") + " shown in another step. " +
+      '<button data-act="allhunks" data-path="' + esc(path) + '" data-step="' + esc(step.id) + '">Show them all here</button></td></tr>');
+  }
+
+  want.forEach((hi, n) => {
+    const h = hunks[hi];
+    const prev = n === 0 ? null : hunks[want[n - 1]];
+    const gapKey = step.id + "|" + path + "|" + hi;
+    const revealed = state.expand.get(gapKey) || 0;
+    const gapFrom = prev ? prev.newEnd + 1 : 1;
+    const gapTo = h.newStart - 1;
+    if (gapTo >= gapFrom) {
+      const shownFrom = Math.max(gapFrom, gapTo - revealed + 1);
+      if (revealed && lines) body.push(contextRows(path, shownFrom, gapTo, lines));
+      if (shownFrom > gapFrom) body.push(gapRow(gapKey, gapFrom, shownFrom - 1, lines));
+    }
+    body.push('<tr class="hunk"><td colspan="3">@@ -' + h.oldStart + "," + h.oldCount +
+      " +" + h.newStart + "," + h.newCount + " @@" +
+      (h.heading ? ' <span class="sect">' + esc(h.heading) + "</span>" : "") + "</td></tr>");
+    for (const r of h.rows) body.push(rowHtml(path, r, slice.focus));
+  });
+
+  head.push('<table class="diff"><tbody>' + body.join("") + "</tbody></table>");
+  return head.join("") + "</div>";
+}
+
+/* ------------------------------------------------------------------- step */
+function renderStep() {
+  const step = W.steps[state.stepIdx];
+  const out = [];
+  out.push('<div class="stephead"><div>');
+  out.push('<div class="stepno">Step ' + (state.stepIdx + 1) + " of " + W.steps.length + "</div>");
+  out.push('<h2 class="title">' + esc(step.title) + "</h2>");
+  if (step.covers) out.push('<p class="covers">' + inline(step.covers) + "</p>");
+  out.push("</div></div>");
+  out.push('<div class="prose">' + blocks(step.body) + "</div>");
+  for (const slice of step.slices || []) out.push(diffCard(step, slice));
+  out.push('<div class="nav">');
+  out.push('<button id="prev"' + (state.stepIdx === 0 ? " disabled" : "") + ">← Previous</button>");
+  out.push('<button id="next"' + (state.stepIdx === W.steps.length - 1 ? " disabled" : "") + ">Next →</button>");
+  out.push('<button id="mark">' + (state.done.has(step.id) ? "✓ Reviewed" : "Mark reviewed") + "</button>");
+  out.push('<span class="spacer"></span><span class="sub">' + plural(state.done.size, "step", "steps") + " of " + W.steps.length + " reviewed</span>");
+  out.push("</div>");
+  out.push('<span class="hidden" id="PROBE">steps=' + W.steps.length +
+    ";slices=" + (step.slices || []).length +
+    ";files=" + (state.cmp ? (state.cmp.files || []).length : 0) +
+    ";covered=" + coveredPaths().length +
+    ";token=" + (tok() ? "1" : "0") + "</span>");
+  $("step").innerHTML = out.join("");
+  renderDiagrams($("step"));
+
+  $("prev").onclick = () => go(state.stepIdx - 1);
+  $("next").onclick = () => go(state.stepIdx + 1);
+  $("mark").onclick = () => {
+    if (state.done.has(step.id)) state.done.delete(step.id); else state.done.add(step.id);
+    try { localStorage.setItem(PROG_KEY, JSON.stringify([...state.done])); } catch (_e) { /* fine */ }
+    render();
+  };
+}
+
+function renderChrome() {
+  $("hTitle").innerHTML = headingHtml(W.title);
+  const prUrl = W.url || (ghBase() + "/pull/" + W.pr);
+  $("hPr").innerHTML = '<a href="' + esc(prUrl) + '" target="_blank" rel="noopener"' +
+    ' title="Open pull request #' + W.pr + ' on GitHub">#' + esc(W.pr) + "</a>";
+  document.title = "PR #" + W.pr + " — " + (W.title || "walkthrough");
+
+  const repo = $("cRepo");
+  repo.textContent = W.repo.split("/")[1] || W.repo;
+  repo.href = W.url || (ghBase() + "/pull/" + W.pr);
+  repo.classList.remove("hidden");
+
+  if (state.cmp) {
+    const files = state.cmp.files || [];
+    let a = 0, d = 0;
+    for (const f of files) { a += f.additions || 0; d += f.deletions || 0; }
+    $("cChurn").innerHTML = plural(files.length, "file", "files") +
+      ' <span class="add">+' + a + '</span> <span class="del">−' + d + "</span>";
+    $("cChurn").classList.remove("hidden");
+  }
+  if (state.prLive) {
+    const s = state.prLive.merged_at ? "merged" : state.prLive.state;
+    $("cState").textContent = s;
+    $("cState").classList.remove("hidden");
+  }
+  $("progBar").style.width = (W.steps.length ? (state.done.size / W.steps.length) * 100 : 0) + "%";
+  $("tokenState").textContent = tok() ? "saved in this browser" : "not set";
+
+  /* Drift: the text describes the pinned commit, so say so plainly rather than
+     quietly rendering a diff the words no longer match. */
+  const live = state.prLive && state.prLive.head && state.prLive.head.sha;
+  if (live && live !== W.headSha) {
+    $("drift").innerHTML = '<div class="note warn">This walkthrough describes commit <code>' +
+      esc(W.headSha.slice(0, 7)) + "</code>. The PR now points at <code>" + esc(live.slice(0, 7)) +
+      "</code>. The diff below is the pinned one, so it still matches the text. " +
+      '<a href="' + esc(ghBase() + "/pull/" + W.pr + "/files/" + W.headSha + ".." + live) +
+      '" target="_blank" rel="noopener">See what changed since</a>.</div>';
+    $("drift").classList.remove("hidden");
+  } else {
+    $("drift").classList.add("hidden");
+  }
+
+  const when = W.generated ? new Date(W.generated).toLocaleString() : "";
+  $("foot").innerHTML = "Written for " + esc(W.repo) + " PR #" + W.pr +
+    (W.author ? ", by " + esc(W.author) : "") + (when ? ", on " + esc(when) : "") +
+    ". Pinned to <code>" + esc(W.baseSha.slice(0, 7)) + "…" + esc(W.headSha.slice(0, 7)) +
+    "</code>. The diff is fetched in your browser with your own token; this page stores nothing on a server.";
+}
+
+function syncTopHeight() {
+  const h = document.querySelector(".top").getBoundingClientRect().height;
+  document.documentElement.style.setProperty("--topH", Math.round(h) + "px");
+}
+
+function render() {
+  renderChrome();
+  renderRail();
+  renderStep();
+  syncTopHeight();
+  $("tokenPanel").classList.toggle("hidden", !!tok() && !$("tokenPanel").dataset.pinned);
+}
+
+function go(i) {
+  if (i < 0 || i >= W.steps.length) return;
+  state.stepIdx = i;
+  history.replaceState(null, "", "#" + W.steps[i].id);
+  render();
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function fromHash() {
+  const id = decodeURIComponent(location.hash.replace(/^#/, ""));
+  const i = W.steps.findIndex((s) => s.id === id);
+  state.stepIdx = i >= 0 ? i : 0;
+}
+
+/* ----------------------------------------------------------------- wiring */
+document.addEventListener("click", async (ev) => {
+  const el = ev.target.closest("[data-act]");
+  if (!el) return;
+  const act = el.dataset.act;
+  const path = el.dataset.path;
+
+  if (act === "token") {
+    $("tokenPanel").dataset.pinned = "1";
+    $("tokenPanel").classList.remove("hidden");
+    $("tokenInput").focus();
+    return;
+  }
+  if (act === "copypath" || act === "copyperma") {
+    const text = act === "copypath" ? path : blobUrl(path);
+    try { await navigator.clipboard.writeText(text); el.textContent = "Copied"; }
+    catch (_e) { el.textContent = "Copy failed"; }
+    setTimeout(() => { el.textContent = act === "copypath" ? "Copy path" : "Copy permalink"; }, 1400);
+    return;
+  }
+  if (act === "whole") {
+    const step = W.steps[state.stepIdx];
+    state.whole.add(step.id + "|" + path);
+    render();
+    try { await loadBlob(path); } catch (e) { $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + "</div>"; $("err").classList.remove("hidden"); }
+    render();
+    return;
+  }
+  if (act === "unwhole") {
+    state.whole.delete(el.dataset.step + "|" + path);
+    render();
+    return;
+  }
+  if (act === "allhunks") {
+    const step = W.steps.find((s) => s.id === el.dataset.step);
+    for (const s of step.slices || []) if (s.path === path) s.hunks = "all";
+    render();
+    return;
+  }
+  if (act === "gap") {
+    const key = el.dataset.key;
+    const p = key.split("|")[1];
+    state.expand.set(key, (state.expand.get(key) || 0) + GAP_CHUNK);
+    if (!state.blobs.has(p)) {
+      el.textContent = "Loading…";
+      try { await loadBlob(p); }
+      catch (e) {
+        state.expand.delete(key);
+        $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + "</div>";
+        $("err").classList.remove("hidden");
+      }
+    }
+    render();
+  }
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  const t = ev.target.tagName;
+  if (t === "INPUT" || t === "TEXTAREA" || t === "SELECT") return;
+  if (ev.key === "j" || ev.key === "ArrowRight") go(state.stepIdx + 1);
+  else if (ev.key === "k" || ev.key === "ArrowLeft") go(state.stepIdx - 1);
+});
+
+window.addEventListener("hashchange", () => { fromHash(); render(); });
+window.addEventListener("resize", syncTopHeight);
+
+$("tokenBtn").onclick = () => {
+  const p = $("tokenPanel");
+  const show = p.classList.contains("hidden");
+  p.classList.toggle("hidden", !show);
+  if (show) p.dataset.pinned = "1"; else delete p.dataset.pinned;
+  $("tokenState").textContent = tok() ? "saved in this browser" : "not set";
+};
+$("tokenSave").onclick = () => {
+  const v = $("tokenInput").value.trim();
+  $("tokenInput").value = "";
+  if (!v) return;
+  localStorage.setItem(TOKEN_KEY, v);
+  delete $("tokenPanel").dataset.pinned;
+  $("tokenPanel").classList.add("hidden");
+  load();
+};
+$("tokenClear").onclick = () => {
+  localStorage.removeItem(TOKEN_KEY);
+  state.cmp = null; state.prLive = null; state.files = new Map(); state.blobs = new Map();
+  try { sessionStorage.removeItem(cacheKey()); } catch (_e) { /* fine */ }
+  render();
+};
+$("tokenInput").onkeydown = (e) => { if (e.key === "Enter") $("tokenSave").click(); };
+$("copyCmd").onclick = async (e) => {
+  try { await navigator.clipboard.writeText("gh auth token"); e.target.textContent = "Copied"; }
+  catch (_e) { e.target.textContent = "Copy failed"; }
+  setTimeout(() => { e.target.textContent = "Copy"; }, 1500);
+};
+
+try {
+  const saved = JSON.parse(localStorage.getItem(PROG_KEY) || "[]");
+  if (Array.isArray(saved)) state.done = new Set(saved.filter((id) => W.steps.some((s) => s.id === id)));
+} catch (_e) { /* fine */ }
+
+fromHash();
+render();
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,756 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 49214,
+  "title": "SWPBL-275243: Move DPMoreInfo, zone config bits and two stringifiers into utility components",
+  "author": "NicholasManiskassonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/49214",
+  "baseRef": "main",
+  "headRef": "SWPBL-275243_topology_types_to_utility_components",
+  "baseSha": "66af2674332430eb6fd6536e0105b88e431742a8",
+  "headSha": "addf30717cbb82624bd5ff3568d9c4b6e4f67476",
+  "changedFiles": 96,
+  "generated": "2026-09-28T12:00:00Z",
+  "steps": [
+    {
+      "id": "overview",
+      "title": "Four topology types move out of anacapa, and CsvWriter changes how it handles a full buffer",
+      "covers": "the problem, the shape of the change, and the terms the rest of the page uses",
+      "body": [
+        "The new sonos-topology component (SWPBL-275244) needs four things that live in anacapa or sonos-upnp today. This PR moves them into the two utility components, so that sonos-topology can use them without a dependency on anacapa.",
+        {
+          "list": [
+            "The MoreInfo parser `RDPMoreInfo` moves from `all/oc/zone/common` to sonos-cxx-utils, as `sonos::DPMoreInfo`.",
+            "The `R_ZONE_CONFIG_*` bits move from sonos-upnp's `common.h` to a new sonos-mini-utils header, `zone_config.h`.",
+            "`RZPOrientationHelper::orientationToString` and `RRCMediaRenderer::getSonarStateAsString` become free C functions in sonos-mini-utils, beside their enums in `dp_protocol_enums.h`.",
+            "`RZPOrientation` becomes `ZPOrientation`. The `R_ORIENTATION_*` enumerators keep their prefix."
+          ]
+        },
+        "Most of the 96 files are mechanical: the rename, and include fixes. Three changes carry behaviour, and they deserve the most time:",
+        {
+          "list": [
+            "`DPMoreInfo` no longer logs. `parseCSV` becomes public, returns false on a rejected element, and hands that element back to the caller.",
+            "`CsvWriter::append` no longer loops forever when one byte is left and the next character needs an escape.",
+            "`CsvWriter::append` now drops a value that does not fit, instead of cutting it. This change reaches every `CsvWriter` user in the tree, not only MoreInfo."
+          ]
+        },
+        "The branch has five commits, and the PR body asks for review one commit at a time. The first commit moves the code unchanged. This page follows the final state of the branch, and it groups the files by topic, not by commit.",
+        {
+          "svg": "<svg viewBox=\"0 0 760 250\" xmlns=\"http://www.w3.org/2000/svg\"><defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path class=\"d-head\" d=\"M0,0 L10,5 L0,10 z\"/></marker></defs><text class=\"d-cap\" x=\"20\" y=\"22\">BEFORE</text><text class=\"d-cap\" x=\"440\" y=\"22\">AFTER</text><rect class=\"d-del\" x=\"20\" y=\"36\" width=\"300\" height=\"52\" rx=\"6\"/><text class=\"d-label\" x=\"34\" y=\"58\">anacapa  all/oc/zone/common</text><text class=\"d-sub\" x=\"34\" y=\"76\">RDPMoreInfo, dp_moreinfo_gtest</text><rect class=\"d-del\" x=\"20\" y=\"100\" width=\"300\" height=\"52\" rx=\"6\"/><text class=\"d-label\" x=\"34\" y=\"122\">anacapa  orientation.h, rc_impl</text><text class=\"d-sub\" x=\"34\" y=\"140\">orientationToString, getSonarStateAsString</text><rect class=\"d-del\" x=\"20\" y=\"164\" width=\"300\" height=\"52\" rx=\"6\"/><text class=\"d-label\" x=\"34\" y=\"186\">sonos-upnp  common.h</text><text class=\"d-sub\" x=\"34\" y=\"204\">R_ZONE_CONFIG_* bits</text><rect class=\"d-add\" x=\"440\" y=\"36\" width=\"300\" height=\"52\" rx=\"6\"/><text class=\"d-label\" x=\"454\" y=\"58\">sonos-cxx-utils</text><text class=\"d-sub\" x=\"454\" y=\"76\">sonos::DPMoreInfo, CsvWriter fix</text><rect class=\"d-add\" x=\"440\" y=\"100\" width=\"300\" height=\"116\" rx=\"6\"/><text class=\"d-label\" x=\"454\" y=\"122\">sonos-mini-utils</text><text class=\"d-sub\" x=\"454\" y=\"144\">dp_protocol_enums.h/.c:</text><text class=\"d-sub\" x=\"454\" y=\"162\">  orientationToString()</text><text class=\"d-sub\" x=\"454\" y=\"180\">  sonarStateToString()</text><text class=\"d-sub\" x=\"454\" y=\"202\">zone_config.h</text><line class=\"d-arrow\" x1=\"322\" y1=\"62\" x2=\"436\" y2=\"62\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"322\" y1=\"126\" x2=\"436\" y2=\"140\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"322\" y1=\"190\" x2=\"436\" y2=\"198\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"20\" y=\"242\">sonos-topology (SWPBL-275244) will depend only on the right-hand side.</text></svg>"
+        },
+        {
+          "glossary": [
+            {
+              "term": "MoreInfo",
+              "def": "A field of the DeviceProperties service. It is a CSV of `<KEY>:<VALUE>` elements, up to `DP_MORE_INFO_LEN` (511) bytes, and it carries battery state, speaker ID, target room name and the Bluetooth source name. Other players and controllers parse it."
+            },
+            {
+              "term": "DPMoreInfo",
+              "def": "The class that parses and writes MoreInfo. It was `RDPMoreInfo` in anacapa."
+            },
+            {
+              "term": "Configuration value",
+              "def": "A per-player bit field, stored as a setting and evented in DeviceProperties and ZoneGroupTopology. The `R_ZONE_CONFIG_*` macros name its bits."
+            },
+            {
+              "term": "CsvWriter",
+              "def": "The sonos-cxx-utils class that appends escaped values to a fixed-size CSV buffer. `DPMoreInfo::serializeCSV` uses it, and so do about 15 other anacapa files."
+            },
+            {
+              "term": "ZPOrientation",
+              "def": "The C enum of player orientations in `dp_protocol_enums.h`. It was `RZPOrientation`."
+            },
+            {
+              "term": "sonos-cxx-utils, sonos-mini-utils",
+              "def": "The C++ and the C utility components under `components/`. sonos-topology can depend on them; it cannot depend on anacapa."
+            }
+          ]
+        },
+        {
+          "steplist": true
+        },
+        {
+          "filemap": true
+        }
+      ],
+      "slices": []
+    },
+    {
+      "id": "dpmoreinfo-interface",
+      "title": "DPMoreInfo gets a namespace, loses copying, and exposes parseCSV",
+      "covers": "the new header in sonos-cxx-utils, compared with the header it replaces",
+      "body": [
+        "Read the new header next to the deleted one. The enum, the key strings and `DP_MORE_INFO_FORMAT` are the same, so the wire format does not change. The differences are in the class shape:",
+        {
+          "list": [
+            "The class is `sonos::DPMoreInfo`. It deletes its copy constructor and copy assignment, because it owns `malloc`'d strings. The old class was copyable, and a copy would have freed each string twice.",
+            "The parsing constructor `RDPMoreInfo(const char*)` is gone. `parseCSV` replaces it, and it is now public.",
+            "`parseCSV` returns false when it rejects an element, and it writes the first rejected element into a buffer that the caller supplies. That lets the caller choose the log category.",
+            "`m_values` is zero-initialized in the class body, so the default constructor is `= default`."
+          ]
+        },
+        "The doxygen for `MoreInfoKey` now names the readers on other players and on controllers (`SwfObjZonePlayer::getMoreInfoElement()` on `release/controllers`). It also says why new keys go at the end: `serializeCSV` writes in enum order, so a truncated field loses the newest keys first.",
+        "Check the `parseCSV` contract closely, because the next step implements it. It says an element longer than `DP_MORE_INFO_LEN` ends the parse, so the elements after it are not set. That was also true of the old code, but the old header did not say it."
+      ],
+      "slices": [
+        {
+          "path": "components/sonos-cxx-utils/include/sonos/cxx-utils/dp_moreinfo.h",
+          "focus": {
+            "side": "new",
+            "from": 84,
+            "to": 95
+          },
+          "note": "the parseCSV contract is the part that is new"
+        },
+        {
+          "path": "all/oc/zone/common/dp_moreinfo.h",
+          "note": "the deleted header, for comparison"
+        }
+      ]
+    },
+    {
+      "id": "dpmoreinfo-parse",
+      "title": "parseCSV reports the first rejected element instead of logging each one",
+      "covers": "the implementation in dp_moreinfo.cxx",
+      "body": [
+        "Git records `dp_moreinfo.cxx` as a rename, so the diff shows only what changed after the move. Most hunks are the `R` prefix. Two hunks carry behaviour.",
+        "The last hunk deletes the `SONOS_LOG` call from `parseKVPair`. The old code logged every element it could not match, under anacapa's `dp_impl` category, at `NOTE`. sonos-cxx-utils no longer needs anacapa's log category for this.",
+        "The `parseCSV` hunk changes the loop. The old loop was `while (parseNextCsvValue(...))`, so it stopped silently at the first element that `parseNextCsvValue` could not read. The new loop runs until the end of the string. When `parseNextCsvValue` returns false, the loop records the element as rejected and then stops. `parseNextCsvValue` returns false for two cases: a trailing escape backslash, and an element too long for `rgchKVP`.",
+        "So the set of values that the parse stores is the same as before. What changes is what the caller learns: the first rejected element, cut to fit `pRejected`, and a false return.",
+        "One edge case is open. An empty element, for example the middle of `a,,b`, makes `parseKVPair(\"\")` return NULL. `parseCSV` then returns false with an empty `pRejected`, so a caller logs `unable to parse MoreInfo element ` with nothing after it. The old code logged an empty string in the same case, so this is not a regression. The doxygen says `pRejected` is empty \"if none was\" rejected, which a reader can misread for this case.",
+        "The `serializeCSV` hunk is a rename of `buffer` to `pBuffer` and a comment change. Its behaviour changes only through `CsvWriter`, which the next step covers."
+      ],
+      "slices": [
+        {
+          "path": "components/sonos-cxx-utils/src/dp_moreinfo.cxx",
+          "hunks": [
+            6,
+            7
+          ],
+          "focus": {
+            "side": "new",
+            "from": 132,
+            "to": 166
+          },
+          "note": "the new parse loop, then the deleted log call"
+        },
+        {
+          "path": "components/sonos-cxx-utils/src/dp_moreinfo.cxx",
+          "hunks": [
+            0,
+            5
+          ],
+          "note": "includes: sonos-logger and sonos-upnp are gone; the constructors are gone"
+        }
+      ]
+    },
+    {
+      "id": "csvwriter-append",
+      "title": "CsvWriter::append stops at the last byte, and drops a value that does not fit",
+      "covers": "commits four and five: a hang fix, and a change of truncation behaviour",
+      "body": [
+        "This is the hunk with the most risk in the PR. It holds two separate changes.",
+        {
+          "heading": "The hang"
+        },
+        "In the old loop, a comma or backslash with exactly one byte of room left hit `break`. That `break` left the `switch`, not the `while`. Nothing advanced `pszValue` or decreased `lBufLenOutput`, so the loop ran forever. The new code sets `lBufLenOutput = 0` before the `break`, so the `while` condition ends the loop.",
+        {
+          "heading": "Drop, not cut"
+        },
+        "The old code wrote as much of a value as fitted. The new code writes into the buffer, and then checks two things: the separator fitted (`bFits`), and the whole value was consumed (`*pszValue == '\\0'`). If either check fails, it moves `m_lBufPos` back to where the append started, sets `m_bDropped`, and returns 0. Every later append writes nothing until `reset()`.",
+        "The PR body gives the reason. A cut value still parses as a real value, so `BattPct:50` cut to `BattPct:5` reads as 5%. A cut could also leave a trailing comma, which reads as an empty last value.",
+        {
+          "note": "This behaviour change is not limited to MoreInfo. `CsvWriter` has about 15 other users in anacapa, for example `avt_impl.cxx`, `shareindex.cxx`, `chsrc.cxx`, `delegated_queue_context.cxx` and `musequeueaddition.cxx`. Each of them now gets a shorter CSV that ends at the last whole value, where before it got a cut last value. For a buffer that is large enough, nothing changes. The PR does not list these callers, and it does not say whether any of them relies on a partial last value or on the return count."
+        },
+        "Two smaller points to check in the hunk:",
+        {
+          "list": [
+            "When the separator does not fit, the loop still writes the value into the buffer, past the old end. The rollback then puts the terminator back at `lStartPos`. The bytes after the terminator are stale, but they are inside the buffer.",
+            "The first value can now be dropped. Then the CSV is empty, but `DPMoreInfo::serializeCSV` still returns true, because it counts values it held, not values it wrote."
+          ]
+        }
+      ],
+      "slices": [
+        {
+          "path": "components/sonos-cxx-utils/src/csv.cxx",
+          "hunks": [
+            2
+          ],
+          "focus": {
+            "side": "new",
+            "from": 156,
+            "to": 182
+          },
+          "note": "the escape case at the last byte, then the fit check and rollback"
+        },
+        {
+          "path": "components/sonos-cxx-utils/src/csv.cxx",
+          "hunks": [
+            1
+          ],
+          "note": "reset() clears the dropped state"
+        },
+        {
+          "path": "components/sonos-cxx-utils/include/sonos/cxx-utils/csv.h",
+          "hunks": [
+            1,
+            2
+          ],
+          "note": "the new contract, and the m_bDropped member"
+        }
+      ]
+    },
+    {
+      "id": "parsecsv-callers",
+      "title": "The two MoreInfo readers log the rejected element under topology",
+      "covers": "TopologyDatastoreEntry::isCharging and PortableAttributes",
+      "body": [
+        "The old code parsed through the constructor, and the log came from inside `parseKVPair`. The two production readers now call `parseCSV` directly and log the rejected element themselves, under `topology`, at `NOTE`.",
+        "They log only the element, not the whole CSV. The PR body gives the reason: the CSV can carry a paired phone's name in `BtSrcName`. The rejected element can still be a `BtSrcName` element, so the log does not remove that exposure completely. It limits it to one element.",
+        "Two differences from the old logging:",
+        {
+          "list": [
+            "The old code logged every unmatched element. The new code logs one line per parse, for the first rejected element.",
+            "The category changes from `dp_impl` to `topology`. A log filter or a triage query on the old category text will not match."
+          ]
+        },
+        "`topology_portable.h` also drops its include of `dp_impl.h`. It now includes what it uses directly: `dp_moreinfo.h`, `string_sizes.h`, `log.h`, and three standard headers. It changes its guard to `#pragma once`. Some other files got types through that `dp_impl.h` include; the include-fixes step covers them."
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/common/topology/topology_datastore_entry.cxx",
+          "focus": {
+            "side": "new",
+            "from": 76,
+            "to": 83
+          }
+        },
+        {
+          "path": "all/oc/zone/common/topology_portable.h",
+          "hunks": [
+            0,
+            1
+          ],
+          "focus": {
+            "side": "new",
+            "from": 37,
+            "to": 42
+          }
+        },
+        {
+          "path": "all/oc/zone/common/topology_portable.h",
+          "hunks": [
+            2
+          ],
+          "note": "the closing #endif goes with the guard"
+        },
+        {
+          "path": "all/oc/zone/common/topology/topology_datastore_entry.h",
+          "note": "the old dp_moreinfo.h include becomes string_sizes.h; zone_config.h is now direct"
+        }
+      ]
+    },
+    {
+      "id": "dpmoreinfo-writers",
+      "title": "The MoreInfo writers change only the type name",
+      "covers": "RDPZoneImpl, RZPDeviceProperties and RTopologyImpl",
+      "body": [
+        "These files hold a `DPMoreInfo`, set values on it, and pass it to `RTopologyImpl::updateLocalMoreInfo`. Every hunk is the include, a `using sonos::DPMoreInfo;`, or `RDPMoreInfo::` becoming `DPMoreInfo::`. No logic changes.",
+        "`topology_base.h` forward-declares `sonos::DPMoreInfo` instead of including the header, and `topology_base.cxx` includes it. `dp_impl.h` also sorts one include (`channelmapset.h`), which is noise."
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/common/dp_impl.h"
+        },
+        {
+          "path": "all/oc/zone/common/dp_impl.cxx"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/dp_zpimpl.cxx",
+          "hunks": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            8,
+            9
+          ],
+          "note": "the other hunks are the ZPOrientation rename"
+        },
+        {
+          "path": "all/oc/zone/common/topology/topology_base.h"
+        },
+        {
+          "path": "all/oc/zone/common/topology/topology_base.cxx"
+        }
+      ]
+    },
+    {
+      "id": "mini-utils-stringifiers",
+      "title": "orientationToString and sonarStateToString become C functions in sonos-mini-utils",
+      "covers": "the new dp_protocol_enums.c, and the code it replaces",
+      "body": [
+        "Both functions now sit beside the enums they name, in `dp_protocol_enums.h`, inside `extern \"C\"`. The new `dp_protocol_enums.c` holds both bodies.",
+        "Compare `orientationToString` with the deleted body in `orientation.cxx`. The strings are the same. One case changes: `R_ORIENTATION_VERTICAL_TAG_LEFT` used a runtime `assert` on its length, and it now uses `STATIC_ASSERT` like the others. The strings go into logs, telemetry, the status page and DSP configuration names, so a changed string would matter. None changed.",
+        "`sonarStateToString` is the old `getSonarStateAsString` body, unchanged. The doxygen says that `SONARSTATE_SECONDARY_STATE_IGNORED_BY_CR` returns \"INVALID\". That is the old behaviour too, through the `default` case.",
+        "`R_ORIENTATION_MAX_STRING_SIZE` moves from `orientation.h` to `dp_protocol_enums.h`. `ZPOrientationHelper` keeps only the two model checks, and it drops the includes that only `orientationToString` needed (`strutils.h`, `sonos_assert.h`, `assert.h`)."
+      ],
+      "slices": [
+        {
+          "path": "components/sonos-mini-utils/include/sonos/mini-utils/dp_protocol_enums.h",
+          "hunks": [
+            1
+          ]
+        },
+        {
+          "path": "components/sonos-mini-utils/src/dp_protocol_enums.c"
+        },
+        {
+          "path": "all/oc/common/src/orientation.cxx",
+          "hunks": [
+            0
+          ],
+          "focus": {
+            "side": "old",
+            "from": 23,
+            "to": 25
+          },
+          "note": "the deleted body; the runtime assert is on the old side here"
+        },
+        {
+          "path": "all/oc/common/include/orientation.h"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/rc_impl.cxx",
+          "hunks": [
+            2
+          ],
+          "note": "the deleted getSonarStateAsString"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/rc_impl.h"
+        }
+      ]
+    },
+    {
+      "id": "zone-config",
+      "title": "The zone configuration bits move to their own header",
+      "covers": "zone_config.h, and the files that now include it",
+      "body": [
+        "The three `R_ZONE_CONFIG_*` macros move from sonos-upnp's `common.h` to `sonos/mini-utils/zone_config.h`, with the same values. The new comment names the readers: controllers set `R_ZONE_CONFIG_NAME_AND_ICON` through `SetZoneAttributes`, and other players read the bits from events.",
+        "Every file that uses an `R_ZONE_CONFIG_*` macro at the PR head now includes `zone_config.h` directly. I checked this with `git grep` at the head commit: seven users, seven includes. So no file depends on getting the macros through another header."
+      ],
+      "slices": [
+        {
+          "path": "components/sonos-mini-utils/include/sonos/mini-utils/zone_config.h"
+        },
+        {
+          "path": "components/sonos-upnp/include/sonos/upnp/common.h"
+        },
+        {
+          "path": "all/oc/zone/common/mod_common.cxx"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/hdmi_callbacks.cxx"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/media_player.cxx",
+          "note": "also switches to sonarStateToString"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/gunit/hwevt_action_allowed_gtest.cxx"
+        }
+      ]
+    },
+    {
+      "id": "stringifier-callers",
+      "title": "Callers switch to the free functions",
+      "covers": "every RZPOrientationHelper::orientationToString and getSonarStateAsString call site",
+      "body": [
+        "Each hunk here replaces `RZPOrientationHelper::orientationToString(x)` with `orientationToString(x)`, or `getSonarStateAsString(x)` with `sonarStateToString(x)`. Where a file used to get the declaration through `orientation.h`, it now includes `dp_protocol_enums.h`.",
+        "Some hunks also rename locals to the `psz` prefix, for example `oldOrientation` to `pszOldOrientation` in `hwevt_handler.cxx`. clang-format rewraps several calls because the new name is shorter. None of this changes behaviour.",
+        "`topology_objects.cxx` is the one caller that tests the result: it compares with \"UNSUPPORTED\" to reject an unknown orientation from an event. That string did not change, so the check still works."
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/common/topology/topology_objects.cxx"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/rc_impl.cxx",
+          "hunks": [
+            0,
+            1,
+            3
+          ]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/hwevt_handler.cxx",
+          "hunks": [
+            0,
+            1,
+            3,
+            4,
+            6,
+            7
+          ]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/htc_zpimpl.cxx"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/topology.cxx",
+          "hunks": [
+            0,
+            1,
+            4,
+            5
+          ]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/zp.cxx"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/dsp_voiceSelfTrueplayDataUploader.cxx"
+        },
+        {
+          "path": "all/oc/zone/audio/dsplib/audio/control/dspControlDynamic.cxx"
+        },
+        {
+          "path": "all/oc/zone/test/playbackSim/simulatorconfig.cxx"
+        }
+      ]
+    },
+    {
+      "id": "zporientation-rename",
+      "title": "RZPOrientation becomes ZPOrientation everywhere",
+      "covers": "commit three, a sed rename",
+      "body": [
+        "Commit three drops the legacy `R` from `RZPOrientation`, `RZPOrientationHelper`, `hasAllowedRZPOrientation` and the test fixture. The enumerators keep `R_ORIENTATION_*`: the PR body says the unprefixed names collide with the `ORIENTATION_INVALID` fault bit and with `HardwareTriggeredAction` values in `hwevt_common.h`.",
+        "A `git grep -w` at the head commit finds no remaining `RZPOrientation`, `RZPOrientationHelper`, `RDPMoreInfo` or `getSonarStateAsString`. The rename also reaches `topology_datastore_fields.toml`, which generates code, so check that the generated file picks up `ZPOrientation`. The amd64 and apollo builds in the Testing section would fail if it did not.",
+        "Some files in this sweep also change `/// Copyright (c) YYYY-2026, Sonos, Inc.  All rights reserved.` to the `//` house form. That is cosmetic."
+      ],
+      "slices": [
+        {
+          "path": "components/sonos-mini-utils/include/sonos/mini-utils/dp_protocol_enums.h",
+          "hunks": [
+            0
+          ],
+          "note": "copyright line; the typedef rename is in the stringifier step"
+        },
+        {
+          "path": "all/oc/zone/common/topology/topology_datastore_fields.toml",
+          "note": "generated-code input"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/dp_zpimpl.cxx",
+          "hunks": [
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/dp_zpimpl.h"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/hwevt_handler.cxx",
+          "hunks": [
+            2,
+            5
+          ]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/hwevt_handler.h"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/topology.cxx",
+          "hunks": [
+            2,
+            3
+          ]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/topology.h"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/htc_zpimpl.h"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/dsp_voiceSelfTrueplayDataUploader.h"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/audiocore.cxx"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/audiocore.h"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/sonar_zone_description.h"
+        },
+        {
+          "path": "all/oc/zone/test/playbackSim/userio.cxx"
+        },
+        {
+          "path": "all/oc/zone/test/playbackSim/userio.h"
+        },
+        {
+          "path": "all/oc/zone/audio/devices/chirp_sample_formatter.cxx"
+        },
+        {
+          "path": "all/oc/zone/audio/devices/chirp_sample_formatter.h"
+        },
+        {
+          "path": "all/oc/zone/audio/devices/dac_formatter.cxx",
+          "hunks": [
+            1
+          ]
+        },
+        {
+          "path": "all/oc/zone/audio/devices/dac_formatter.h"
+        },
+        {
+          "path": "all/oc/zone/audio/devices/hw_sample_output_formatter.cxx"
+        },
+        {
+          "path": "all/oc/zone/audio/devices/hw_sample_output_formatter.h"
+        },
+        {
+          "path": "all/oc/zone/audio/dsplib/audio/control/dspControl.cxx"
+        },
+        {
+          "path": "all/oc/zone/audio/dsplib/audio/control/dspControl.h"
+        },
+        {
+          "path": "all/oc/zone/audio/dsplib/audio/control/dspControlApollo.cxx"
+        },
+        {
+          "path": "all/oc/zone/audio/dsplib/audio/control/dspControlApollo.h"
+        },
+        {
+          "path": "all/oc/zone/audio/dsplib/audio/control/dspControlDynamic.h"
+        },
+        {
+          "path": "all/oc/zone/audio/dsplib/audio/control/dspControlEncore.cxx"
+        },
+        {
+          "path": "all/oc/zone/audio/dsplib/audio/control/dspControlEncore.h"
+        },
+        {
+          "path": "all/oc/zone/audio/dsplib/audio/control/dspControlMonaco.cxx"
+        },
+        {
+          "path": "all/oc/zone/audio/dsplib/audio/control/dspControlMonaco.h"
+        },
+        {
+          "path": "all/oc/zone/audio/dsplib/audio/system/dspSystemEncore.cxx"
+        },
+        {
+          "path": "all/oc/zone/audio/dsplib/audio/system/dspSystemEncore.h"
+        },
+        {
+          "path": "all/oc/zone/audio/dsplib/audio/system/dspSystemHTChProc.cxx"
+        },
+        {
+          "path": "all/oc/zone/audio/dsplib/audio/system/dspSystemHTChProc.h"
+        },
+        {
+          "path": "all/oc/zone/audio/hometheater/htaudio_chprocessing.cxx",
+          "hunks": [
+            1
+          ]
+        },
+        {
+          "path": "all/oc/zone/audio/hometheater/htaudio_chprocessing.h"
+        },
+        {
+          "path": "all/oc/zone/audio/hometheater/htaudio_dyn_chprocessing.cxx",
+          "hunks": [
+            1
+          ]
+        },
+        {
+          "path": "all/oc/zone/audio/hometheater/htaudio_dyn_chprocessing.h"
+        },
+        {
+          "path": "all/oc/zone/audio/playback/audio_playback.cxx"
+        },
+        {
+          "path": "all/oc/zone/audio/playback/audio_playback.h"
+        },
+        {
+          "path": "all/oc/zone/audio/playback/sounddev.cxx"
+        },
+        {
+          "path": "all/oc/zone/audio/playback/sounddev.h"
+        },
+        {
+          "path": "all/oc/zone/audio/trueplay/dsp_sonarInterfaces.h"
+        },
+        {
+          "path": "all/oc/zone/audio/trueplay/trueplay_manager.cxx"
+        },
+        {
+          "path": "all/oc/zone/audio/trueplay/trueplay_manager.h"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/gunit/topology_gtest.cxx"
+        }
+      ]
+    },
+    {
+      "id": "include-fixes",
+      "title": "Files that got headers transitively now include them directly",
+      "covers": "fallout from the headers that orientation.h and topology_portable.h no longer include",
+      "body": [
+        "`orientation.h` no longer includes `strutils.h`, which included `sonos_string.h`. The DSP and audio files below use the `literal_strlen` family of macros from `sonos_string.h`, so each one now includes it. `dac_formatter.cxx` adds `<cassert>` for the same reason, after `orientation.h` dropped `assert.h`.",
+        "`topology_portable.h` no longer includes `dp_impl.h`. `bt_ctrl.h` now includes `zone_name_changed_event.h`, and `mdns_discovery.cxx` now includes `topology/topology_datastore.h`; both got those through the old chain.",
+        "These are compile fixes. The risk is an arch-gated file that also depended on the old chain and that neither the amd64 nor the apollo build compiles. Premerge builds of the other arches answer that."
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/audio/dsplib/audio/dspStateManager.cxx"
+        },
+        {
+          "path": "all/oc/zone/audio/dsplib/audio/dsp_AIExtractionProcessor.cxx"
+        },
+        {
+          "path": "all/oc/zone/audio/dsplib/audio/dsp_HTLoudness.cxx"
+        },
+        {
+          "path": "all/oc/zone/audio/dsplib/audio/dsp_speechEnhance.cxx"
+        },
+        {
+          "path": "all/oc/zone/audio/hometheater/htaudio_chprocessing.cxx",
+          "hunks": [
+            0
+          ]
+        },
+        {
+          "path": "all/oc/zone/audio/hometheater/htaudio_dyn_chprocessing.cxx",
+          "hunks": [
+            0
+          ]
+        },
+        {
+          "path": "all/oc/zone/audio/playback/audio_stream_local.cxx"
+        },
+        {
+          "path": "all/oc/zone/audio/devices/dac_formatter.cxx",
+          "hunks": [
+            0
+          ]
+        },
+        {
+          "path": "all/oc/zone/bluetooth/bt_ctrl.h"
+        },
+        {
+          "path": "all/oc/zone/common/mdns_discovery.cxx"
+        }
+      ]
+    },
+    {
+      "id": "tests",
+      "title": "The MoreInfo gunit moves with the class, and CsvWriter gets new expectations",
+      "covers": "what the tests pin down, and one test that changed its buffer size",
+      "body": [
+        "The MoreInfo gunit moves to sonos-cxx-utils. It no longer needs `dp_impl.h`, `topology_base.h` or the `g_pTimedJobManager` global. Three new cases cover `parseCSV`:",
+        {
+          "list": [
+            "`InvalidKeys` now also checks which element comes back in `rejected`.",
+            "`ParseCSVResult` covers an empty CSV, a known key with no value, an unknown key, a trailing escape backslash, and a `rejected` buffer too small for the element.",
+            "`ParseCSVStopsAtLongElement` checks that an element over `DP_MORE_INFO_LEN` ends the parse, and that the element after it is not set."
+          ]
+        },
+        {
+          "note": "`OverflowCSV` changes its buffer from 10 bytes to 20 bytes. The old test expected `SPID:{123`, a cut value. With the new `CsvWriter`, a 10-byte buffer gives an empty CSV. The new test uses a size where the first value fits and the second is dropped, so it tests the drop. No test pins the case where the first value does not fit, with `serializeCSV` returning true for an empty CSV."
+        },
+        "`csv_gtest.cxx` changes three existing tests from cut output to dropped output, and adds `escapeAtLastByte` for the hang. The PR body says that test hangs until the meson timeout without the fix.",
+        "`orientation_gtest.cxx` and `hp_hmp_selector_gtest.cxx` follow the renames. `setCharging` in the second one now asserts that `parseCSV` succeeds, which it did not check before."
+      ],
+      "slices": [
+        {
+          "path": "components/sonos-cxx-utils/gunit/dp_moreinfo_gtest.cxx",
+          "focus": {
+            "side": "new",
+            "from": 164,
+            "to": 204
+          }
+        },
+        {
+          "path": "all/oc/zone/common/gunit/dp_moreinfo_gtest.cxx",
+          "note": "the old copy; compare OverflowCSV"
+        },
+        {
+          "path": "components/sonos-cxx-utils/gunit/csv_gtest.cxx"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/gunit/hp_hmp_selector_gtest.cxx"
+        },
+        {
+          "path": "all/oc/common/gunit/orientation_gtest.cxx"
+        }
+      ]
+    },
+    {
+      "id": "the-rest",
+      "title": "Build wiring",
+      "covers": "meson and bitbake changes that follow the moves",
+      "body": [
+        "Nothing below changes behaviour. sonos-cxx-utils now depends on sonos-defines, because `dp_moreinfo.h` includes `string_sizes.h`. The dependency is in the public `declare_dependency`, which is correct for a header that users include. The Yocto recipe adds the same `DEPENDS`."
+      ],
+      "slices": [
+        {
+          "path": "components/sonos-cxx-utils/src/meson.build",
+          "note": "adds dp_moreinfo.cxx and sonos-defines"
+        },
+        {
+          "path": "components/sonos-cxx-utils/dependencies/meson.build",
+          "note": "declares sonos_defines_dep"
+        },
+        {
+          "path": "components/sonos-cxx-utils/include/sonos/cxx-utils/meson.build",
+          "note": "installs dp_moreinfo.h"
+        },
+        {
+          "path": "components/sonos-cxx-utils/gunit/meson.build",
+          "note": "adds the dp_moreinfo gunit"
+        },
+        {
+          "path": "components/sonos-cxx-utils/include/sonos/cxx-utils/csv.h",
+          "hunks": [
+            0
+          ],
+          "note": "copyright line"
+        },
+        {
+          "path": "components/sonos-cxx-utils/src/csv.cxx",
+          "hunks": [
+            0
+          ],
+          "note": "copyright line"
+        },
+        {
+          "path": "components/sonos-mini-utils/src/meson.build",
+          "note": "adds dp_protocol_enums.c"
+        },
+        {
+          "path": "components/sonos-mini-utils/include/sonos/mini-utils/meson.build",
+          "note": "installs zone_config.h"
+        },
+        {
+          "path": "all/oc/zone/common/meson.build",
+          "note": "drops dp_moreinfo.cxx from anacapa"
+        },
+        {
+          "path": "all/oc/zone/common/gunit/meson.build",
+          "note": "drops the old gunit"
+        },
+        {
+          "path": "platforms/yocto/meta-sonos-prop/recipes-core/sonos-cxx-utils/sonos-cxx-utils.bb",
+          "note": "DEPENDS on sonos-defines"
+        }
+      ]
+    }
+  ]
+}

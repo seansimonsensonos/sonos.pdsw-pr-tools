@@ -1,0 +1,786 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 49214,
+  "title": "SWPBL-275243: Move DPMoreInfo, zone config bits and two stringifiers into utility components",
+  "author": "NicholasManiskassonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/49214",
+  "baseRef": "main",
+  "headRef": "SWPBL-275243_topology_types_to_utility_components",
+  "baseSha": "66af2674332430eb6fd6536e0105b88e431742a8",
+  "headSha": "addf30717cbb82624bd5ff3568d9c4b6e4f67476",
+  "changedFiles": 96,
+  "fetchedFiles": 96,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "all/oc/common/gunit/orientation_gtest.cxx",
+      "status": "modified",
+      "additions": 11,
+      "deletions": 11,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/include/orientation.h",
+      "status": "modified",
+      "additions": 11,
+      "deletions": 13,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/src/orientation.cxx",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 62,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/devices/chirp_sample_formatter.cxx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/devices/chirp_sample_formatter.h",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/devices/dac_formatter.cxx",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/devices/dac_formatter.h",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/devices/hw_sample_output_formatter.cxx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/devices/hw_sample_output_formatter.h",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/dsplib/audio/control/dspControl.cxx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/dsplib/audio/control/dspControl.h",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 6,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/dsplib/audio/control/dspControlApollo.cxx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/dsplib/audio/control/dspControlApollo.h",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/dsplib/audio/control/dspControlDynamic.cxx",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 8,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/dsplib/audio/control/dspControlDynamic.h",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/dsplib/audio/control/dspControlEncore.cxx",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 7,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/dsplib/audio/control/dspControlEncore.h",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 6,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/dsplib/audio/control/dspControlMonaco.cxx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/dsplib/audio/control/dspControlMonaco.h",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/dsplib/audio/dspStateManager.cxx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/dsplib/audio/dsp_AIExtractionProcessor.cxx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/dsplib/audio/dsp_HTLoudness.cxx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/dsplib/audio/dsp_speechEnhance.cxx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/dsplib/audio/system/dspSystemEncore.cxx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/dsplib/audio/system/dspSystemEncore.h",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/dsplib/audio/system/dspSystemHTChProc.cxx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/dsplib/audio/system/dspSystemHTChProc.h",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/hometheater/htaudio_chprocessing.cxx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/hometheater/htaudio_chprocessing.h",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/hometheater/htaudio_dyn_chprocessing.cxx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/hometheater/htaudio_dyn_chprocessing.h",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/playback/audio_playback.cxx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/playback/audio_playback.h",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/playback/audio_stream_local.cxx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/playback/sounddev.cxx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/playback/sounddev.h",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 4,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/trueplay/dsp_sonarInterfaces.h",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/trueplay/trueplay_manager.cxx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/audio/trueplay/trueplay_manager.h",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/bluetooth/bt_ctrl.h",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/dp_impl.cxx",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 2,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/dp_impl.h",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 3,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/dp_moreinfo.h",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 91,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/gunit/dp_moreinfo_gtest.cxx",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 176,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/gunit/meson.build",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/mdns_discovery.cxx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/meson.build",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/mod_common.cxx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/topology/topology_base.cxx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/topology/topology_base.h",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/topology/topology_datastore_entry.cxx",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/topology/topology_datastore_entry.h",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/topology/topology_datastore_fields.toml",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/topology/topology_objects.cxx",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 4,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/topology_portable.h",
+      "status": "modified",
+      "additions": 24,
+      "deletions": 14,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/test/playbackSim/simulatorconfig.cxx",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 3,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/test/playbackSim/userio.cxx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/test/playbackSim/userio.h",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/audiocore.cxx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/audiocore.h",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/dp_zpimpl.cxx",
+      "status": "modified",
+      "additions": 15,
+      "deletions": 12,
+      "hunks": 10,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/dp_zpimpl.h",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/dsp_voiceSelfTrueplayDataUploader.cxx",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 4,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/dsp_voiceSelfTrueplayDataUploader.h",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gunit/hp_hmp_selector_gtest.cxx",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 3,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gunit/hwevt_action_allowed_gtest.cxx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gunit/topology_gtest.cxx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/hdmi_callbacks.cxx",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/htc_zpimpl.cxx",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/htc_zpimpl.h",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/hwevt_handler.cxx",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 13,
+      "hunks": 8,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/hwevt_handler.h",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/media_player.cxx",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/rc_impl.cxx",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 26,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/rc_impl.h",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 3,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/sonar_zone_description.h",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/topology.cxx",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 6,
+      "hunks": 6,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/topology.h",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/zp.cxx",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 7,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-cxx-utils/dependencies/meson.build",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-cxx-utils/gunit/csv_gtest.cxx",
+      "status": "modified",
+      "additions": 28,
+      "deletions": 12,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-cxx-utils/gunit/dp_moreinfo_gtest.cxx",
+      "status": "added",
+      "additions": 233,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-cxx-utils/gunit/meson.build",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-cxx-utils/include/sonos/cxx-utils/csv.h",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 2,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-cxx-utils/include/sonos/cxx-utils/dp_moreinfo.h",
+      "status": "added",
+      "additions": 121,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-cxx-utils/include/sonos/cxx-utils/meson.build",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-cxx-utils/src/csv.cxx",
+      "status": "modified",
+      "additions": 55,
+      "deletions": 35,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-cxx-utils/src/dp_moreinfo.cxx",
+      "status": "renamed",
+      "additions": 47,
+      "deletions": 37,
+      "hunks": 8,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-cxx-utils/src/meson.build",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-mini-utils/include/sonos/mini-utils/dp_protocol_enums.h",
+      "status": "modified",
+      "additions": 24,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-mini-utils/include/sonos/mini-utils/meson.build",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-mini-utils/include/sonos/mini-utils/zone_config.h",
+      "status": "added",
+      "additions": 16,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-mini-utils/src/dp_protocol_enums.c",
+      "status": "added",
+      "additions": 84,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-mini-utils/src/meson.build",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-upnp/include/sonos/upnp/common.h",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 5,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "platforms/yocto/meta-sonos-prop/recipes-core/sonos-cxx-utils/sonos-cxx-utils.bb",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    }
+  ]
+}
