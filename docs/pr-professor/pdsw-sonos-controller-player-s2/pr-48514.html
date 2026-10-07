@@ -1,0 +1,1106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>PR Professor</title>
+<style>
+:root {
+  --surface: #fcfcfb;
+  --plane: #f9f9f7;
+  --ink: #0b0b0b;
+  --ink2: #52514e;
+  --muted: #898781;
+  --rule: #e4e3de;
+  --grid: #e1e0d9;
+  --good: #0ca30c;
+  --warning: #fab219;
+  --serious: #ec835a;
+  --critical: #d03b3b;
+  --serious-ink: #a4451c;
+  --critical-ink: #a52a2a;
+  --accent: #2563a8;
+  --add-bg: #e6ffec;
+  --add-gutter: #ccffd8;
+  --add-ink: #0a5c1f;
+  --del-bg: #ffebe9;
+  --del-gutter: #ffd7d5;
+  --del-ink: #82071e;
+  --hunk-bg: #eef3f9;
+  --hunk-ink: #52514e;
+  --focus-bar: #d9a300;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --surface: #1a1a19;
+    --plane: #0d0d0d;
+    --ink: #ffffff;
+    --ink2: #c3c2b7;
+    --muted: #898781;
+    --rule: #302f2c;
+    --grid: #2c2c2a;
+    --serious-ink: #ec835a;
+    --critical-ink: #f07575;
+    --accent: #7fb0e8;
+    --add-bg: #12261c;
+    --add-gutter: #1b4523;
+    --add-ink: #7ee787;
+    --del-bg: #2b1416;
+    --del-gutter: #5a1d21;
+    --del-ink: #ff9b95;
+    --hunk-bg: #1d2430;
+    --hunk-ink: #a9a8a2;
+    --focus-bar: #b08800;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--plane);
+  color: var(--ink);
+  font: 14px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); }
+code, .mono, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.hidden { display: none !important; }
+
+/* ---------------------------------------------------------------- chrome */
+.top {
+  position: sticky; top: 0; z-index: 30;
+  background: var(--surface);
+  border-bottom: 1px solid var(--rule);
+  padding: 10px 20px;
+}
+.topline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; max-width: 1400px; margin: 0 auto; }
+h1 { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+h1 .prno { color: var(--muted); font-weight: 400; }
+/* The ticket key and the PR number are links, but the heading should still read as a
+   heading: they take its colour and only underline on hover or keyboard focus. */
+h1 a { color: inherit; text-decoration: none; }
+h1 a:hover, h1 a:focus-visible { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.sub { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.spacer { flex: 1 1 auto; }
+button, select, input {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 6px; padding: 3px 9px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid var(--rule); border-radius: 999px; padding: 1px 9px;
+  font-size: 12px; color: var(--ink2); background: var(--surface); white-space: nowrap;
+}
+.chip.add { color: var(--add-ink); }
+.chip.del { color: var(--del-ink); }
+.bar { height: 3px; background: var(--grid); border-radius: 2px; overflow: hidden; max-width: 1400px; margin: 8px auto 0; }
+.bar > i { display: block; height: 100%; background: var(--good); width: 0; transition: width 0.2s; }
+
+/* ---------------------------------------------------------------- layout */
+.shell { display: grid; grid-template-columns: 268px minmax(0, 1fr); gap: 28px; max-width: 1400px; margin: 0 auto; padding: 20px; }
+@media (max-width: 900px) { .shell { grid-template-columns: minmax(0, 1fr); gap: 12px; } .rail { position: static !important; max-height: none !important; } .card > .fh { position: static; } }
+
+.rail { position: sticky; top: calc(var(--topH, 62px) + 14px); align-self: start; max-height: calc(100vh - var(--topH, 62px) - 34px); overflow: auto; font-size: 13px; }
+.rail h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+.rail ol { list-style: none; margin: 0 0 16px; padding: 0; counter-reset: step; }
+.rail li { counter-increment: step; }
+.rail a.st {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px;
+  padding: 5px 8px; border-radius: 6px; color: var(--ink2); text-decoration: none; border-left: 2px solid transparent;
+}
+.rail a.st:hover { background: var(--surface); }
+.rail a.st.on { background: var(--surface); border-left-color: var(--accent); color: var(--ink); font-weight: 500; }
+.rail a.st .n { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.rail a.st.done .n::after { content: "✓"; color: var(--good); }
+.rail a.st.done .n i { display: none; }
+.rail .files { color: var(--muted); font-size: 11.5px; margin: 1px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jump { width: 100%; margin-bottom: 14px; }
+
+/* ---------------------------------------------------------------- panels */
+.panel, .card { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
+.panel { padding: 14px 16px; margin-bottom: 14px; }
+.panel h2 { font-size: 14px; margin: 0 0 8px; }
+.note { border-left: 3px solid var(--accent); padding: 8px 12px; background: var(--surface); border-radius: 0 6px 6px 0; color: var(--ink2); margin: 12px 0; }
+.err { border-left-color: var(--critical); color: var(--critical-ink); }
+.warn { border-left-color: var(--warning); }
+.foot { color: var(--muted); font-size: 12px; border-top: 1px solid var(--rule); margin-top: 24px; padding: 12px 0 40px; }
+pre.cmd { position: relative; background: var(--plane); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; margin: 8px 0; overflow-x: auto; }
+pre.cmd button { position: absolute; right: 6px; top: 6px; }
+
+/* ---------------------------------------------------------------- step */
+.stephead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.stepno { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+h2.title { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; margin: 2px 0 0; }
+.covers { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+.prose p, .prose ul, .prose h3, .prose > .note, .prose pre { max-width: 76ch; }
+.prose p { margin: 12px 0; }
+.prose ul { margin: 12px 0; padding-left: 22px; }
+.prose li { margin: 4px 0; }
+.prose h3 { font-size: 14.5px; margin: 20px 0 6px; }
+.prose pre { background: var(--plane); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; overflow-x: auto; font-size: 12.5px; }
+.prose code { background: var(--plane); border: 1px solid var(--rule); border-radius: 4px; padding: 0 3px; font-size: 12.5px; }
+.prose pre code { background: none; border: 0; padding: 0; }
+dl.gloss { margin: 12px 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; max-width: 76ch; }
+dl.gloss dt { font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+dl.gloss dd { margin: 0; color: var(--ink2); }
+.diagram { margin: 16px 0; overflow-x: auto; }
+.diagram svg { max-width: 100%; height: auto; }
+.diagram .d-box { fill: var(--surface); stroke: var(--rule); }
+.diagram .d-add { fill: var(--add-bg); stroke: var(--add-ink); }
+.diagram .d-del { fill: var(--del-bg); stroke: var(--del-ink); }
+.diagram .d-rule { stroke: var(--rule); fill: none; }
+.diagram .d-arrow { stroke: var(--muted); fill: none; }
+.diagram .d-head { fill: var(--ink2); }
+.diagram .d-label { fill: var(--ink); font: 600 12px ui-sans-serif, system-ui, sans-serif; }
+.diagram .d-sub { fill: var(--muted); font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.diagram .d-cap { fill: var(--ink2); font: 600 11px ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.06em; }
+.nav { display: flex; gap: 8px; align-items: center; margin: 18px 0 0; flex-wrap: wrap; }
+table.map { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 12px 0; }
+table.map th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--rule); padding: 4px 8px 4px 0; }
+table.map td { padding: 3px 8px 3px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+table.map td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.map td code { overflow-wrap: anywhere; }
+table.map td.step { min-width: 190px; }
+table.map .sub { white-space: normal; }
+
+/* ---------------------------------------------------------------- diff */
+.card { margin: 18px 0; overflow: hidden; overflow: clip; }
+.card > .fh {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 7px 10px; background: var(--plane); border-bottom: 1px solid var(--rule);
+  position: sticky; top: calc(var(--topH, 62px) + 2px); z-index: 5;
+}
+.fh .path { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; min-width: 0; overflow-wrap: anywhere; }
+.fh .path .dir { color: var(--muted); }
+.fh .path b { font-weight: 600; }
+.fh details { position: relative; }
+.fh summary { list-style: none; cursor: pointer; border: 1px solid var(--rule); border-radius: 6px; padding: 1px 8px; font-size: 13px; background: var(--surface); color: var(--ink2); }
+.fh summary::-webkit-details-marker { display: none; }
+.fh details[open] > .menu { display: block; }
+.fh .menu {
+  display: none; position: absolute; right: 0; top: 26px; z-index: 20; min-width: 232px;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 5px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+.fh .menu a, .fh .menu button {
+  display: block; width: 100%; text-align: left; padding: 5px 8px; font-size: 13px;
+  color: var(--ink); text-decoration: none; border: 0; background: none; border-radius: 5px;
+}
+.fh .menu a:hover, .fh .menu button:hover { background: var(--plane); }
+.fh .menu hr { border: 0; border-top: 1px solid var(--rule); margin: 4px 2px; }
+.slicenote { padding: 8px 10px; color: var(--ink2); font-size: 13px; border-bottom: 1px solid var(--rule); background: var(--surface); }
+
+table.diff { width: 100%; border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; }
+table.diff td { padding: 0; vertical-align: top; }
+td.ln {
+  width: 1%; min-width: 44px; text-align: right; padding: 0 8px; user-select: none;
+  color: var(--muted); background: var(--plane); border-right: 1px solid var(--grid);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+td.ln a { color: inherit; text-decoration: none; display: block; }
+td.ln a:hover { color: var(--accent); text-decoration: underline; }
+td.tx { padding: 0 10px 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid transparent; }
+tr.add td.tx { background: var(--add-bg); }
+tr.add td.ln { background: var(--add-gutter); color: var(--add-ink); }
+tr.del td.tx { background: var(--del-bg); }
+tr.del td.ln { background: var(--del-gutter); color: var(--del-ink); }
+tr.focus td.tx { border-left-color: var(--focus-bar); }
+tr.hunk td { background: var(--hunk-bg); color: var(--hunk-ink); font-size: 11.5px; padding: 2px 10px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+tr.hunk .sect { color: var(--muted); }
+tr.gap td { background: var(--plane); border-top: 1px solid var(--grid); border-bottom: 1px solid var(--grid); }
+tr.gap button { border: 0; background: none; color: var(--accent); font-size: 11.5px; padding: 2px 10px; width: 100%; text-align: left; font-family: inherit; }
+tr.nonl td { color: var(--muted); font-style: italic; font-size: 11px; padding: 1px 10px; }
+tr.omit td { color: var(--muted); font-size: 11.5px; padding: 2px 10px; background: var(--plane); }
+.pane { padding: 14px 12px; color: var(--ink2); font-size: 13px; }
+.pane .why { color: var(--muted); font-size: 12px; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="topline">
+    <h1><span id="hTitle">PR Professor</span> <span class="prno" id="hPr"></span></h1>
+    <div class="spacer"></div>
+    <span class="chip hidden" id="cState"></span>
+    <span class="chip hidden" id="cChurn"></span>
+    <a class="chip hidden" id="cRepo" target="_blank" rel="noopener"></a>
+    <button id="tokenBtn">Token…</button>
+    <a class="chip" href="../index.html">All walkthroughs</a>
+  </div>
+  <div class="bar"><i id="progBar"></i></div>
+</div>
+
+<div class="shell">
+  <nav class="rail" id="rail"></nav>
+
+  <main id="main">
+    <div class="panel hidden" id="drift"></div>
+    <div class="panel hidden" id="err"></div>
+
+    <div class="panel hidden" id="tokenPanel">
+      <h2>One-time setup</h2>
+      <p>
+        This page reads the GitHub API directly from your browser, so it needs a token of
+        your own. Nothing is stored on a server — the token stays in this browser's
+        <code>localStorage</code>, and the page can only ever show you what you can already
+        see on GitHub. It is the same token the PR dashboards use.
+      </p>
+      <p>If you have the <code>gh</code> CLI set up, this is the whole thing — run it, then paste the output below:</p>
+      <pre class="cmd"><code>gh auth token</code><button id="copyCmd">Copy</button></pre>
+      <p class="sub">A classic token needs the <code>repo</code> scope. A fine-grained token needs this repository granted, with Contents and Pull requests set to Read.</p>
+      <div class="nav">
+        <input type="password" id="tokenInput" placeholder="ghp_… / github_pat_…" autocomplete="off" spellcheck="false" style="width:min(340px,100%)">
+        <button id="tokenSave" class="primary">Save</button>
+        <button id="tokenClear">Clear</button>
+        <span class="sub" id="tokenState"></span>
+      </div>
+    </div>
+
+    <div id="step"></div>
+    <div class="foot" id="foot"></div>
+  </main>
+</div>
+
+<script>
+"use strict";
+
+/* The walkthrough is injected at publish time by scripts/inject.py. */
+const WALKTHROUGH = {"schema":1,"repo":"Sonos-Inc/pdsw-sonos-controller-player-s2","pr":48514,"title":"SWPBL-273394: Enable incremental DP event notifications","author":"ronkupersonos","url":"https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/48514","baseRef":"main","headRef":"topic/swpbl-273394-dp-incremental-eventing","baseSha":"044ef0171afd7c2603e723518a8b9d65ac0f9507","headSha":"446fbecee9356e70e615bb197dc1262a0d0bb54d","changedFiles":31,"generated":"2026-10-07T18:42:24Z","steps":[{"id":"overview","title":"DeviceProperties can send only the variables that changed","covers":"the problem, the shape of the change, and the terms the rest of the page uses","body":["DeviceProperties (DP) sends every evented variable in every NOTIFY. That is about 3 KB per event, to up to 32 subscribers, and most of the variables did not change. The UPnP Device Architecture allows a NOTIFY to carry only the changed variables. The per-subscription `SEQ` header tells a subscriber when it missed one.","This PR adds an opt-in for incremental DP bodies, and it makes the player's own receive path safe for them. It has four parts:",{"list":["**Negotiation.** A subscriber sends `X-SONOS-DELTA-EVENTS: 1` on SUBSCRIBE. The publisher stores the opt-in for each subscription and echoes the header. Every SUBSCRIBE that a player sends carries the header.","**Publisher.** DP builds the full body and the delta body from one read of its variables. The fan-out sends the delta only to opted-in subscribers. Every other subscriber gets the full body, on the same trigger as before.","**Receiver.** The player parses every DP and GM body as \"absent means unchanged\". It does this whether or not the publisher honoured the header.","**SEQ.** The existing gap check and resubscribe get a stricter parser, telemetry, and a resubscribe for a truncated body."]},"GroupManagement (GM) publishes as before. It has four variables, and every publisher sends all of them. The receiver still knows the four GM names, because one name table serves both services.",{"svg":"<svg viewBox='0 0 760 300' xmlns='http://www.w3.org/2000/svg'><defs><marker id='ah' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path class='d-head' d='M0,0 L10,5 L0,10 z'/><\/marker><\/defs><text class='d-cap' x='20' y='22'>PUBLISHER (DP)<\/text><rect class='d-box' x='20' y='34' width='210' height='70' rx='6'/><text class='d-label' x='34' y='60'>REventPropertyWriter<\/text><text class='d-sub' x='34' y='80'>one read of the variables<\/text><text class='d-sub' x='34' y='96'>full body + delta body<\/text><rect class='d-add' x='20' y='130' width='210' height='70' rx='6'/><text class='d-label' x='34' y='156'>sendNotifications<\/text><text class='d-sub' x='34' y='176'>per subscriber: delta or full<\/text><text class='d-sub' x='34' y='192'>m_bChangeFlagFired<\/text><line class='d-arrow' x1='125' y1='104' x2='125' y2='128' marker-end='url(#ah)'/><text class='d-cap' x='300' y='22'>SUBSCRIBERS<\/text><rect class='d-box' x='300' y='56' width='200' height='52' rx='6'/><text class='d-label' x='314' y='78'>opted in<\/text><text class='d-sub' x='314' y='96'>delta, or empty envelope<\/text><rect class='d-box' x='300' y='136' width='200' height='52' rx='6'/><text class='d-label' x='314' y='158'>legacy<\/text><text class='d-sub' x='314' y='176'>full body when the flag fired<\/text><line class='d-arrow' x1='230' y1='150' x2='298' y2='86' marker-end='url(#ah)'/><line class='d-arrow' x1='230' y1='165' x2='298' y2='162' marker-end='url(#ah)'/><text class='d-cap' x='560' y='22'>RECEIVER (player)<\/text><rect class='d-add' x='560' y='34' width='180' height='70' rx='6'/><text class='d-label' x='574' y='60'>RDTGetVariables<\/text><text class='d-sub' x='574' y='80'>parse off-lock<\/text><text class='d-sub' x='574' y='96'>bsearch + presence bits<\/text><rect class='d-add' x='560' y='130' width='180' height='70' rx='6'/><text class='d-label' x='574' y='156'>applyTo(entry)<\/text><text class='d-sub' x='574' y='176'>under the topology lock<\/text><text class='d-sub' x='574' y='192'>absent = unchanged<\/text><line class='d-arrow' x1='500' y1='82' x2='558' y2='70' marker-end='url(#ah)'/><line class='d-arrow' x1='650' y1='104' x2='650' y2='128' marker-end='url(#ah)'/><line class='d-rule' x1='20' y1='230' x2='740' y2='230'/><text class='d-sub' x='20' y='256'>SEQ gap, unparseable SEQ, or truncated body: RSubscriptionRenewal resubscribes,<\/text><text class='d-sub' x='20' y='274'>and the initial NOTIFY of the new subscription carries the full state again.<\/text><\/svg>"},{"glossary":[{"term":"DP / GM","def":"The DeviceProperties and GroupManagement UPnP services. Topology learns about other players from their DP and GM events."},{"term":"initial body / standard body","def":"`g_pEnInitial` and `g_pEnStd`, the two NOTIFY bodies that one fan-out pass builds. The initial body goes to a new subscription or a retry. Before this PR, DP's standard body was empty or a full copy."},{"term":"delta body","def":"DP's standard body after this PR. It carries only the variables whose value differs from the baseline."},{"term":"baseline","def":"`m_eventBaseline` in DP: one string for each property, equal to the values of the last pass. The writer compares against it and moves it."},{"term":"change flag","def":"`m_bStateVariableHasChanged` in DP. Before this PR it was the only trigger for a non-initial NOTIFY. `noteChangeFlagFired()` now reports it to the fan-out."},{"term":"opted in / legacy","def":"A subscription created with `X-SONOS-DELTA-EVENTS: 1` (`acceptsDeltaEvents()`), and every other subscription."},{"term":"empty envelope","def":"An empty `<e:propertyset>` delta body. DP sends it when the change flag fired and no value changed, because receivers act on the arrival of a DP event."},{"term":"TOPOLOGY_PROPERTIES","def":"One X-macro list of the 43 DP and GM variable names, in `strcmp()` order. It generates `enum class TopologyProperty` and `kTopologyPropertyNames`."},{"term":"RDTGetVariables","def":"The receiver's parsed NOTIFY: an arena of values, the property index of each value, and a 64-bit presence mask."},{"term":"presence gate","def":"A `saw(TopologyProperty::X)` check. It guards a value that the receiver consumes but does not store in `m_datastoreEntry`, so an absent value must not reset it."}]},{"steplist":true},{"filemap":true}],"slices":[]},{"id":"negotiation","title":"One SUBSCRIBE header opts a subscription in, and the publisher echoes it","covers":"the wire contract: who sends the header, who stores it, and when it is fixed","body":["The player's client code adds `X-SONOS-DELTA-EVENTS: 1` to the initial SUBSCRIBE of every subscription it takes. The comment in `common_client.cxx` gives the reason: the receiver applies every body the same way, so nothing depends on the answer. The renewal SUBSCRIBE (SID form) and UNSUBSCRIBE do not change.","The publisher's SUBSCRIBE handler in `zonecommon.cxx` reads the header. Only the exact value `1` opts in. The handler passes the result through `REventSource::subscribe()` into `REventSubscription::init()`, and echoes the header only on a successful new subscription. The Muse subscribe path passes `false`, so Muse-tunnelled clients are always legacy for DP.","Check the renewal branch of the handler. It does not read the header again, so a subscription keeps the opt-in it had when it was created. `REventSubscription::clear()` resets the flag, because subscription slots are reused.","The other hunks here are diagnostics: a suffix on the \"Create subscription\" log line, and a `<DeltaEvents>` element in the subscription status dump."],"slices":[{"path":"all/oc/protocol/client/src/common_client.cxx","hunks":"all","focus":{"side":"new","from":406,"to":407},"note":"the header goes on the initial SUBSCRIBE only"},{"path":"all/oc/zone/common/zonecommon.cxx","hunks":"all","note":"parse (exact \"1\"), pass through, echo on success; Muse passes false"},{"path":"all/oc/zone/common/upnpeventing_subscription.h","hunks":[1,2,3,4]},{"path":"all/oc/zone/common/upnpeventing_subscription.cxx","hunks":[1,2],"note":"clear() resets the flag for a reused slot"},{"path":"all/oc/zone/common/upnpeventing_source.h","hunks":[0,1]},{"path":"all/oc/zone/common/upnpeventing_source.cxx","hunks":[1,2,3,13]}]},{"id":"property-writer","title":"REventPropertyWriter fills both bodies from one read of the values","covers":"the new writer in upnpeventing.h and its contract","body":["`REventPropertyWriter` takes the initial body, the standard body, the baseline and a name table. Either body may be null. Each `property()` call does two things:",{"list":["It always appends the property to the initial body.","It compares the value with `baseline[index]`. If the value differs, it stores the new value in the baseline and appends the property to the standard body."]},"`propertyAlways()` writes to the standard body even when the value did not change. The standard propertyset opens lazily, on the first property it receives. `finish(bDeltaEnvelope)` closes each open body. When `bDeltaEnvelope` is true and the standard body is still empty, `finish()` writes the empty envelope.","The design comment at the top of the class states the byte contract. The output must be byte-for-byte the same as the old `addPropertyHeader`/`addData`/`addPropertyFooter` sequence. Numbers use `%d`, `%u` and `%x`, and a bool becomes `1` or `0`, the same as `addData()` and `addHexData()`. Strings go through the same XML escaping. The baseline holds the unescaped value. A legacy subscriber depends on this contract, because it receives the initial body built by this code.","`REventPropertyName` and the `UPNP_EVENT_PROPERTY_ENUM`/`UPNP_EVENT_PROPERTY_NAME` helpers live here too. They let one X-macro list generate an enum and its name table. The DP list itself is on the receiver side, in step 6.","The last hunk of `upnpeventing.cxx` changes the NOTIFY header from `SEQ: %d` to `SEQ: %u`. The event key is `unsigned int`, so the text changes only above `INT_MAX`."],"slices":[{"path":"all/oc/zone/common/upnpeventing.h","hunks":[1,2],"focus":{"side":"new","from":198,"to":219},"note":"the contract comment, then the class"},{"path":"all/oc/zone/common/upnpeventing.cxx","hunks":[0,1],"focus":{"side":"new","from":358,"to":385},"note":"write(): the diff against the baseline; finish() with the envelope follows"}]},{"id":"dp-publisher","title":"DP builds its two bodies in one pass and reports its change flag","covers":"dp_impl and dp_zpimpl move from REventNotification calls to the writer","body":["**Before.** `RDPImpl::getNotificationData` called `getNotificationDataInternal` up to twice under `m_mutex`, once for each body. Each call read every variable again: LOCALSETTINGS, netif, RSS, MoreInfo and the subclass hook. It wrote a complete propertyset only when the body was initial or the change flag was set. So the standard body was empty or a full copy.","**After.** One call takes both bodies and builds one writer on `m_eventBaseline` and `kTopologyPropertyNames`. It reads LOCALSETTINGS once, and writes each variable through `writer.property(TopologyProperty::X, ...)` in the old order. When the change flag is set, it calls `noteChangeFlagFired()`. It ends with `writer.finish(bChangeFlagFired)`. `deltaBodyNeedsOptIn()` returns true for DP only.","The standard body is built on every pass, even when the flag did not fire. This keeps the baseline equal to the initial body of the same pass, so a new subscriber's first delta is a diff against the body it received. A consequence is that an opted-in subscriber can get a NOTIFY when a value that DP re-reads on each pass changes and the flag did not fire. A legacy subscriber gets nothing in that case until the flag fires, as before.","`RDPZPImpl::getAdditionalPropertySetValues` replaces about 40 hand-written header, data and footer triples with one `writer.property()` per variable. The `#if` guards and the order do not change.",{"note":"`HTBondedZoneCommitState` uses `propertyAlways()` when the change flag fired. The HT bonded-zone commit timer re-announces an unchanged state on every tick, and satellites act on that re-announcement. A pure diff would drop it."},"The comment on `m_eventBaseline` states a single-pass assumption. Only the sender thread touches the baseline, once per pass, because DP registers one player uuid and does not override `getNotificationDataWithVersion()`. A second pass in one fan-out would find no changes, because the first pass already moved the baseline."],"slices":[{"path":"all/oc/zone/common/dp_impl.h","hunks":"all","focus":{"side":"new","from":383,"to":402}},{"path":"all/oc/zone/common/dp_impl.cxx","hunks":"all","focus":{"side":"new","from":1245,"to":1314},"note":"the flag, the writer, finish(), and the flag clear"},{"path":"all/oc/zone/zoneplayer/dp_zpimpl.h","hunks":"all"},{"path":"all/oc/zone/zoneplayer/dp_zpimpl.cxx","hunks":"all","focus":{"side":"new","from":5292,"to":5307},"note":"the HT block with propertyAlways()"}]},{"id":"fan-out","title":"The fan-out picks the delta or the full body for each subscriber","covers":"REventSource::sendNotifications and the change-flag state","body":["The old skip rule for a non-initial pass was \"skip when the standard body is empty\". The new rule adds one case. A legacy subscriber of a source with `deltaBodyNeedsOptIn()` is skipped unless the change flag fired, and when it is sent, it gets the full body. Every other subscriber keeps the old rule.","`n.rgbFullState = bInitial || bLegacyOfDeltaSource` then selects the body in three places: the Muse-tunnelled event, the NOTIFY header with its CONTENT-LENGTH, and the body write. Check that all three use `rgbFullState`. If the header and the body read different buffers, the CONTENT-LENGTH is wrong. A retry sets `bInitial`, so a retried NOTIFY carries the full body for both kinds of subscriber.","For a source whose standard body was always a delta (ZoneGroupTopology, SystemProperties and others), `deltaBodyNeedsOptIn()` is false and nothing changes.","`m_bChangeFlagFired` has no lock. `fireNotifications()` clears it before each pass, DP sets it inside `getNotificationData()`, and `sendNotifications()` reads it. All three run on the sender thread, as the comment in `upnpeventing_source.h` says. That thread confinement is the property to check here.","The fan-out logs one INFO line for each pass of a delta source, with the delta and full counts and sizes. It is one line and not one per subscriber, because an HT primary notifies DP once a second while its bonded zone commits."],"slices":[{"path":"all/oc/zone/common/upnpeventing_source.h","hunks":[2,3,4],"note":"the hook, the flag, and noteChangeFlagFired()"},{"path":"all/oc/zone/common/upnpeventing_source.cxx","hunks":[4,5,6,7,8,9],"focus":{"side":"new","from":1107,"to":1125},"note":"the skip rule and the body choice"},{"path":"all/oc/zone/common/upnpeventing_source.cxx","hunks":[0,10,11,12],"note":"every reader of the body choice"}]},{"id":"property-list","title":"TOPOLOGY_PROPERTIES is the one list that both sides use","covers":"the X-macro list, the enum, the name table and its compile-time order check","body":["`TOPOLOGY_PROPERTIES(X)` in `topology_objects.h` names the 43 variables that the topology receiver stores: 39 from DP and 4 from GM. It generates `enum class TopologyProperty`, `kTopologyPropertyCount`, the `extern` `kTopologyPropertyNames` table and `propertyBit()`. A `static_assert` keeps the count at 64 or less, so the presence mask fits in a `uint64_t`.","The DP publisher writes through the same enum and table. A name cannot be spelled one way on the wire and another way in the receiver.","The list is in `strcmp()` order, so the receiver can use a binary search whatever order a publisher sends the variables in. `topology_objects.cxx` holds the one `constexpr` definition of the table and a `static_assert(namesAreInStrcmpOrder(...))`. A name added out of order fails the build. The enum values are internal and are not on the wire. The wire order comes from the order of the writer calls in step 4."],"slices":[{"path":"all/oc/zone/common/topology/topology_objects.h","hunks":[0,2],"focus":{"side":"new","from":149,"to":211},"note":"the list, the enum and the mask helper; RDTGetVariables follows"},{"path":"all/oc/zone/common/topology/topology_objects.cxx","hunks":[1],"focus":{"side":"new","from":285,"to":290},"note":"the table definition and the order check"}]},{"id":"receiver-parse","title":"RDTGetVariables parses off the lock and applies under it","covers":"the strcmp ladder becomes a bsearch, an arena and one switch","body":["**Before.** `notifyKeyValue` was a ladder of 42 `strcmp()` tests in no particular order. Each test wrote into `m_values`, which was default-constructed for each NOTIFY. An absent key therefore meant \"default\". The old top comment said the code assumed no deltas.","**After.** The work has two phases.",{"list":["**Parse, off the lock.** `notifyKeyValue` finds the key with `std::bsearch` over the name table, sets the presence bit, and appends the value and a `'\\0'` to one text arena. It records an offset, not a pointer. The constructor reserves the arena to Content-Length, capped at 8 KiB (`kMaxReservedBodyBytes`), so a NOTIFY costs two allocations.","**Apply, under the topology lock.** `applyTo(seed)` copies the current record into `m_values` and replays the variables in arrival order through `applyTopologyProperty`. That is one switch with no `default`, so `-Wswitch` makes it complete. Each case keeps the conversion and clamping of its old ladder branch."]},"Because `applyTo` seeds from the record at apply time, an absent variable keeps its value. A full body sets every field, so a publisher that ignored the header gives the same result as the old code.","Some small details:",{"list":["A key that is not in the table is ignored, as before. The two Authorization keys are the exception: they set `isAuthorizationEvent()`, which replaces the `authorizationEvent` datastore field.","Removing that field from the TOML drops the `authorizationEvent` key from the generated `dump()` JSON and `topology_datastore.js`.","A key that arrives twice is replayed twice, and the last value wins.","`ConfigMode` is in the list and is a no-op in the switch."]}],"slices":[{"path":"all/oc/zone/common/topology/topology_objects.cxx","hunks":[0,1],"focus":{"side":"new","from":292,"to":338},"note":"constructor and cap, notifyKeyValue, applyTo; the switch is above them"},{"path":"all/oc/zone/common/topology/topology_objects.h","hunks":[1],"note":"includes for the arena"},{"path":"all/oc/zone/common/topology/topology_datastore_fields.toml","hunks":"all","note":"the authorization flag moves to RDTGetVariables"}]},{"id":"receiver-callers","title":"Both NOTIFY handlers size the parser, flag truncation and apply once","covers":"RTopologyImpl::handleNotify and RDeviceTopology::handleNotify","body":["The base and player topology handlers follow the same pattern:",{"list":["They read Content-Length first and construct `RDTGetVariables` with it.","After the read loop, they call `RSubscriptionRenewal::markOutOfSequence(pszLogicalSID)` when `cl > 0 && numRead <= 0`. That condition means that the body stopped short after the SEQ was consumed. They call it with no topology lock held.","Under the topology lock, they call `applyTo(pZP->m_datastoreEntry)` and then `handleNotify` with the parsed variables."]},"In the player handler, `applyTo` runs once, before the loop over hosted players. Each hosted player's `handleNotifyForZpEventLocked` then works on the same merged record. If no player matches the SID, `applyTo` does not run.","Two cases do not resubscribe, by design. A body that the parser rejects returns early, and the new comment says its variables stay stale. A truncated body that still parses is applied, and the resubscribe repairs it. A resubscribe repairs it because the initial NOTIFY of the new subscription carries every variable.","The WMP path now reads `dtgv.isAuthorizationEvent()`. The signature changes in `topology.h` and `topology_objects.h` follow from passing `RDTGetVariables` instead of a `TopologyDatastoreEntry`."],"slices":[{"path":"all/oc/zone/common/topology/topology_base.cxx","hunks":"all","focus":{"side":"new","from":2389,"to":2392}},{"path":"all/oc/zone/zoneplayer/topology.cxx","hunks":[1,2,3,4,5,6,7],"focus":{"side":"new","from":858,"to":868},"note":"truncation, the WMP flag, and one applyTo before the hosted-player loop"},{"path":"all/oc/zone/zoneplayer/topology.h","hunks":"all"},{"path":"all/oc/zone/common/topology/topology_objects.h","hunks":[3]}]},{"id":"presence-gates","title":"Values that are not stored in the record are gated on presence","covers":"the four saw() gates and two reads that move to the merged record","body":["A seeded record is not enough for a value that the receiver consumes but does not write back into `m_datastoreEntry`. For such a value, an absent variable would look like an empty or default value. Four places now check `saw()`:",{"list":["`SettingsReplicationState`: `m_rss.fromString(\"\")` would mark every setting \"do not replicate\".","`BehindWifiExtender`: it updates an `RDiscoveredZP` member, not the record.","`HTBondedZoneCommitState`: on HT_SAT builds, `HomeTheaterBondedZoneCommitUpdateEvent` fires only when the body carries it. This pairs with `propertyAlways()` on the publisher.","`ZoneName`: `m_bSawZoneName` and its OLG debug log."]},"Look closely at the `ZoneName` gate. Before, any DP event set `m_bSawZoneName`. Now only a DP event that carries `ZoneName` sets it. `isValid()` and the bond-recovery checks read it. The first event of a subscription is the initial body, which carries `ZoneName`, so a new subscription still sets it. An empty envelope or a delta without `ZoneName` does not.","Two readers move to the merged record. Bonded-partner orientation now comes from `pZP->m_datastoreEntry`. `logTopologyContextEvent` now returns early when the event is not a GM event, because a seeded group id is never empty. Before, a DP body did not carry `LocalGroupUUID`, so the old parse left it empty and the function also returned early for DP events. The behaviour is the same. The `bDPEvent` debug log at the end of that function could not run before, and it still cannot run."],"slices":[{"path":"all/oc/zone/common/topology/topology_objects.cxx","hunks":[2,3,4,5,6,7],"focus":{"side":"new","from":981,"to":1000},"note":"the ZoneName and SettingsReplicationState gates"},{"path":"all/oc/zone/zoneplayer/topology.cxx","hunks":[0,8,9],"note":"logTopologyContextEvent, the HT commit gate, orientation"}]},{"id":"seq","title":"The existing SEQ check gets a strict parser, telemetry and a truncation path","covers":"RSubscriptionRenewal in renew.h and renew.cxx","body":["The receive-side SEQ check and the resubscribe already existed, in `mapUPnPSIDToLogicalSIDAndMonitorSeqInternal`. Incremental bodies make that path the only repair for a missed event, so this PR makes it stricter:",{"list":["`parseSeq()` trims the whitespace that RFC 7230 allows, rejects a second token, and limits the digits (not the header) to 10. It then calls `paranoid_atoui`. Before, `(unsigned)atoi()` turned garbage into 0.","An unparseable SEQ counts as out of sequence and leaves `m_lSEQExpected` unchanged. The wrap from `UINT_MAX` to 1 does not change.","`reportOutOfSequence()` sends `out_of_sequence` telemetry with a reason (`seq_gap`, `seq_unparseable` or `body_truncated`) and schedules the renew. It runs after `m_activeRecordMutex` is released.","The new public `markOutOfSequence(pszLogicalSID)` is the truncation path from step 8. It finds the record by the logical SID and forces a renew."]},"`markOutOfSequenceInternal` takes `m_activeRecordMutex` and then `m_networkSafeMutex` for each record. That is the same order as the existing monitor, which is the lock-order property to check. An out-of-sequence body is still applied by the caller, as before."],"slices":[{"path":"all/oc/protocol/client/include/renew.h","hunks":"all"},{"path":"all/oc/protocol/client/src/renew.cxx","hunks":"all","focus":{"side":"new","from":1220,"to":1276},"note":"parseSeq is in hunk 2; markOutOfSequenceInternal and reportOutOfSequence are here"}]},{"id":"unit-tests","title":"The gunits pin the writer, the fan-out, the receiver and SEQ","covers":"two new gunit files and new cases in three existing ones","body":["**`upnpeventing_propertywriter`** (new) has nine tests for the writer. They cover: the full body only, delta and baseline movement, both bodies from one read, `propertyAlways()`, XML escaping like `addData()`, the empty envelope from `finish(true)`, and number formats that match `addData()`/`addHexData()` byte for byte.","**`DeltaBodyTest`** in `upnpeventing_sendnotifications` runs real NOTIFYs against a local listener. One legacy and one opted-in subscriber walk the decision table: the first pass, flag and change, change only, flag only, and neither. A second test shows that a source without `deltaBodyNeedsOptIn()` sends the standard body to both. `MockEventSource` gains a settable `deltaBodyNeedsOptIn()` and `fireChangeFlag()`.","The mock source writes an empty standard body when nothing changed. The \"flag only\" case therefore checks that the opted-in path gets no NOTIFY. It does not show the empty envelope at the fan-out level. The envelope is covered in the writer test and in the receiver test below, and no test drives DP's real `getNotificationData`.","**`topology_gtest`** adds an empty-body test, which is accepted, changes nothing and keeps the player valid. It also adds a partial-DP test, in which an Icon-only delta keeps `ZoneName`, `m_rss` and the extender flag. `testDiscoveredZPValidityStates` now feeds separate DP and GM bodies. `fake_topology.h` builds `RDTGetVariables` and calls `applyTo` before the handlers, which now need it.","**`renew_seq`** (new) has eleven tests: in order, gap, repeat, `UINT_MAX` wrap, values above `INT_MAX`, unparseable, whitespace, ten padded digits against eleven digits, an unknown SID, and the truncation path by logical SID."],"slices":[{"path":"all/oc/zone/common/gunit/upnpeventing_propertywriter_gtest.cxx","hunks":"all"},{"path":"all/oc/zone/common/gunit/upnpeventing_sendnotifications_gtest.cxx","hunks":[0,2],"focus":{"side":"new","from":1349,"to":1395},"note":"the decision-table test"},{"path":"all/oc/zone/common/gunit/mock_upnpeventing.h","hunks":"all"},{"path":"all/oc/zone/zoneplayer/gunit/topology_gtest.cxx","hunks":"all","focus":{"side":"new","from":1826,"to":1922}},{"path":"all/oc/zone/zoneplayer/gunit/fake_topology.h","hunks":"all"},{"path":"all/oc/protocol/client/gunit/renew_seq_gtest.cxx","hunks":"all"}]},{"id":"pytest","title":"A DUT pytest checks the opt-in on the wire against every player in the matrix","covers":"test_deviceproperties_delta_events.py","body":["The framework's subscribe call cannot add a request header or show a raw NOTIFY body, so the test has its own standard-library GENA subscriber. It runs a `ThreadingHTTPServer` on an ephemeral port.","`test_delta_subscriber_gets_changes_only` subscribes `/plain` without the header and `/delta` with it. It flips `Icon` with `SetZoneAttributes` and restores it in `finally`. It then checks three things:",{"list":["Every plain NOTIFY carries the full set.","The opted-in change NOTIFY is a strict subset of the full set, and it carries nothing outside the expected change set. `HTBondedZoneCommitState` is exempt.","SEQ is contiguous on both subscriptions."]},"The expected change set comes from values, not from a fixed list. The test merges the opted-in subscriber's earlier NOTIFYs into its applied state. It compares that state with the plain subscriber's full body after the change. So an unrelated variable that changes during the test does not fail it, provided that the delta never repeats a value it already sent.","A player on an older build does not echo the header. The test then checks the full-body path and does not skip. `test_delta_events_header_requires_exact_value` checks that `0`, `yes`, `true` and an empty value are not echoed. On an older build it passes without testing anything, because no value is echoed there."],"slices":[{"path":"test/python/tests/src/pytest_automation/player/api/api_deviceproperties/test_deviceproperties_delta_events.py","hunks":"all","focus":{"side":"new","from":254,"to":274},"note":"the value-derived change set and the older-build path"}]},{"id":"the-rest","title":"The rest","covers":"build lists, the mechanical signature change, and a copyright line","body":["Nothing below changes behaviour. It is here so that the walkthrough covers the whole diff."],"slices":[{"path":"all/oc/zone/common/gunit/upnpeventing_subscription_gtest.cxx","hunks":[0,1],"note":"all 50 hunks add the trailing `false` for bDeltaEvents to subscribe(); none passes true, none changes an assertion"},{"path":"all/oc/protocol/client/gunit/meson.build","hunks":"all","note":"adds renew_seq to the gunit list; copyright year"},{"path":"all/oc/zone/common/gunit/meson.build","hunks":"all","note":"adds upnpeventing_propertywriter to the gunit list"},{"path":"all/oc/zone/common/gm_baseimpl.cxx","hunks":"all","note":"copyright comment style only; the GM publisher is unchanged"}]}],"files":[{"filename":"all/oc/protocol/client/gunit/meson.build","status":"modified","additions":2,"deletions":1},{"filename":"all/oc/protocol/client/gunit/renew_seq_gtest.cxx","status":"added","additions":230,"deletions":0},{"filename":"all/oc/protocol/client/include/renew.h","status":"modified","additions":18,"deletions":0},{"filename":"all/oc/protocol/client/src/common_client.cxx","status":"modified","additions":7,"deletions":1},{"filename":"all/oc/protocol/client/src/renew.cxx","status":"modified","additions":118,"deletions":12},{"filename":"all/oc/zone/common/dp_impl.cxx","status":"modified","additions":67,"deletions":96},{"filename":"all/oc/zone/common/dp_impl.h","status":"modified","additions":19,"deletions":6},{"filename":"all/oc/zone/common/gm_baseimpl.cxx","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/common/gunit/meson.build","status":"modified","additions":1,"deletions":0},{"filename":"all/oc/zone/common/gunit/mock_upnpeventing.h","status":"modified","additions":13,"deletions":0},{"filename":"all/oc/zone/common/gunit/upnpeventing_propertywriter_gtest.cxx","status":"added","additions":255,"deletions":0},{"filename":"all/oc/zone/common/gunit/upnpeventing_sendnotifications_gtest.cxx","status":"modified","additions":195,"deletions":1},{"filename":"all/oc/zone/common/gunit/upnpeventing_subscription_gtest.cxx","status":"modified","additions":100,"deletions":50},{"filename":"all/oc/zone/common/topology/topology_base.cxx","status":"modified","additions":18,"deletions":7},{"filename":"all/oc/zone/common/topology/topology_datastore_fields.toml","status":"modified","additions":0,"deletions":9},{"filename":"all/oc/zone/common/topology/topology_objects.cxx","status":"modified","additions":325,"deletions":172},{"filename":"all/oc/zone/common/topology/topology_objects.h","status":"modified","additions":138,"deletions":10},{"filename":"all/oc/zone/common/upnpeventing.cxx","status":"modified","additions":120,"deletions":1},{"filename":"all/oc/zone/common/upnpeventing.h","status":"modified","additions":125,"deletions":1},{"filename":"all/oc/zone/common/upnpeventing_source.cxx","status":"modified","additions":48,"deletions":11},{"filename":"all/oc/zone/common/upnpeventing_source.h","status":"modified","additions":33,"deletions":1},{"filename":"all/oc/zone/common/upnpeventing_subscription.cxx","status":"modified","additions":5,"deletions":2},{"filename":"all/oc/zone/common/upnpeventing_subscription.h","status":"modified","additions":13,"deletions":3},{"filename":"all/oc/zone/common/zonecommon.cxx","status":"modified","additions":14,"deletions":2},{"filename":"all/oc/zone/zoneplayer/dp_zpimpl.cxx","status":"modified","additions":43,"deletions":85},{"filename":"all/oc/zone/zoneplayer/dp_zpimpl.h","status":"modified","additions":2,"deletions":1},{"filename":"all/oc/zone/zoneplayer/gunit/fake_topology.h","status":"modified","additions":24,"deletions":6},{"filename":"all/oc/zone/zoneplayer/gunit/topology_gtest.cxx","status":"modified","additions":148,"deletions":24},{"filename":"all/oc/zone/zoneplayer/topology.cxx","status":"modified","additions":55,"deletions":21},{"filename":"all/oc/zone/zoneplayer/topology.h","status":"modified","additions":2,"deletions":2},{"filename":"test/python/tests/src/pytest_automation/player/api/api_deviceproperties/test_deviceproperties_delta_events.py","status":"added","additions":295,"deletions":0}]};
+
+const TOKEN_KEY = "prdash_token";       /* shared with index.html and open-prs.html */
+const API = "https://api.github.com";
+const GAP_CHUNK = 20;                   /* lines a gap expander reveals per click */
+
+const W = WALKTHROUGH;
+const PROG_KEY = "prprof_done_" + W.repo + "#" + W.pr;
+
+const state = {
+  cmp: null,          /* the pinned compare payload */
+  prLive: null,       /* live PR metadata, for drift detection */
+  stepIdx: 0,
+  files: new Map(),   /* path -> compare file entry */
+  blobs: new Map(),   /* path -> array of whole-file lines */
+  expand: new Map(),  /* "stepId|path|gapIdx" -> lines revealed */
+  whole: new Set(),   /* "stepId|path" showing the whole file */
+  done: new Set(),
+  loading: false,
+};
+
+const $ = (id) => document.getElementById(id);
+const tok = () => localStorage.getItem(TOKEN_KEY);
+
+/* ------------------------------------------------------------------ text */
+function esc(s) {
+  return String(s === null || s === undefined ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/* Inline formatting only: `code`, **bold**, *italic*, [text](url). Escape first, so
+   the walkthrough can never inject markup into the page. */
+function inline(s) {
+  let out = esc(s);
+  out = out.replace(/`([^`]+)`/g, (_m, c) => "<code>" + c + "</code>");
+  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  out = out.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,
+    (_m, t, u) => '<a href="' + u + '" target="_blank" rel="noopener">' + t + "</a>");
+  return out;
+}
+
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+
+/* ------------------------------------------------------------ svg diagrams */
+/* A walkthrough's diagram is authored markup, and a walkthrough is written from
+   pull-request content, which an attacker can influence. So the diagram is never
+   handed to innerHTML. It is parsed, then rebuilt element by element against a
+   fixed allowlist: anything not named here — every event handler, every href,
+   every unknown element — is dropped rather than escaped, and no node from the
+   parsed document is ever adopted into this one. */
+const SVG_NS = "http://www.w3.org/2000/svg";
+const SVG_TAGS = new Set([
+  "svg", "g", "defs", "marker", "title", "desc",
+  "rect", "circle", "ellipse", "line", "polyline", "polygon", "path",
+  "text", "tspan",
+]);
+const SVG_ATTRS = new Set([
+  "viewbox", "width", "height", "x", "y", "dx", "dy", "rx", "ry",
+  "cx", "cy", "r", "d", "points", "x1", "y1", "x2", "y2", "transform",
+  "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-dasharray",
+  "stroke-linecap", "stroke-linejoin", "stroke-opacity", "opacity",
+  "font-family", "font-size", "font-weight", "font-style", "letter-spacing",
+  "text-anchor", "dominant-baseline", "marker-end", "marker-start", "marker-mid",
+  "refx", "refy", "markerwidth", "markerheight", "orient", "markerunits",
+  "preserveaspectratio", "role", "aria-label", "id", "class",
+]);
+const SVG_ATTR_CASE = {
+  viewbox: "viewBox",
+  refx: "refX",
+  refy: "refY",
+  markerwidth: "markerWidth",
+  markerheight: "markerHeight",
+  markerunits: "markerUnits",
+  preserveaspectratio: "preserveAspectRatio",
+};
+/* Only these may carry a url(#id) reference, and only to a local fragment. */
+const SVG_REF_ATTRS = new Set(["marker-end", "marker-start", "marker-mid", "fill", "stroke"]);
+
+function safeAttrValue(name, value) {
+  const v = String(value);
+  if (/[<>]/.test(v)) return null;
+  if (/url\s*\(/i.test(v)) {
+    /* A local fragment reference is the only url() a diagram needs. */
+    if (!SVG_REF_ATTRS.has(name) || !/^url\(#[A-Za-z0-9_:.-]+\)$/.test(v.trim())) return null;
+  }
+  if (/(^|[^a-z])(javascript|vbscript)\s*:/i.test(v)) return null;
+  return v;
+}
+
+function rebuildSvg(src, out) {
+  for (const node of src.childNodes) {
+    if (node.nodeType === 3) { out.appendChild(document.createTextNode(node.nodeValue)); continue; }
+    if (node.nodeType !== 1) continue;                    /* comments, CDATA, PIs */
+    const tag = node.localName ? node.localName.toLowerCase() : "";
+    if (!SVG_TAGS.has(tag)) continue;                     /* script, style, use, image, foreignObject … */
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const attr of node.attributes) {
+      const name = attr.localName ? attr.localName.toLowerCase() : "";
+      if (name.startsWith("on") || !SVG_ATTRS.has(name)) continue;   /* href, xlink:href included */
+      const value = safeAttrValue(name, attr.value);
+      if (value !== null) el.setAttribute(SVG_ATTR_CASE[name] || name, value);
+    }
+    rebuildSvg(node, el);
+    out.appendChild(el);
+  }
+}
+
+function renderDiagrams(root) {
+  for (const holder of root.querySelectorAll(".diagram[data-svg]")) {
+    const markup = holder.dataset.svg;
+    holder.removeAttribute("data-svg");
+    holder.textContent = "";
+    let doc = null;
+    try {
+      doc = new DOMParser().parseFromString(markup, "image/svg+xml");
+    } catch (_e) {
+      doc = null;
+    }
+    const src = doc && doc.documentElement;
+    if (!src || src.localName !== "svg" || doc.getElementsByTagName("parsererror").length) {
+      holder.className = "diagram sub";
+      holder.textContent = "(the diagram could not be parsed)";
+      continue;
+    }
+    const svg = document.createElementNS(SVG_NS, "svg");
+    for (const attr of src.attributes) {
+      const name = attr.localName ? attr.localName.toLowerCase() : "";
+      if (name.startsWith("on") || !SVG_ATTRS.has(name)) continue;
+      const value = safeAttrValue(name, attr.value);
+      if (value !== null) svg.setAttribute(SVG_ATTR_CASE[name] || name, value);
+    }
+    rebuildSvg(src, svg);
+    holder.appendChild(svg);
+  }
+}
+/* ---------------------------------------------------------------- sha256 */
+/* GitHub's per-file diff anchor is "diff-" + hex sha256 of the file path, so the page
+   needs a hash. This is synchronous on purpose: crypto.subtle is async and the anchors
+   are needed while rendering. */
+const SHA_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+const rotr = (x, n) => ((x >>> n) | (x << (32 - n))) >>> 0;
+
+function sha256hex(str) {
+  const msg = new TextEncoder().encode(str);
+  const total = ((msg.length + 9 + 63) >> 6) << 6;   /* 0x80 + zeros + 8-byte length */
+  const buf = new Uint8Array(total);
+  buf.set(msg);
+  buf[msg.length] = 0x80;
+  const dv = new DataView(buf.buffer);
+  const bits = msg.length * 8;
+  dv.setUint32(total - 8, Math.floor(bits / 4294967296));
+  dv.setUint32(total - 4, bits >>> 0);
+
+  const h = new Uint32Array([
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+  ]);
+  const w = new Uint32Array(64);
+
+  for (let off = 0; off < total; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const a15 = w[i - 15], a2 = w[i - 2];
+      const s0 = (rotr(a15, 7) ^ rotr(a15, 18) ^ (a15 >>> 3)) >>> 0;
+      const s1 = (rotr(a2, 17) ^ rotr(a2, 19) ^ (a2 >>> 10)) >>> 0;
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+    for (let i = 0; i < 64; i++) {
+      const S1 = (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) >>> 0;
+      const ch = ((e & f) ^ (~e & g)) >>> 0;
+      const t1 = (hh + S1 + ch + SHA_K[i] + w[i]) >>> 0;
+      const S0 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) >>> 0;
+      const mj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+      const t2 = (S0 + mj) >>> 0;
+      hh = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h[0] = (h[0] + a) >>> 0; h[1] = (h[1] + b) >>> 0; h[2] = (h[2] + c) >>> 0; h[3] = (h[3] + d) >>> 0;
+    h[4] = (h[4] + e) >>> 0; h[5] = (h[5] + f) >>> 0; h[6] = (h[6] + g) >>> 0; h[7] = (h[7] + hh) >>> 0;
+  }
+  let out = "";
+  for (let i = 0; i < 8; i++) out += h[i].toString(16).padStart(8, "0");
+  return out;
+}
+
+const anchorCache = new Map();
+function fileAnchor(path) {
+  if (!anchorCache.has(path)) anchorCache.set(path, "diff-" + sha256hex(path));
+  return anchorCache.get(path);
+}
+
+/* ----------------------------------------------------------------- heading */
+/* A PR title normally opens with its ticket key, so the key becomes a link to the
+   ticket and the PR number becomes a link to the pull request. */
+const JIRA_BROWSE = "https://sonosinc.atlassian.net/browse/";
+const JIRA_KEY_RE = /\b[A-Z][A-Z0-9]+-\d+\b/;
+
+function headingHtml(title) {
+  /* Escape first, then wrap the matched key: the title is walkthrough-controlled text,
+     and a ticket key survives escaping unchanged, so the match still lands. */
+  const safe = esc(title || "PR Professor");
+  return safe.replace(JIRA_KEY_RE, (key) =>
+    '<a href="' + JIRA_BROWSE + encodeURIComponent(key) + '" target="_blank" rel="noopener"' +
+    ' title="Open ' + key + ' in Jira">' + key + "</a>");
+}
+
+/* --------------------------------------------------------------- gh links */
+const ghBase = () => "https://github.com/" + W.repo;
+
+/* The pinned Files-changed view: its line numbers match what this walkthrough
+   describes, whatever commits the PR gains later. */
+function lineUrl(path, side, n) {
+  return ghBase() + "/pull/" + W.pr + "/files/" + W.headSha +
+    "#" + fileAnchor(path) + (side === "old" ? "L" : "R") + n;
+}
+const latestFileUrl = (path) => ghBase() + "/pull/" + W.pr + "/files#" + fileAnchor(path);
+const blobUrl = (path) => ghBase() + "/blob/" + W.headSha + "/" + path;
+const blameUrl = (path) => ghBase() + "/blame/" + W.headSha + "/" + path;
+const historyUrl = (path) => ghBase() + "/commits/" + W.headSha + "/" + path;
+
+/* ------------------------------------------------------------ diff parsing */
+const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: ?(.*))?$/;
+
+/* A GitHub `patch` is hunks only: no `diff --git`, no ---/+++ headers, and no
+   trailing newline.
+
+   Parsing is memoised per file: a step can hold several slices of one file, and
+   navigation and gap expansion re-render, so an un-cached parse would walk the same
+   patch repeatedly. The pinned compare is immutable, so the cache never goes stale. */
+const patchCache = new Map();
+function parsePatchCached(path, patch) {
+  if (!patchCache.has(path)) patchCache.set(path, parsePatch(patch));
+  return patchCache.get(path);
+}
+
+function parsePatch(patch) {
+  const hunks = [];
+  let cur = null;
+  for (const line of String(patch || "").split("\n")) {
+    const m = HUNK_RE.exec(line);
+    if (m) {
+      cur = {
+        oldStart: +m[1], oldCount: m[2] === undefined ? 1 : +m[2],
+        newStart: +m[3], newCount: m[4] === undefined ? 1 : +m[4],
+        heading: m[5] || "", rows: [],
+      };
+      cur.oldNo = cur.oldStart;
+      cur.newNo = cur.newStart;
+      hunks.push(cur);
+      continue;
+    }
+    if (!cur) continue;                       /* nothing before the first @@ */
+    const c = line.charAt(0);
+    if (c === "\\") {                          /* "\ No newline at end of file" */
+      const prev = cur.rows[cur.rows.length - 1];
+      if (prev) prev.noNewline = true;
+      continue;
+    }
+    if (c === "+") cur.rows.push({ kind: "add", old: null, new: cur.newNo++, text: line.slice(1) });
+    else if (c === "-") cur.rows.push({ kind: "del", old: cur.oldNo++, new: null, text: line.slice(1) });
+    else cur.rows.push({ kind: "ctx", old: cur.oldNo++, new: cur.newNo++, text: line.slice(1) });
+  }
+  for (const h of hunks) {
+    h.oldEnd = h.oldStart + h.oldCount - 1;
+    h.newEnd = h.newStart + h.newCount - 1;
+  }
+  return hunks;
+}
+
+function whyNoPatch(f) {
+  if (f.changes === 0 && f.additions === 0 && f.deletions === 0) return "This file is empty — there is nothing to diff.";
+  if (/\.(png|jpe?g|gif|zip|gz|tgz|bin|so|a|o|pdf|ico|woff2?|ttf|mp3|wav|upd)$/i.test(f.filename)) return "GitHub reports no text diff for this file, so it is binary.";
+  return "GitHub returned no patch for this file — it is probably too large to diff in the API.";
+}
+
+/* ------------------------------------------------------------------ fetch */
+async function api(path, accept) {
+  const t = tok();
+  const headers = { Accept: accept || "application/vnd.github+json" };
+  if (t) headers.Authorization = "Bearer " + t;
+  const r = await fetch(API + path, { headers });
+  if (!r.ok) {
+    let msg = "";
+    try { msg = (await r.json()).message || ""; } catch (_e) { msg = ""; }
+    const e = new Error(msg || r.statusText || ("HTTP " + r.status));
+    e.status = r.status;
+    e.remaining = r.headers.get("x-ratelimit-remaining");
+    e.reset = r.headers.get("x-ratelimit-reset");
+    throw e;
+  }
+  return accept === "application/vnd.github.raw" ? r.text() : r.json();
+}
+
+function classify(e) {
+  if (e.status === 401) return "GitHub rejected the token (401 Bad credentials). It may be expired or revoked — open Token… and paste a fresh one.";
+  if (e.status === 403 && e.remaining === "0") {
+    const at = e.reset ? new Date(+e.reset * 1000).toLocaleTimeString() : "shortly";
+    return "GitHub rate limit reached. It resets at " + at + ".";
+  }
+  if (e.status === 403) return "GitHub refused the request (403). Your token may lack the repository grant it needs.";
+  if (e.status === 404) {
+    return "Your token cannot reach " + W.repo + " (404 — GitHub hides repositories a token cannot read). " +
+      "A classic token needs the repo scope; a fine-grained token needs this repository granted, with Contents and Pull requests set to Read.";
+  }
+  return e.message || "The request failed.";
+}
+
+const cacheKey = () => "prprof:" + W.repo + ":" + W.pr + ":" + W.baseSha + "..." + W.headSha;
+
+async function loadCompare() {
+  try {
+    const hit = sessionStorage.getItem(cacheKey());
+    if (hit) return JSON.parse(hit);
+  } catch (_e) { /* private mode, or a full quota — fetch instead */ }
+  const data = await api("/repos/" + W.repo + "/compare/" + W.baseSha + "..." + W.headSha + "?per_page=100");
+  try { sessionStorage.setItem(cacheKey(), JSON.stringify(data)); } catch (_e) { /* fine */ }
+  return data;
+}
+
+async function load() {
+  if (!tok() || state.loading) return;
+  state.loading = true;
+  $("err").classList.add("hidden");
+  try {
+    /* The PR call is the auth canary and the drift check; the compare call is the
+       diff, and it is immutable so it is cached for the session. They do not depend
+       on each other, so they go out together rather than one after the other. */
+    const [prLive, cmp] = await Promise.all([
+      api("/repos/" + W.repo + "/pulls/" + W.pr),
+      loadCompare(),
+    ]);
+    state.prLive = prLive;
+    state.cmp = cmp;
+    state.files = new Map((state.cmp.files || []).map((f) => [f.filename, f]));
+  } catch (e) {
+    const extra = e.status === 404 && state.prLive
+      ? " The commit this walkthrough was written against (" + W.headSha.slice(0, 7) +
+        ") may no longer exist — the branch was force-pushed or rebased. The text below " +
+        "still describes that commit; the code shown on GitHub may have moved."
+      : "";
+    $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + esc(extra) + "</div>";
+    $("err").classList.remove("hidden");
+  } finally {
+    state.loading = false;
+    render();
+  }
+}
+
+async function loadBlob(path) {
+  if (state.blobs.has(path)) return state.blobs.get(path);
+  const f = state.files.get(path);
+  if (!f || !f.sha) throw new Error("no blob id for " + path);
+  /* By blob id, not by path: no path escaping, and it is immune to renames. */
+  const text = await api("/repos/" + W.repo + "/git/blobs/" + f.sha, "application/vnd.github.raw");
+  const lines = text.split("\n");
+  if (lines.length && lines[lines.length - 1] === "") lines.pop();
+  state.blobs.set(path, lines);
+  return lines;
+}
+
+/* ------------------------------------------------------------------ render */
+function stepFiles(step) {
+  const out = [];
+  for (const s of step.slices || []) if (!out.includes(s.path)) out.push(s.path);
+  return out;
+}
+
+function renderRail() {
+  const rail = [];
+  rail.push('<input class="jump" id="jump" list="paths" placeholder="Jump to a file…" spellcheck="false">');
+  rail.push('<datalist id="paths">');
+  for (const p of coveredPaths()) rail.push("<option>" + esc(p) + "</option>");
+  rail.push("</datalist>");
+  rail.push("<h2>Steps</h2><ol>");
+  W.steps.forEach((s, i) => {
+    const files = stepFiles(s);
+    const cls = "st" + (i === state.stepIdx ? " on" : "") + (state.done.has(s.id) ? " done" : "");
+    rail.push(
+      '<li><a class="' + cls + '" href="#' + esc(s.id) + '">' +
+      '<span class="n"><i>' + (i + 1) + "</i></span><span><span>" + esc(s.title) + "</span>" +
+      (files.length ? '<div class="files">' + esc(files.length === 1 ? files[0].split("/").pop() : plural(files.length, "file", "files")) + "</div>" : "") +
+      "</span></a></li>"
+    );
+  });
+  rail.push("</ol>");
+  rail.push('<h2>The pull request</h2><div class="sub">');
+  rail.push('<a href="' + esc(W.url || (ghBase() + "/pull/" + W.pr)) + '" target="_blank" rel="noopener">Open PR #' + W.pr + " on GitHub</a><br>");
+  rail.push('<a href="' + esc(ghBase() + "/pull/" + W.pr + "/files/" + W.headSha) + '" target="_blank" rel="noopener">Files changed, pinned to ' + esc(W.headSha.slice(0, 7)) + "</a><br>");
+  if (W.baseRef) rail.push("base <code>" + esc(W.baseRef) + "</code><br>");
+  rail.push("</div>");
+  $("rail").innerHTML = rail.join("");
+
+  const jump = $("jump");
+  jump.onchange = () => {
+    const p = jump.value.trim();
+    const idx = W.steps.findIndex((s) => stepFiles(s).includes(p));
+    if (idx >= 0) go(idx);
+    jump.value = "";
+  };
+}
+
+function coveredPaths() {
+  const set = [];
+  for (const s of W.steps) for (const p of stepFiles(s)) if (!set.includes(p)) set.push(p);
+  return set.sort();
+}
+
+function blocks(list) {
+  const out = [];
+  for (const b of list || []) {
+    if (typeof b === "string") { out.push("<p>" + inline(b) + "</p>"); continue; }
+    if (b.heading) { out.push("<h3>" + inline(b.heading) + "</h3>"); continue; }
+    if (b.list) { out.push("<ul>" + b.list.map((x) => "<li>" + inline(x) + "</li>").join("") + "</ul>"); continue; }
+    if (b.note) { out.push('<div class="note">' + inline(b.note) + "</div>"); continue; }
+    if (b.code) { out.push("<pre><code>" + esc(b.code) + "</code></pre>"); continue; }
+    if (b.glossary) {
+      out.push('<dl class="gloss">' + b.glossary.map((g) =>
+        "<dt>" + esc(g.term) + "</dt><dd>" + inline(g.def) + "</dd>").join("") + "</dl>");
+      continue;
+    }
+    if (b.svg) { out.push('<div class="diagram" data-svg="' + esc(b.svg) + '"></div>'); continue; }
+    if (b.steplist) { out.push(stepListHtml()); continue; }
+    if (b.filemap) { out.push(fileMapHtml()); continue; }
+  }
+  return out.join("");
+}
+
+function stepListHtml() {
+  const rows = W.steps.slice(1).map((s, i) =>
+    '<tr><td class="n">' + (i + 2) + '</td><td><a href="#' + esc(s.id) + '">' + esc(s.title) + "</a>" +
+    (s.covers ? '<div class="sub">' + esc(s.covers) + "</div>" : "") + "</td></tr>"
+  );
+  return '<table class="map"><thead><tr><th></th><th>Step</th></tr></thead><tbody>' + rows.join("") + "</tbody></table>";
+}
+
+function fileMapHtml() {
+  /* Prefers the live compare payload, and falls back to the file list baked in at
+     publish time. Filenames and churn counts are not code, and every path is already
+     on the page as a slice, so baking them costs nothing and lets the overview render
+     in full without a token. */
+  const files = (state.cmp && state.cmp.files) || W.files || [];
+  if (!files.length) {
+    return '<div class="note">The file map is not available for this walkthrough.</div>';
+  }
+  const owner = new Map();
+  W.steps.forEach((s, i) => { for (const p of stepFiles(s)) if (!owner.has(p)) owner.set(p, i); });
+  const rows = files.map((f) => {
+    const i = owner.get(f.filename);
+    const step = i === undefined ? '<span class="sub">not covered</span>'
+      : '<a href="#' + esc(W.steps[i].id) + '">' + (i + 1) + ". " + esc(W.steps[i].title) + "</a>";
+    return "<tr><td><code>" + esc(f.filename) + "</code></td>" +
+      '<td class="n"><span class="chip add">+' + f.additions + '</span> <span class="chip del">−' + f.deletions + "</span></td>" +
+      '<td class="step">' + step + "</td></tr>";
+  });
+  return '<table class="map"><thead><tr><th>File</th><th class="n">Churn</th><th>Step</th></tr></thead><tbody>' +
+    rows.join("") + "</tbody></table>";
+}
+
+/* ------------------------------------------------------------- diff cards */
+function menuHtml(path) {
+  return '<details><summary>⋯</summary><div class="menu">' +
+    '<a href="' + esc(lineUrl(path, "new", 1)) + '" target="_blank" rel="noopener">Open in the PR (pinned)</a>' +
+    '<a href="' + esc(latestFileUrl(path)) + '" target="_blank" rel="noopener">Open in the PR (latest)</a>' +
+    '<a href="' + esc(blobUrl(path)) + '" target="_blank" rel="noopener">View whole file on GitHub</a>' +
+    '<a href="' + esc(historyUrl(path)) + '" target="_blank" rel="noopener">View file history</a>' +
+    '<a href="' + esc(blameUrl(path)) + '" target="_blank" rel="noopener">View blame</a><hr>' +
+    '<button data-act="whole" data-path="' + esc(path) + '">Show whole file here</button>' +
+    '<button data-act="copypath" data-path="' + esc(path) + '">Copy path</button>' +
+    '<button data-act="copyperma" data-path="' + esc(path) + '">Copy permalink</button>' +
+    "</div></details>";
+}
+
+function pathHtml(path) {
+  const i = path.lastIndexOf("/");
+  return i < 0 ? "<b>" + esc(path) + "</b>"
+    : '<span class="dir">' + esc(path.slice(0, i + 1)) + "</span><b>" + esc(path.slice(i + 1)) + "</b>";
+}
+
+function rowHtml(path, r, focus) {
+  /* focus.side selects which gutter the range is measured against, so a
+     deletions-only region can be highlighted too. */
+  const fLine = focus && focus.side === "old" ? r.old : r.new;
+  const foc = focus && fLine !== null && fLine >= focus.from && fLine <= focus.to ? " focus" : "";
+  const oldCell = r.old === null ? '<td class="ln"></td>'
+    : '<td class="ln"><a href="' + esc(lineUrl(path, "old", r.old)) + '" target="_blank" rel="noopener" title="Comment on this line in the PR">' + r.old + "</a></td>";
+  const newCell = r.new === null ? '<td class="ln"></td>'
+    : '<td class="ln"><a href="' + esc(lineUrl(path, "new", r.new)) + '" target="_blank" rel="noopener" title="Comment on this line in the PR">' + r.new + "</a></td>";
+  const sign = r.kind === "add" ? "+" : r.kind === "del" ? "-" : " ";
+  return '<tr class="' + r.kind + foc + '">' + oldCell + newCell +
+    '<td class="tx">' + esc(sign + r.text) + "</td></tr>" +
+    (r.noNewline ? '<tr class="nonl"><td></td><td></td><td>\\ No newline at end of file</td></tr>' : "");
+}
+
+function gapRow(key, from, to, lines) {
+  const n = to - from + 1;
+  if (n <= 0) return "";
+  if (!lines) {
+    return '<tr class="gap"><td colspan="3"><button data-act="gap" data-key="' + esc(key) +
+      '">Expand ' + plural(n, "line", "lines") + "</button></td></tr>";
+  }
+  return '<tr class="gap"><td colspan="3"><button data-act="gap" data-key="' + esc(key) +
+    '">Expand ' + plural(Math.min(GAP_CHUNK, n), "line", "lines") + " of " + n + "</button></td></tr>";
+}
+
+function contextRows(path, from, to, lines) {
+  /* Whole-file lines are new-side content, so both gutters cannot be known here.
+     Only the new-side number is real; the old gutter stays blank. */
+  const out = [];
+  for (let n = from; n <= to; n++) {
+    const text = lines[n - 1];
+    if (text === undefined) break;
+    out.push(rowHtml(path, { kind: "ctx", old: null, new: n, text: text }, null));
+  }
+  return out.join("");
+}
+
+function diffCard(step, slice) {
+  const path = slice.path;
+  const f = state.files.get(path);
+  const head = [];
+  head.push('<div class="card" data-path="' + esc(path) + '">');
+  head.push('<div class="fh"><span class="path">' + pathHtml(path) + "</span>");
+  if (f) {
+    head.push('<span class="chip">' + esc(f.status) + "</span>");
+    head.push('<span class="chip add">+' + f.additions + "</span>");
+    head.push('<span class="chip del">−' + f.deletions + "</span>");
+  }
+  head.push('<span class="spacer"></span>' + menuHtml(path) + "</div>");
+  if (slice.note) head.push('<div class="slicenote">' + inline(slice.note) + "</div>");
+
+  if (!tok()) {
+    head.push('<div class="pane">The diff loads from the GitHub API in your browser. ' +
+      '<button data-act="token">Add a token</button> to show it, or ' +
+      '<a href="' + esc(lineUrl(path, "new", 1)) + '" target="_blank" rel="noopener">read this file in the PR</a>.' +
+      '<div class="why">Everything else on this page — the explanation, the steps, every link — works without one.</div></div>');
+    return head.join("") + "</div>";
+  }
+  if (!state.cmp) {
+    head.push('<div class="pane">Loading the diff…</div>');
+    return head.join("") + "</div>";
+  }
+  if (!f) {
+    head.push('<div class="pane">This file is not in the pinned diff. ' +
+      '<a href="' + esc(latestFileUrl(path)) + '" target="_blank" rel="noopener">Open it in the PR</a>.</div>');
+    return head.join("") + "</div>";
+  }
+  if (!f.patch) {
+    head.push('<div class="pane">' + esc(whyNoPatch(f)) +
+      ' <a href="' + esc(blobUrl(path)) + '" target="_blank" rel="noopener">View it at ' + esc(W.headSha.slice(0, 7)) + "</a>.</div>");
+    return head.join("") + "</div>";
+  }
+
+  const wholeKey = step.id + "|" + path;
+  if (state.whole.has(wholeKey)) {
+    const lines = state.blobs.get(path);
+    if (!lines) {
+      head.push('<div class="pane">Loading the whole file…</div>');
+      return head.join("") + "</div>";
+    }
+    const added = new Set();
+    for (const h of parsePatchCached(path, f.patch)) for (const r of h.rows) if (r.kind === "add") added.add(r.new);
+    const rows = lines.map((text, i) => rowHtml(path, { kind: added.has(i + 1) ? "add" : "ctx", old: null, new: i + 1, text: text }, slice.focus));
+    head.push('<table class="diff"><tbody>');
+    head.push('<tr class="hunk"><td colspan="3">whole file at ' + esc(W.headSha.slice(0, 7)) +
+      " — " + plural(lines.length, "line", "lines") + ", " + plural(added.size, "added line", "added lines") + " highlighted" +
+      ' <button data-act="unwhole" data-path="' + esc(path) + '" data-step="' + esc(step.id) + '">back to the diff</button></td></tr>');
+    head.push(rows.join(""));
+    head.push("</tbody></table>");
+    return head.join("") + "</div>";
+  }
+
+  const hunks = parsePatchCached(path, f.patch);
+  const want = slice.hunks === undefined || slice.hunks === "all"
+    ? hunks.map((_h, i) => i)
+    : slice.hunks.filter((i) => i >= 0 && i < hunks.length);
+  const lines = state.blobs.get(path);
+  const body = [];
+
+  if (slice.hunks !== undefined && slice.hunks !== "all" && want.length < hunks.length) {
+    body.push('<tr class="omit"><td colspan="3">' +
+      plural(hunks.length - want.length, "other hunk", "other hunks") + " in this file " +
+      (hunks.length - want.length === 1 ? "is" : "are") + " shown in another step. " +
+      '<button data-act="allhunks" data-path="' + esc(path) + '" data-step="' + esc(step.id) + '">Show them all here</button></td></tr>');
+  }
+
+  want.forEach((hi, n) => {
+    const h = hunks[hi];
+    const prev = n === 0 ? null : hunks[want[n - 1]];
+    const gapKey = step.id + "|" + path + "|" + hi;
+    const revealed = state.expand.get(gapKey) || 0;
+    const gapFrom = prev ? prev.newEnd + 1 : 1;
+    const gapTo = h.newStart - 1;
+    if (gapTo >= gapFrom) {
+      const shownFrom = Math.max(gapFrom, gapTo - revealed + 1);
+      if (revealed && lines) body.push(contextRows(path, shownFrom, gapTo, lines));
+      if (shownFrom > gapFrom) body.push(gapRow(gapKey, gapFrom, shownFrom - 1, lines));
+    }
+    body.push('<tr class="hunk"><td colspan="3">@@ -' + h.oldStart + "," + h.oldCount +
+      " +" + h.newStart + "," + h.newCount + " @@" +
+      (h.heading ? ' <span class="sect">' + esc(h.heading) + "</span>" : "") + "</td></tr>");
+    for (const r of h.rows) body.push(rowHtml(path, r, slice.focus));
+  });
+
+  head.push('<table class="diff"><tbody>' + body.join("") + "</tbody></table>");
+  return head.join("") + "</div>";
+}
+
+/* ------------------------------------------------------------------- step */
+function renderStep() {
+  const step = W.steps[state.stepIdx];
+  const out = [];
+  out.push('<div class="stephead"><div>');
+  out.push('<div class="stepno">Step ' + (state.stepIdx + 1) + " of " + W.steps.length + "</div>");
+  out.push('<h2 class="title">' + esc(step.title) + "</h2>");
+  if (step.covers) out.push('<p class="covers">' + inline(step.covers) + "</p>");
+  out.push("</div></div>");
+  out.push('<div class="prose">' + blocks(step.body) + "</div>");
+  for (const slice of step.slices || []) out.push(diffCard(step, slice));
+  out.push('<div class="nav">');
+  out.push('<button id="prev"' + (state.stepIdx === 0 ? " disabled" : "") + ">← Previous</button>");
+  out.push('<button id="next"' + (state.stepIdx === W.steps.length - 1 ? " disabled" : "") + ">Next →</button>");
+  out.push('<button id="mark">' + (state.done.has(step.id) ? "✓ Reviewed" : "Mark reviewed") + "</button>");
+  out.push('<span class="spacer"></span><span class="sub">' + plural(state.done.size, "step", "steps") + " of " + W.steps.length + " reviewed</span>");
+  out.push("</div>");
+  out.push('<span class="hidden" id="PROBE">steps=' + W.steps.length +
+    ";slices=" + (step.slices || []).length +
+    ";files=" + (state.cmp ? (state.cmp.files || []).length : 0) +
+    ";covered=" + coveredPaths().length +
+    ";token=" + (tok() ? "1" : "0") + "</span>");
+  $("step").innerHTML = out.join("");
+  renderDiagrams($("step"));
+
+  $("prev").onclick = () => go(state.stepIdx - 1);
+  $("next").onclick = () => go(state.stepIdx + 1);
+  $("mark").onclick = () => {
+    if (state.done.has(step.id)) state.done.delete(step.id); else state.done.add(step.id);
+    try { localStorage.setItem(PROG_KEY, JSON.stringify([...state.done])); } catch (_e) { /* fine */ }
+    render();
+  };
+}
+
+function renderChrome() {
+  $("hTitle").innerHTML = headingHtml(W.title);
+  const prUrl = W.url || (ghBase() + "/pull/" + W.pr);
+  $("hPr").innerHTML = '<a href="' + esc(prUrl) + '" target="_blank" rel="noopener"' +
+    ' title="Open pull request #' + W.pr + ' on GitHub">#' + esc(W.pr) + "</a>";
+  document.title = "PR #" + W.pr + " — " + (W.title || "walkthrough");
+
+  const repo = $("cRepo");
+  repo.textContent = W.repo.split("/")[1] || W.repo;
+  repo.href = W.url || (ghBase() + "/pull/" + W.pr);
+  repo.classList.remove("hidden");
+
+  if (state.cmp) {
+    const files = state.cmp.files || [];
+    let a = 0, d = 0;
+    for (const f of files) { a += f.additions || 0; d += f.deletions || 0; }
+    $("cChurn").innerHTML = plural(files.length, "file", "files") +
+      ' <span class="add">+' + a + '</span> <span class="del">−' + d + "</span>";
+    $("cChurn").classList.remove("hidden");
+  }
+  if (state.prLive) {
+    const s = state.prLive.merged_at ? "merged" : state.prLive.state;
+    $("cState").textContent = s;
+    $("cState").classList.remove("hidden");
+  }
+  $("progBar").style.width = (W.steps.length ? (state.done.size / W.steps.length) * 100 : 0) + "%";
+  $("tokenState").textContent = tok() ? "saved in this browser" : "not set";
+
+  /* Drift: the text describes the pinned commit, so say so plainly rather than
+     quietly rendering a diff the words no longer match. */
+  const live = state.prLive && state.prLive.head && state.prLive.head.sha;
+  if (live && live !== W.headSha) {
+    $("drift").innerHTML = '<div class="note warn">This walkthrough describes commit <code>' +
+      esc(W.headSha.slice(0, 7)) + "</code>. The PR now points at <code>" + esc(live.slice(0, 7)) +
+      "</code>. The diff below is the pinned one, so it still matches the text. " +
+      '<a href="' + esc(ghBase() + "/pull/" + W.pr + "/files/" + W.headSha + ".." + live) +
+      '" target="_blank" rel="noopener">See what changed since</a>.</div>';
+    $("drift").classList.remove("hidden");
+  } else {
+    $("drift").classList.add("hidden");
+  }
+
+  const when = W.generated ? new Date(W.generated).toLocaleString() : "";
+  $("foot").innerHTML = "Written for " + esc(W.repo) + " PR #" + W.pr +
+    (W.author ? ", by " + esc(W.author) : "") + (when ? ", on " + esc(when) : "") +
+    ". Pinned to <code>" + esc(W.baseSha.slice(0, 7)) + "…" + esc(W.headSha.slice(0, 7)) +
+    "</code>. The diff is fetched in your browser with your own token; this page stores nothing on a server.";
+}
+
+function syncTopHeight() {
+  const h = document.querySelector(".top").getBoundingClientRect().height;
+  document.documentElement.style.setProperty("--topH", Math.round(h) + "px");
+}
+
+function render() {
+  renderChrome();
+  renderRail();
+  renderStep();
+  syncTopHeight();
+  $("tokenPanel").classList.toggle("hidden", !!tok() && !$("tokenPanel").dataset.pinned);
+}
+
+function go(i) {
+  if (i < 0 || i >= W.steps.length) return;
+  state.stepIdx = i;
+  history.replaceState(null, "", "#" + W.steps[i].id);
+  render();
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function fromHash() {
+  const id = decodeURIComponent(location.hash.replace(/^#/, ""));
+  const i = W.steps.findIndex((s) => s.id === id);
+  state.stepIdx = i >= 0 ? i : 0;
+}
+
+/* ----------------------------------------------------------------- wiring */
+document.addEventListener("click", async (ev) => {
+  const el = ev.target.closest("[data-act]");
+  if (!el) return;
+  const act = el.dataset.act;
+  const path = el.dataset.path;
+
+  if (act === "token") {
+    $("tokenPanel").dataset.pinned = "1";
+    $("tokenPanel").classList.remove("hidden");
+    $("tokenInput").focus();
+    return;
+  }
+  if (act === "copypath" || act === "copyperma") {
+    const text = act === "copypath" ? path : blobUrl(path);
+    try { await navigator.clipboard.writeText(text); el.textContent = "Copied"; }
+    catch (_e) { el.textContent = "Copy failed"; }
+    setTimeout(() => { el.textContent = act === "copypath" ? "Copy path" : "Copy permalink"; }, 1400);
+    return;
+  }
+  if (act === "whole") {
+    const step = W.steps[state.stepIdx];
+    state.whole.add(step.id + "|" + path);
+    render();
+    try { await loadBlob(path); } catch (e) { $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + "</div>"; $("err").classList.remove("hidden"); }
+    render();
+    return;
+  }
+  if (act === "unwhole") {
+    state.whole.delete(el.dataset.step + "|" + path);
+    render();
+    return;
+  }
+  if (act === "allhunks") {
+    const step = W.steps.find((s) => s.id === el.dataset.step);
+    for (const s of step.slices || []) if (s.path === path) s.hunks = "all";
+    render();
+    return;
+  }
+  if (act === "gap") {
+    const key = el.dataset.key;
+    const p = key.split("|")[1];
+    state.expand.set(key, (state.expand.get(key) || 0) + GAP_CHUNK);
+    if (!state.blobs.has(p)) {
+      el.textContent = "Loading…";
+      try { await loadBlob(p); }
+      catch (e) {
+        state.expand.delete(key);
+        $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + "</div>";
+        $("err").classList.remove("hidden");
+      }
+    }
+    render();
+  }
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  const t = ev.target.tagName;
+  if (t === "INPUT" || t === "TEXTAREA" || t === "SELECT") return;
+  if (ev.key === "j" || ev.key === "ArrowRight") go(state.stepIdx + 1);
+  else if (ev.key === "k" || ev.key === "ArrowLeft") go(state.stepIdx - 1);
+});
+
+window.addEventListener("hashchange", () => { fromHash(); render(); });
+window.addEventListener("resize", syncTopHeight);
+
+$("tokenBtn").onclick = () => {
+  const p = $("tokenPanel");
+  const show = p.classList.contains("hidden");
+  p.classList.toggle("hidden", !show);
+  if (show) p.dataset.pinned = "1"; else delete p.dataset.pinned;
+  $("tokenState").textContent = tok() ? "saved in this browser" : "not set";
+};
+$("tokenSave").onclick = () => {
+  const v = $("tokenInput").value.trim();
+  $("tokenInput").value = "";
+  if (!v) return;
+  localStorage.setItem(TOKEN_KEY, v);
+  delete $("tokenPanel").dataset.pinned;
+  $("tokenPanel").classList.add("hidden");
+  load();
+};
+$("tokenClear").onclick = () => {
+  localStorage.removeItem(TOKEN_KEY);
+  state.cmp = null; state.prLive = null; state.files = new Map(); state.blobs = new Map();
+  try { sessionStorage.removeItem(cacheKey()); } catch (_e) { /* fine */ }
+  render();
+};
+$("tokenInput").onkeydown = (e) => { if (e.key === "Enter") $("tokenSave").click(); };
+$("copyCmd").onclick = async (e) => {
+  try { await navigator.clipboard.writeText("gh auth token"); e.target.textContent = "Copied"; }
+  catch (_e) { e.target.textContent = "Copy failed"; }
+  setTimeout(() => { e.target.textContent = "Copy"; }, 1500);
+};
+
+try {
+  const saved = JSON.parse(localStorage.getItem(PROG_KEY) || "[]");
+  if (Array.isArray(saved)) state.done = new Set(saved.filter((id) => W.steps.some((s) => s.id === id)));
+} catch (_e) { /* fine */ }
+
+fromHash();
+render();
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,299 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 48514,
+  "title": "SWPBL-273394: Enable incremental DP event notifications",
+  "author": "ronkupersonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/48514",
+  "baseRef": "main",
+  "headRef": "topic/swpbl-273394-dp-incremental-eventing",
+  "baseSha": "044ef0171afd7c2603e723518a8b9d65ac0f9507",
+  "headSha": "446fbecee9356e70e615bb197dc1262a0d0bb54d",
+  "changedFiles": 31,
+  "generated": "2026-10-07T18:42:24Z",
+  "steps": [
+    {
+      "id": "overview",
+      "title": "DeviceProperties can send only the variables that changed",
+      "covers": "the problem, the shape of the change, and the terms the rest of the page uses",
+      "body": [
+        "DeviceProperties (DP) sends every evented variable in every NOTIFY. That is about 3 KB per event, to up to 32 subscribers, and most of the variables did not change. The UPnP Device Architecture allows a NOTIFY to carry only the changed variables. The per-subscription `SEQ` header tells a subscriber when it missed one.",
+        "This PR adds an opt-in for incremental DP bodies, and it makes the player's own receive path safe for them. It has four parts:",
+        {
+          "list": [
+            "**Negotiation.** A subscriber sends `X-SONOS-DELTA-EVENTS: 1` on SUBSCRIBE. The publisher stores the opt-in for each subscription and echoes the header. Every SUBSCRIBE that a player sends carries the header.",
+            "**Publisher.** DP builds the full body and the delta body from one read of its variables. The fan-out sends the delta only to opted-in subscribers. Every other subscriber gets the full body, on the same trigger as before.",
+            "**Receiver.** The player parses every DP and GM body as \"absent means unchanged\". It does this whether or not the publisher honoured the header.",
+            "**SEQ.** The existing gap check and resubscribe get a stricter parser, telemetry, and a resubscribe for a truncated body."
+          ]
+        },
+        "GroupManagement (GM) publishes as before. It has four variables, and every publisher sends all of them. The receiver still knows the four GM names, because one name table serves both services.",
+        {
+          "svg": "<svg viewBox='0 0 760 300' xmlns='http://www.w3.org/2000/svg'><defs><marker id='ah' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto-start-reverse'><path class='d-head' d='M0,0 L10,5 L0,10 z'/></marker></defs><text class='d-cap' x='20' y='22'>PUBLISHER (DP)</text><rect class='d-box' x='20' y='34' width='210' height='70' rx='6'/><text class='d-label' x='34' y='60'>REventPropertyWriter</text><text class='d-sub' x='34' y='80'>one read of the variables</text><text class='d-sub' x='34' y='96'>full body + delta body</text><rect class='d-add' x='20' y='130' width='210' height='70' rx='6'/><text class='d-label' x='34' y='156'>sendNotifications</text><text class='d-sub' x='34' y='176'>per subscriber: delta or full</text><text class='d-sub' x='34' y='192'>m_bChangeFlagFired</text><line class='d-arrow' x1='125' y1='104' x2='125' y2='128' marker-end='url(#ah)'/><text class='d-cap' x='300' y='22'>SUBSCRIBERS</text><rect class='d-box' x='300' y='56' width='200' height='52' rx='6'/><text class='d-label' x='314' y='78'>opted in</text><text class='d-sub' x='314' y='96'>delta, or empty envelope</text><rect class='d-box' x='300' y='136' width='200' height='52' rx='6'/><text class='d-label' x='314' y='158'>legacy</text><text class='d-sub' x='314' y='176'>full body when the flag fired</text><line class='d-arrow' x1='230' y1='150' x2='298' y2='86' marker-end='url(#ah)'/><line class='d-arrow' x1='230' y1='165' x2='298' y2='162' marker-end='url(#ah)'/><text class='d-cap' x='560' y='22'>RECEIVER (player)</text><rect class='d-add' x='560' y='34' width='180' height='70' rx='6'/><text class='d-label' x='574' y='60'>RDTGetVariables</text><text class='d-sub' x='574' y='80'>parse off-lock</text><text class='d-sub' x='574' y='96'>bsearch + presence bits</text><rect class='d-add' x='560' y='130' width='180' height='70' rx='6'/><text class='d-label' x='574' y='156'>applyTo(entry)</text><text class='d-sub' x='574' y='176'>under the topology lock</text><text class='d-sub' x='574' y='192'>absent = unchanged</text><line class='d-arrow' x1='500' y1='82' x2='558' y2='70' marker-end='url(#ah)'/><line class='d-arrow' x1='650' y1='104' x2='650' y2='128' marker-end='url(#ah)'/><line class='d-rule' x1='20' y1='230' x2='740' y2='230'/><text class='d-sub' x='20' y='256'>SEQ gap, unparseable SEQ, or truncated body: RSubscriptionRenewal resubscribes,</text><text class='d-sub' x='20' y='274'>and the initial NOTIFY of the new subscription carries the full state again.</text></svg>"
+        },
+        {
+          "glossary": [
+            { "term": "DP / GM", "def": "The DeviceProperties and GroupManagement UPnP services. Topology learns about other players from their DP and GM events." },
+            { "term": "initial body / standard body", "def": "`g_pEnInitial` and `g_pEnStd`, the two NOTIFY bodies that one fan-out pass builds. The initial body goes to a new subscription or a retry. Before this PR, DP's standard body was empty or a full copy." },
+            { "term": "delta body", "def": "DP's standard body after this PR. It carries only the variables whose value differs from the baseline." },
+            { "term": "baseline", "def": "`m_eventBaseline` in DP: one string for each property, equal to the values of the last pass. The writer compares against it and moves it." },
+            { "term": "change flag", "def": "`m_bStateVariableHasChanged` in DP. Before this PR it was the only trigger for a non-initial NOTIFY. `noteChangeFlagFired()` now reports it to the fan-out." },
+            { "term": "opted in / legacy", "def": "A subscription created with `X-SONOS-DELTA-EVENTS: 1` (`acceptsDeltaEvents()`), and every other subscription." },
+            { "term": "empty envelope", "def": "An empty `<e:propertyset>` delta body. DP sends it when the change flag fired and no value changed, because receivers act on the arrival of a DP event." },
+            { "term": "TOPOLOGY_PROPERTIES", "def": "One X-macro list of the 43 DP and GM variable names, in `strcmp()` order. It generates `enum class TopologyProperty` and `kTopologyPropertyNames`." },
+            { "term": "RDTGetVariables", "def": "The receiver's parsed NOTIFY: an arena of values, the property index of each value, and a 64-bit presence mask." },
+            { "term": "presence gate", "def": "A `saw(TopologyProperty::X)` check. It guards a value that the receiver consumes but does not store in `m_datastoreEntry`, so an absent value must not reset it." }
+          ]
+        },
+        { "steplist": true },
+        { "filemap": true }
+      ],
+      "slices": []
+    },
+    {
+      "id": "negotiation",
+      "title": "One SUBSCRIBE header opts a subscription in, and the publisher echoes it",
+      "covers": "the wire contract: who sends the header, who stores it, and when it is fixed",
+      "body": [
+        "The player's client code adds `X-SONOS-DELTA-EVENTS: 1` to the initial SUBSCRIBE of every subscription it takes. The comment in `common_client.cxx` gives the reason: the receiver applies every body the same way, so nothing depends on the answer. The renewal SUBSCRIBE (SID form) and UNSUBSCRIBE do not change.",
+        "The publisher's SUBSCRIBE handler in `zonecommon.cxx` reads the header. Only the exact value `1` opts in. The handler passes the result through `REventSource::subscribe()` into `REventSubscription::init()`, and echoes the header only on a successful new subscription. The Muse subscribe path passes `false`, so Muse-tunnelled clients are always legacy for DP.",
+        "Check the renewal branch of the handler. It does not read the header again, so a subscription keeps the opt-in it had when it was created. `REventSubscription::clear()` resets the flag, because subscription slots are reused.",
+        "The other hunks here are diagnostics: a suffix on the \"Create subscription\" log line, and a `<DeltaEvents>` element in the subscription status dump."
+      ],
+      "slices": [
+        { "path": "all/oc/protocol/client/src/common_client.cxx", "hunks": "all", "focus": { "side": "new", "from": 406, "to": 407 }, "note": "the header goes on the initial SUBSCRIBE only" },
+        { "path": "all/oc/zone/common/zonecommon.cxx", "hunks": "all", "note": "parse (exact \"1\"), pass through, echo on success; Muse passes false" },
+        { "path": "all/oc/zone/common/upnpeventing_subscription.h", "hunks": [1, 2, 3, 4] },
+        { "path": "all/oc/zone/common/upnpeventing_subscription.cxx", "hunks": [1, 2], "note": "clear() resets the flag for a reused slot" },
+        { "path": "all/oc/zone/common/upnpeventing_source.h", "hunks": [0, 1] },
+        { "path": "all/oc/zone/common/upnpeventing_source.cxx", "hunks": [1, 2, 3, 13] }
+      ]
+    },
+    {
+      "id": "property-writer",
+      "title": "REventPropertyWriter fills both bodies from one read of the values",
+      "covers": "the new writer in upnpeventing.h and its contract",
+      "body": [
+        "`REventPropertyWriter` takes the initial body, the standard body, the baseline and a name table. Either body may be null. Each `property()` call does two things:",
+        {
+          "list": [
+            "It always appends the property to the initial body.",
+            "It compares the value with `baseline[index]`. If the value differs, it stores the new value in the baseline and appends the property to the standard body."
+          ]
+        },
+        "`propertyAlways()` writes to the standard body even when the value did not change. The standard propertyset opens lazily, on the first property it receives. `finish(bDeltaEnvelope)` closes each open body. When `bDeltaEnvelope` is true and the standard body is still empty, `finish()` writes the empty envelope.",
+        "The design comment at the top of the class states the byte contract. The output must be byte-for-byte the same as the old `addPropertyHeader`/`addData`/`addPropertyFooter` sequence. Numbers use `%d`, `%u` and `%x`, and a bool becomes `1` or `0`, the same as `addData()` and `addHexData()`. Strings go through the same XML escaping. The baseline holds the unescaped value. A legacy subscriber depends on this contract, because it receives the initial body built by this code.",
+        "`REventPropertyName` and the `UPNP_EVENT_PROPERTY_ENUM`/`UPNP_EVENT_PROPERTY_NAME` helpers live here too. They let one X-macro list generate an enum and its name table. The DP list itself is on the receiver side, in step 6.",
+        "The last hunk of `upnpeventing.cxx` changes the NOTIFY header from `SEQ: %d` to `SEQ: %u`. The event key is `unsigned int`, so the text changes only above `INT_MAX`."
+      ],
+      "slices": [
+        { "path": "all/oc/zone/common/upnpeventing.h", "hunks": [1, 2], "focus": { "side": "new", "from": 198, "to": 219 }, "note": "the contract comment, then the class" },
+        { "path": "all/oc/zone/common/upnpeventing.cxx", "hunks": [0, 1], "focus": { "side": "new", "from": 358, "to": 385 }, "note": "write(): the diff against the baseline; finish() with the envelope follows" }
+      ]
+    },
+    {
+      "id": "dp-publisher",
+      "title": "DP builds its two bodies in one pass and reports its change flag",
+      "covers": "dp_impl and dp_zpimpl move from REventNotification calls to the writer",
+      "body": [
+        "**Before.** `RDPImpl::getNotificationData` called `getNotificationDataInternal` up to twice under `m_mutex`, once for each body. Each call read every variable again: LOCALSETTINGS, netif, RSS, MoreInfo and the subclass hook. It wrote a complete propertyset only when the body was initial or the change flag was set. So the standard body was empty or a full copy.",
+        "**After.** One call takes both bodies and builds one writer on `m_eventBaseline` and `kTopologyPropertyNames`. It reads LOCALSETTINGS once, and writes each variable through `writer.property(TopologyProperty::X, ...)` in the old order. When the change flag is set, it calls `noteChangeFlagFired()`. It ends with `writer.finish(bChangeFlagFired)`. `deltaBodyNeedsOptIn()` returns true for DP only.",
+        "The standard body is built on every pass, even when the flag did not fire. This keeps the baseline equal to the initial body of the same pass, so a new subscriber's first delta is a diff against the body it received. A consequence is that an opted-in subscriber can get a NOTIFY when a value that DP re-reads on each pass changes and the flag did not fire. A legacy subscriber gets nothing in that case until the flag fires, as before.",
+        "`RDPZPImpl::getAdditionalPropertySetValues` replaces about 40 hand-written header, data and footer triples with one `writer.property()` per variable. The `#if` guards and the order do not change.",
+        {
+          "note": "`HTBondedZoneCommitState` uses `propertyAlways()` when the change flag fired. The HT bonded-zone commit timer re-announces an unchanged state on every tick, and satellites act on that re-announcement. A pure diff would drop it."
+        },
+        "The comment on `m_eventBaseline` states a single-pass assumption. Only the sender thread touches the baseline, once per pass, because DP registers one player uuid and does not override `getNotificationDataWithVersion()`. A second pass in one fan-out would find no changes, because the first pass already moved the baseline."
+      ],
+      "slices": [
+        { "path": "all/oc/zone/common/dp_impl.h", "hunks": "all", "focus": { "side": "new", "from": 383, "to": 402 } },
+        { "path": "all/oc/zone/common/dp_impl.cxx", "hunks": "all", "focus": { "side": "new", "from": 1245, "to": 1314 }, "note": "the flag, the writer, finish(), and the flag clear" },
+        { "path": "all/oc/zone/zoneplayer/dp_zpimpl.h", "hunks": "all" },
+        { "path": "all/oc/zone/zoneplayer/dp_zpimpl.cxx", "hunks": "all", "focus": { "side": "new", "from": 5292, "to": 5307 }, "note": "the HT block with propertyAlways()" }
+      ]
+    },
+    {
+      "id": "fan-out",
+      "title": "The fan-out picks the delta or the full body for each subscriber",
+      "covers": "REventSource::sendNotifications and the change-flag state",
+      "body": [
+        "The old skip rule for a non-initial pass was \"skip when the standard body is empty\". The new rule adds one case. A legacy subscriber of a source with `deltaBodyNeedsOptIn()` is skipped unless the change flag fired, and when it is sent, it gets the full body. Every other subscriber keeps the old rule.",
+        "`n.rgbFullState = bInitial || bLegacyOfDeltaSource` then selects the body in three places: the Muse-tunnelled event, the NOTIFY header with its CONTENT-LENGTH, and the body write. Check that all three use `rgbFullState`. If the header and the body read different buffers, the CONTENT-LENGTH is wrong. A retry sets `bInitial`, so a retried NOTIFY carries the full body for both kinds of subscriber.",
+        "For a source whose standard body was always a delta (ZoneGroupTopology, SystemProperties and others), `deltaBodyNeedsOptIn()` is false and nothing changes.",
+        "`m_bChangeFlagFired` has no lock. `fireNotifications()` clears it before each pass, DP sets it inside `getNotificationData()`, and `sendNotifications()` reads it. All three run on the sender thread, as the comment in `upnpeventing_source.h` says. That thread confinement is the property to check here.",
+        "The fan-out logs one INFO line for each pass of a delta source, with the delta and full counts and sizes. It is one line and not one per subscriber, because an HT primary notifies DP once a second while its bonded zone commits."
+      ],
+      "slices": [
+        { "path": "all/oc/zone/common/upnpeventing_source.h", "hunks": [2, 3, 4], "note": "the hook, the flag, and noteChangeFlagFired()" },
+        { "path": "all/oc/zone/common/upnpeventing_source.cxx", "hunks": [4, 5, 6, 7, 8, 9], "focus": { "side": "new", "from": 1107, "to": 1125 }, "note": "the skip rule and the body choice" },
+        { "path": "all/oc/zone/common/upnpeventing_source.cxx", "hunks": [0, 10, 11, 12], "note": "every reader of the body choice" }
+      ]
+    },
+    {
+      "id": "property-list",
+      "title": "TOPOLOGY_PROPERTIES is the one list that both sides use",
+      "covers": "the X-macro list, the enum, the name table and its compile-time order check",
+      "body": [
+        "`TOPOLOGY_PROPERTIES(X)` in `topology_objects.h` names the 43 variables that the topology receiver stores: 39 from DP and 4 from GM. It generates `enum class TopologyProperty`, `kTopologyPropertyCount`, the `extern` `kTopologyPropertyNames` table and `propertyBit()`. A `static_assert` keeps the count at 64 or less, so the presence mask fits in a `uint64_t`.",
+        "The DP publisher writes through the same enum and table. A name cannot be spelled one way on the wire and another way in the receiver.",
+        "The list is in `strcmp()` order, so the receiver can use a binary search whatever order a publisher sends the variables in. `topology_objects.cxx` holds the one `constexpr` definition of the table and a `static_assert(namesAreInStrcmpOrder(...))`. A name added out of order fails the build. The enum values are internal and are not on the wire. The wire order comes from the order of the writer calls in step 4."
+      ],
+      "slices": [
+        { "path": "all/oc/zone/common/topology/topology_objects.h", "hunks": [0, 2], "focus": { "side": "new", "from": 149, "to": 211 }, "note": "the list, the enum and the mask helper; RDTGetVariables follows" },
+        { "path": "all/oc/zone/common/topology/topology_objects.cxx", "hunks": [1], "focus": { "side": "new", "from": 285, "to": 290 }, "note": "the table definition and the order check" }
+      ]
+    },
+    {
+      "id": "receiver-parse",
+      "title": "RDTGetVariables parses off the lock and applies under it",
+      "covers": "the strcmp ladder becomes a bsearch, an arena and one switch",
+      "body": [
+        "**Before.** `notifyKeyValue` was a ladder of 42 `strcmp()` tests in no particular order. Each test wrote into `m_values`, which was default-constructed for each NOTIFY. An absent key therefore meant \"default\". The old top comment said the code assumed no deltas.",
+        "**After.** The work has two phases.",
+        {
+          "list": [
+            "**Parse, off the lock.** `notifyKeyValue` finds the key with `std::bsearch` over the name table, sets the presence bit, and appends the value and a `'\\0'` to one text arena. It records an offset, not a pointer. The constructor reserves the arena to Content-Length, capped at 8 KiB (`kMaxReservedBodyBytes`), so a NOTIFY costs two allocations.",
+            "**Apply, under the topology lock.** `applyTo(seed)` copies the current record into `m_values` and replays the variables in arrival order through `applyTopologyProperty`. That is one switch with no `default`, so `-Wswitch` makes it complete. Each case keeps the conversion and clamping of its old ladder branch."
+          ]
+        },
+        "Because `applyTo` seeds from the record at apply time, an absent variable keeps its value. A full body sets every field, so a publisher that ignored the header gives the same result as the old code.",
+        "Some small details:",
+        {
+          "list": [
+            "A key that is not in the table is ignored, as before. The two Authorization keys are the exception: they set `isAuthorizationEvent()`, which replaces the `authorizationEvent` datastore field.",
+            "Removing that field from the TOML drops the `authorizationEvent` key from the generated `dump()` JSON and `topology_datastore.js`.",
+            "A key that arrives twice is replayed twice, and the last value wins.",
+            "`ConfigMode` is in the list and is a no-op in the switch."
+          ]
+        }
+      ],
+      "slices": [
+        { "path": "all/oc/zone/common/topology/topology_objects.cxx", "hunks": [0, 1], "focus": { "side": "new", "from": 292, "to": 338 }, "note": "constructor and cap, notifyKeyValue, applyTo; the switch is above them" },
+        { "path": "all/oc/zone/common/topology/topology_objects.h", "hunks": [1], "note": "includes for the arena" },
+        { "path": "all/oc/zone/common/topology/topology_datastore_fields.toml", "hunks": "all", "note": "the authorization flag moves to RDTGetVariables" }
+      ]
+    },
+    {
+      "id": "receiver-callers",
+      "title": "Both NOTIFY handlers size the parser, flag truncation and apply once",
+      "covers": "RTopologyImpl::handleNotify and RDeviceTopology::handleNotify",
+      "body": [
+        "The base and player topology handlers follow the same pattern:",
+        {
+          "list": [
+            "They read Content-Length first and construct `RDTGetVariables` with it.",
+            "After the read loop, they call `RSubscriptionRenewal::markOutOfSequence(pszLogicalSID)` when `cl > 0 && numRead <= 0`. That condition means that the body stopped short after the SEQ was consumed. They call it with no topology lock held.",
+            "Under the topology lock, they call `applyTo(pZP->m_datastoreEntry)` and then `handleNotify` with the parsed variables."
+          ]
+        },
+        "In the player handler, `applyTo` runs once, before the loop over hosted players. Each hosted player's `handleNotifyForZpEventLocked` then works on the same merged record. If no player matches the SID, `applyTo` does not run.",
+        "Two cases do not resubscribe, by design. A body that the parser rejects returns early, and the new comment says its variables stay stale. A truncated body that still parses is applied, and the resubscribe repairs it. A resubscribe repairs it because the initial NOTIFY of the new subscription carries every variable.",
+        "The WMP path now reads `dtgv.isAuthorizationEvent()`. The signature changes in `topology.h` and `topology_objects.h` follow from passing `RDTGetVariables` instead of a `TopologyDatastoreEntry`."
+      ],
+      "slices": [
+        { "path": "all/oc/zone/common/topology/topology_base.cxx", "hunks": "all", "focus": { "side": "new", "from": 2389, "to": 2392 } },
+        { "path": "all/oc/zone/zoneplayer/topology.cxx", "hunks": [1, 2, 3, 4, 5, 6, 7], "focus": { "side": "new", "from": 858, "to": 868 }, "note": "truncation, the WMP flag, and one applyTo before the hosted-player loop" },
+        { "path": "all/oc/zone/zoneplayer/topology.h", "hunks": "all" },
+        { "path": "all/oc/zone/common/topology/topology_objects.h", "hunks": [3] }
+      ]
+    },
+    {
+      "id": "presence-gates",
+      "title": "Values that are not stored in the record are gated on presence",
+      "covers": "the four saw() gates and two reads that move to the merged record",
+      "body": [
+        "A seeded record is not enough for a value that the receiver consumes but does not write back into `m_datastoreEntry`. For such a value, an absent variable would look like an empty or default value. Four places now check `saw()`:",
+        {
+          "list": [
+            "`SettingsReplicationState`: `m_rss.fromString(\"\")` would mark every setting \"do not replicate\".",
+            "`BehindWifiExtender`: it updates an `RDiscoveredZP` member, not the record.",
+            "`HTBondedZoneCommitState`: on HT_SAT builds, `HomeTheaterBondedZoneCommitUpdateEvent` fires only when the body carries it. This pairs with `propertyAlways()` on the publisher.",
+            "`ZoneName`: `m_bSawZoneName` and its OLG debug log."
+          ]
+        },
+        "Look closely at the `ZoneName` gate. Before, any DP event set `m_bSawZoneName`. Now only a DP event that carries `ZoneName` sets it. `isValid()` and the bond-recovery checks read it. The first event of a subscription is the initial body, which carries `ZoneName`, so a new subscription still sets it. An empty envelope or a delta without `ZoneName` does not.",
+        "Two readers move to the merged record. Bonded-partner orientation now comes from `pZP->m_datastoreEntry`. `logTopologyContextEvent` now returns early when the event is not a GM event, because a seeded group id is never empty. Before, a DP body did not carry `LocalGroupUUID`, so the old parse left it empty and the function also returned early for DP events. The behaviour is the same. The `bDPEvent` debug log at the end of that function could not run before, and it still cannot run."
+      ],
+      "slices": [
+        { "path": "all/oc/zone/common/topology/topology_objects.cxx", "hunks": [2, 3, 4, 5, 6, 7], "focus": { "side": "new", "from": 981, "to": 1000 }, "note": "the ZoneName and SettingsReplicationState gates" },
+        { "path": "all/oc/zone/zoneplayer/topology.cxx", "hunks": [0, 8, 9], "note": "logTopologyContextEvent, the HT commit gate, orientation" }
+      ]
+    },
+    {
+      "id": "seq",
+      "title": "The existing SEQ check gets a strict parser, telemetry and a truncation path",
+      "covers": "RSubscriptionRenewal in renew.h and renew.cxx",
+      "body": [
+        "The receive-side SEQ check and the resubscribe already existed, in `mapUPnPSIDToLogicalSIDAndMonitorSeqInternal`. Incremental bodies make that path the only repair for a missed event, so this PR makes it stricter:",
+        {
+          "list": [
+            "`parseSeq()` trims the whitespace that RFC 7230 allows, rejects a second token, and limits the digits (not the header) to 10. It then calls `paranoid_atoui`. Before, `(unsigned)atoi()` turned garbage into 0.",
+            "An unparseable SEQ counts as out of sequence and leaves `m_lSEQExpected` unchanged. The wrap from `UINT_MAX` to 1 does not change.",
+            "`reportOutOfSequence()` sends `out_of_sequence` telemetry with a reason (`seq_gap`, `seq_unparseable` or `body_truncated`) and schedules the renew. It runs after `m_activeRecordMutex` is released.",
+            "The new public `markOutOfSequence(pszLogicalSID)` is the truncation path from step 8. It finds the record by the logical SID and forces a renew."
+          ]
+        },
+        "`markOutOfSequenceInternal` takes `m_activeRecordMutex` and then `m_networkSafeMutex` for each record. That is the same order as the existing monitor, which is the lock-order property to check. An out-of-sequence body is still applied by the caller, as before."
+      ],
+      "slices": [
+        { "path": "all/oc/protocol/client/include/renew.h", "hunks": "all" },
+        { "path": "all/oc/protocol/client/src/renew.cxx", "hunks": "all", "focus": { "side": "new", "from": 1220, "to": 1276 }, "note": "parseSeq is in hunk 2; markOutOfSequenceInternal and reportOutOfSequence are here" }
+      ]
+    },
+    {
+      "id": "unit-tests",
+      "title": "The gunits pin the writer, the fan-out, the receiver and SEQ",
+      "covers": "two new gunit files and new cases in three existing ones",
+      "body": [
+        "**`upnpeventing_propertywriter`** (new) has nine tests for the writer. They cover: the full body only, delta and baseline movement, both bodies from one read, `propertyAlways()`, XML escaping like `addData()`, the empty envelope from `finish(true)`, and number formats that match `addData()`/`addHexData()` byte for byte.",
+        "**`DeltaBodyTest`** in `upnpeventing_sendnotifications` runs real NOTIFYs against a local listener. One legacy and one opted-in subscriber walk the decision table: the first pass, flag and change, change only, flag only, and neither. A second test shows that a source without `deltaBodyNeedsOptIn()` sends the standard body to both. `MockEventSource` gains a settable `deltaBodyNeedsOptIn()` and `fireChangeFlag()`.",
+        "The mock source writes an empty standard body when nothing changed. The \"flag only\" case therefore checks that the opted-in path gets no NOTIFY. It does not show the empty envelope at the fan-out level. The envelope is covered in the writer test and in the receiver test below, and no test drives DP's real `getNotificationData`.",
+        "**`topology_gtest`** adds an empty-body test, which is accepted, changes nothing and keeps the player valid. It also adds a partial-DP test, in which an Icon-only delta keeps `ZoneName`, `m_rss` and the extender flag. `testDiscoveredZPValidityStates` now feeds separate DP and GM bodies. `fake_topology.h` builds `RDTGetVariables` and calls `applyTo` before the handlers, which now need it.",
+        "**`renew_seq`** (new) has eleven tests: in order, gap, repeat, `UINT_MAX` wrap, values above `INT_MAX`, unparseable, whitespace, ten padded digits against eleven digits, an unknown SID, and the truncation path by logical SID."
+      ],
+      "slices": [
+        { "path": "all/oc/zone/common/gunit/upnpeventing_propertywriter_gtest.cxx", "hunks": "all" },
+        { "path": "all/oc/zone/common/gunit/upnpeventing_sendnotifications_gtest.cxx", "hunks": [0, 2], "focus": { "side": "new", "from": 1349, "to": 1395 }, "note": "the decision-table test" },
+        { "path": "all/oc/zone/common/gunit/mock_upnpeventing.h", "hunks": "all" },
+        { "path": "all/oc/zone/zoneplayer/gunit/topology_gtest.cxx", "hunks": "all", "focus": { "side": "new", "from": 1826, "to": 1922 } },
+        { "path": "all/oc/zone/zoneplayer/gunit/fake_topology.h", "hunks": "all" },
+        { "path": "all/oc/protocol/client/gunit/renew_seq_gtest.cxx", "hunks": "all" }
+      ]
+    },
+    {
+      "id": "pytest",
+      "title": "A DUT pytest checks the opt-in on the wire against every player in the matrix",
+      "covers": "test_deviceproperties_delta_events.py",
+      "body": [
+        "The framework's subscribe call cannot add a request header or show a raw NOTIFY body, so the test has its own standard-library GENA subscriber. It runs a `ThreadingHTTPServer` on an ephemeral port.",
+        "`test_delta_subscriber_gets_changes_only` subscribes `/plain` without the header and `/delta` with it. It flips `Icon` with `SetZoneAttributes` and restores it in `finally`. It then checks three things:",
+        {
+          "list": [
+            "Every plain NOTIFY carries the full set.",
+            "The opted-in change NOTIFY is a strict subset of the full set, and it carries nothing outside the expected change set. `HTBondedZoneCommitState` is exempt.",
+            "SEQ is contiguous on both subscriptions."
+          ]
+        },
+        "The expected change set comes from values, not from a fixed list. The test merges the opted-in subscriber's earlier NOTIFYs into its applied state. It compares that state with the plain subscriber's full body after the change. So an unrelated variable that changes during the test does not fail it, provided that the delta never repeats a value it already sent.",
+        "A player on an older build does not echo the header. The test then checks the full-body path and does not skip. `test_delta_events_header_requires_exact_value` checks that `0`, `yes`, `true` and an empty value are not echoed. On an older build it passes without testing anything, because no value is echoed there."
+      ],
+      "slices": [
+        { "path": "test/python/tests/src/pytest_automation/player/api/api_deviceproperties/test_deviceproperties_delta_events.py", "hunks": "all", "focus": { "side": "new", "from": 254, "to": 274 }, "note": "the value-derived change set and the older-build path" }
+      ]
+    },
+    {
+      "id": "the-rest",
+      "title": "The rest",
+      "covers": "build lists, the mechanical signature change, and a copyright line",
+      "body": [
+        "Nothing below changes behaviour. It is here so that the walkthrough covers the whole diff."
+      ],
+      "slices": [
+        { "path": "all/oc/zone/common/gunit/upnpeventing_subscription_gtest.cxx", "hunks": [0, 1], "note": "all 50 hunks add the trailing `false` for bDeltaEvents to subscribe(); none passes true, none changes an assertion" },
+        { "path": "all/oc/protocol/client/gunit/meson.build", "hunks": "all", "note": "adds renew_seq to the gunit list; copyright year" },
+        { "path": "all/oc/zone/common/gunit/meson.build", "hunks": "all", "note": "adds upnpeventing_propertywriter to the gunit list" },
+        { "path": "all/oc/zone/common/gm_baseimpl.cxx", "hunks": "all", "note": "copyright comment style only; the GM publisher is unchanged" }
+      ]
+    }
+  ]
+}

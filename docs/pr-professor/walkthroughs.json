@@ -1,5 +1,19 @@
 [
   {
+    "pr": 48514,
+    "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+    "title": "SWPBL-273394: Enable incremental DP event notifications",
+    "author": "ronkupersonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/48514",
+    "generated": "2026-10-07T18:42:24Z",
+    "steps": 13,
+    "page": "pdsw-sonos-controller-player-s2/pr-48514.html",
+    "files": 31,
+    "additions": 2434,
+    "deletions": 526
+  },
+  {
     "pr": 49486,
     "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
     "title": "SWPBL-258557: Cleanup: Remove homegrown HTTP code after full migration",

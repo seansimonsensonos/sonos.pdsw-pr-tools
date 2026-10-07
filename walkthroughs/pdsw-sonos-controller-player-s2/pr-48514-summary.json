@@ -1,0 +1,266 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 48514,
+  "title": "SWPBL-273394: Enable incremental DP event notifications",
+  "author": "ronkupersonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/48514",
+  "baseRef": "main",
+  "headRef": "topic/swpbl-273394-dp-incremental-eventing",
+  "baseSha": "044ef0171afd7c2603e723518a8b9d65ac0f9507",
+  "headSha": "446fbecee9356e70e615bb197dc1262a0d0bb54d",
+  "changedFiles": 31,
+  "fetchedFiles": 31,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "all/oc/protocol/client/gunit/meson.build",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/protocol/client/gunit/renew_seq_gtest.cxx",
+      "status": "added",
+      "additions": 230,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/protocol/client/include/renew.h",
+      "status": "modified",
+      "additions": 18,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/protocol/client/src/common_client.cxx",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/protocol/client/src/renew.cxx",
+      "status": "modified",
+      "additions": 118,
+      "deletions": 12,
+      "hunks": 7,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/dp_impl.cxx",
+      "status": "modified",
+      "additions": 67,
+      "deletions": 96,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/dp_impl.h",
+      "status": "modified",
+      "additions": 19,
+      "deletions": 6,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/gm_baseimpl.cxx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/gunit/meson.build",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/gunit/mock_upnpeventing.h",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/gunit/upnpeventing_propertywriter_gtest.cxx",
+      "status": "added",
+      "additions": 255,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/gunit/upnpeventing_sendnotifications_gtest.cxx",
+      "status": "modified",
+      "additions": 195,
+      "deletions": 1,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/gunit/upnpeventing_subscription_gtest.cxx",
+      "status": "modified",
+      "additions": 100,
+      "deletions": 50,
+      "hunks": 50,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/topology/topology_base.cxx",
+      "status": "modified",
+      "additions": 18,
+      "deletions": 7,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/topology/topology_datastore_fields.toml",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 9,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/topology/topology_objects.cxx",
+      "status": "modified",
+      "additions": 325,
+      "deletions": 172,
+      "hunks": 8,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/topology/topology_objects.h",
+      "status": "modified",
+      "additions": 138,
+      "deletions": 10,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/upnpeventing.cxx",
+      "status": "modified",
+      "additions": 120,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/upnpeventing.h",
+      "status": "modified",
+      "additions": 125,
+      "deletions": 1,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/upnpeventing_source.cxx",
+      "status": "modified",
+      "additions": 48,
+      "deletions": 11,
+      "hunks": 14,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/upnpeventing_source.h",
+      "status": "modified",
+      "additions": 33,
+      "deletions": 1,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/upnpeventing_subscription.cxx",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 2,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/upnpeventing_subscription.h",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 3,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/zonecommon.cxx",
+      "status": "modified",
+      "additions": 14,
+      "deletions": 2,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/dp_zpimpl.cxx",
+      "status": "modified",
+      "additions": 43,
+      "deletions": 85,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/dp_zpimpl.h",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gunit/fake_topology.h",
+      "status": "modified",
+      "additions": 24,
+      "deletions": 6,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gunit/topology_gtest.cxx",
+      "status": "modified",
+      "additions": 148,
+      "deletions": 24,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/topology.cxx",
+      "status": "modified",
+      "additions": 55,
+      "deletions": 21,
+      "hunks": 10,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/topology.h",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "test/python/tests/src/pytest_automation/player/api/api_deviceproperties/test_deviceproperties_delta_events.py",
+      "status": "added",
+      "additions": 295,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    }
+  ]
+}
