@@ -1,0 +1,286 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 49486,
+  "title": "SWPBL-258557: Cleanup: Remove homegrown HTTP code after full migration",
+  "author": "ronkupersonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/49486",
+  "baseRef": "feature/libcurl_migration",
+  "headRef": "topic/swpbl-258557-cleanup-pass",
+  "baseSha": "2aac95243adfe26ae0cad02cd3066bec3447c74d",
+  "headSha": "1eb8d38f628f2c501b713cbee81bb9deb0149ddd",
+  "changedFiles": 71,
+  "generated": "2026-10-07T13:00:00Z",
+  "steps": [
+    {
+      "id": "overview",
+      "title": "The homegrown HTTP client is deleted, and what was left in dataio moves to its users",
+      "covers": "the problem, the shape of the change, the terms, and the reading order",
+      "body": [
+        "The libcurl migration (epic SWPBL-258546) moved every HTTP consumer onto `sonos::http`. One caller still used the homegrown client in `dataio.cxx`: `RSSLClientCache::refreshEntry`. This PR moves that last caller onto `RSslConnection` directly, and then deletes `RHTTPClient` and its data providers.",
+        "With the client gone, `dataio.{h,cxx}` held a mix of unrelated items: security start-up, the http testpoint, a poll helper, constants, small stream classes and obfuscation helpers. Each item moves to a file that its users already include. `dataio.cxx` and `dataio_local.h` are deleted. `dataio.h` stays as a stub that only includes the new homes, so its includers compile without change. SWPBL-275757 removes the stub after this PR merges.",
+        {"svg": "<svg viewBox=\"0 0 760 330\" xmlns=\"http://www.w3.org/2000/svg\"><defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path class=\"d-head\" d=\"M0,0 L10,5 L0,10 z\"/></marker></defs><text class=\"d-cap\" x=\"20\" y=\"22\">BEFORE</text><text class=\"d-cap\" x=\"330\" y=\"22\">AFTER</text><rect class=\"d-del\" x=\"20\" y=\"36\" width=\"240\" height=\"270\" rx=\"6\"/><text class=\"d-label\" x=\"36\" y=\"62\">dataio.{h,cxx}</text><text class=\"d-sub\" x=\"36\" y=\"86\">RHTTPClient, data providers</text><text class=\"d-sub\" x=\"36\" y=\"124\">initSecurityAndDNS</text><text class=\"d-sub\" x=\"36\" y=\"162\">http testpoint</text><text class=\"d-sub\" x=\"36\" y=\"200\">poll_until</text><text class=\"d-sub\" x=\"36\" y=\"238\">constants, streams</text><text class=\"d-sub\" x=\"36\" y=\"276\">RDeobfuscate, RGetAPIHeader</text><line class=\"d-arrow\" x1=\"262\" y1=\"82\" x2=\"328\" y2=\"60\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"262\" y1=\"120\" x2=\"328\" y2=\"112\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"262\" y1=\"158\" x2=\"328\" y2=\"60\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"262\" y1=\"196\" x2=\"328\" y2=\"164\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"262\" y1=\"234\" x2=\"328\" y2=\"216\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"262\" y1=\"272\" x2=\"328\" y2=\"268\" marker-end=\"url(#ah)\"/><rect class=\"d-add\" x=\"330\" y=\"36\" width=\"410\" height=\"44\" rx=\"6\"/><text class=\"d-label\" x=\"346\" y=\"56\">ssl_connection.{h,cxx}</text><text class=\"d-sub\" x=\"346\" y=\"72\">RSslProbeGet, blocking I/O, httpTestPoint</text><rect class=\"d-add\" x=\"330\" y=\"88\" width=\"410\" height=\"44\" rx=\"6\"/><text class=\"d-label\" x=\"346\" y=\"108\">security_services.{h,cxx}, RSslConfig</text><text class=\"d-sub\" x=\"346\" y=\"124\">RSecurityServices, cert-data callback</text><rect class=\"d-add\" x=\"330\" y=\"140\" width=\"410\" height=\"44\" rx=\"6\"/><text class=\"d-label\" x=\"346\" y=\"160\">sonos-concurrency library.{h,cxx}</text><text class=\"d-sub\" x=\"346\" y=\"176\">sonos::pollUntil</text><rect class=\"d-add\" x=\"330\" y=\"192\" width=\"410\" height=\"44\" rx=\"6\"/><text class=\"d-label\" x=\"346\" y=\"212\">http_util, dataio_memstream, soap.h, ...</text><text class=\"d-sub\" x=\"346\" y=\"228\">the headers their users already include</text><rect class=\"d-add\" x=\"330\" y=\"244\" width=\"410\" height=\"44\" rx=\"6\"/><text class=\"d-label\" x=\"346\" y=\"264\">ssl_context.cxx, file-local in users</text><text class=\"d-sub\" x=\"346\" y=\"280\">RDeobfuscate; RGetAPIHeader in svcmanifestfile</text></svg>"},
+        "The diff is large but mostly deletion: 6,280 lines removed, of which `dataio.cxx` alone is 3,526. The new behavior is small and lives in `ssl_connection.cxx`. Read the probe steps closely. The moves are mechanical, and most of the moved bodies are byte-for-byte copies.",
+        {"glossary": [
+          {"term": "dataio", "def": "The old homegrown I/O module in `all/oc/common`: `dataio.{h,cxx}` and `dataio_local.h`. It held `RHTTPClient` and many unrelated helpers."},
+          {"term": "RHTTPClient", "def": "The homegrown HTTP client, with `RHTTPDataProvider`, `RHTTPDataProviderWithResult`, `RSocketWriter` and `RChunkedSocketWriter`. All are deleted."},
+          {"term": "RSslConnection", "def": "The mbedTLS socket class that UPnP eventing uses. It stays, because only this stack feeds `RSSLClientCache`."},
+          {"term": "RSslProbeGet", "def": "A new free function. It sends one `GET` over an `RSslConnection` and reads only the status line. It is not an HTTP client."},
+          {"term": "RSSLClientCache", "def": "The cache of mbedTLS client sessions. Its HH cache holds the sessions to other Sonos players."},
+          {"term": "HH cache refresh", "def": "`RSSLClientCache::refreshHHCache` reconnects to each HH cache entry before it expires, so that a new session replaces the old one."},
+          {"term": "TLS 1.3 session ticket", "def": "In TLS 1.3 the server sends the resumable session after the handshake, as a NewSessionTicket message. The client gets it during a read."},
+          {"term": "cert-data callback", "def": "`RGetCertDataCB`, the process-wide callback that supplies the client key and cert for a host. It was the `g_pfnGetCertData` global; `RSslConfig` now owns it."},
+          {"term": "RSecurityServices", "def": "The new home of `initSecurityAndDNS` and `shutdownSecurityAndDNS`: crypto, DNS, SSL configs and the SSL client cache start-up."},
+          {"term": "sonos::pollUntil", "def": "One `poll()` wait with a deadline. It retries on EINTR and labels the wait in `/threadinfo`. It replaces `poll_until` and `RWebSocketClient::pollUntil`."},
+          {"term": "http testpoint", "def": "The `:1400/testpoint?name=http.<method>` diagnostic: `open`, `curl`, `regcertinfo` and `force_ssl_cipher`. Only unlocked builds have it."}
+        ]},
+        {"steplist": true},
+        {"filemap": true}
+      ],
+      "slices": []
+    },
+    {
+      "id": "probe-interface",
+      "title": "RSslConnection gains blocking I/O, and a probe function sits beside it",
+      "covers": "the header that the rest of the change depends on",
+      "body": [
+        "`ssl_connection.h` is the interface to read first. It adds three blocking methods to `RSslConnection`: `connectBlocking`, `writeAll` and `readSome`. They replace the blocking loops that `RHTTPClient` had in `openConnectionSG`, `RSocketWriter::flush` and `fillBuffer`. They are what `RSslProbeGet` needs, and nothing more.",
+        "The second hunk declares `RSslProbeGet` and, for unlocked builds, `httpTestPoint`. The comment on `RSslProbeGet` states the contract. Check it against the implementation in the next steps:",
+        {"list": [
+          "The return codes match what `RHTTPDataProviderWithResult::openStream` returned with no redirects: `S_OK` for 200, 206, 304 and the redirects, and `E_INTERNALERROR` for any other status.",
+          "Informational `1xx` responses are skipped, except `101 Switching Protocols`, because no HTTP status follows a 101.",
+          "A URI with a space or a control byte gives `E_MALFORMED_PATH`, and bad extra headers give `E_INVALID_ARGUMENT`. In both cases nothing is sent."
+        ]},
+        "The first hunk only removes a `@see RHTTPClient` note."
+      ],
+      "slices": [
+        {"path": "all/oc/common/include/ssl_connection.h", "hunks": [1, 2], "note": "the three blocking methods, then RSslProbeGet and httpTestPoint"},
+        {"path": "all/oc/common/include/ssl_connection.h", "hunks": [0], "note": "a stale reference to the deleted client"}
+      ]
+    },
+    {
+      "id": "blocking-io",
+      "title": "The blocking I/O methods keep the TLS 1.3 ticket path of the old client",
+      "covers": "connectBlocking, writeAll and readSome in ssl_connection.cxx",
+      "body": [
+        "`connectBlocking` chains `openConnection`, a writable wait, `verifyConnection` and `doHandshake`. `writeAll` and `readSome` loop on `mbedtls_ssl_write` and `mbedtls_ssl_read`, and wait on the socket for `WANT_READ` and `WANT_WRITE`. A small `ioFailure` helper maps a failed wait to `E_NETWORKTIMEOUT` when the deadline passed, and to `E_NETWORKIOERROR` when it did not.",
+        "The branch to look at closely is `MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET` in `readSome` (focused below) and in `writeAll`. `doHandshake` stores a session only for TLS 1.2. In TLS 1.3 the ticket arrives after the handshake, so these branches are the only place a TLS 1.3 session reaches `RSSLClientCache`. The old `fillBuffer` and `RSocketWriter::flush` had the same two branches.",
+        "`waitForSocketReadable` and `waitForSocketWritable` now call `sonos::pollUntil`, which a later step covers. The first two hunks are includes, and `allocateSSLClientConnection` now takes the cert-data callback from `RSslConfig`, not from the deleted global."
+      ],
+      "slices": [
+        {"path": "all/oc/common/src/ssl_connection.cxx", "hunks": [2], "focus": {"side": "new", "from": 491, "to": 499}, "note": "readSome stores the TLS 1.3 ticket; writeAll has the same branch above it"},
+        {"path": "all/oc/common/src/ssl_connection.cxx", "hunks": [0, 1], "note": "includes, and the cert-data callback from RSslConfig"}
+      ]
+    },
+    {
+      "id": "probe",
+      "title": "RSslProbeGet sends one GET and reads only the status line",
+      "covers": "the line reader, the request checks and the 1xx loop",
+      "body": [
+        "`RSslProbeGet` is the new mechanism. It is about 200 lines at the start of the last hunk of `ssl_connection.cxx`: the focus bar marks them. The rest of that hunk is the moved testpoint, which the next step but one covers.",
+        {"list": [
+          "**Request checks.** `isRequestToken` rejects the whole URI if it has a space, a control byte or DEL. The check runs on the whole URI before `parseURI`, because `parseURI` drops what follows the port number. `isHeaderBlock` requires each extra header line to be non-empty and to end in `\\r\\n`, with no control byte other than a tab.",
+          "**The request.** It is a fixed `GET` with `Connection: close`, `Host`, `Accept`, `User-Agent` and the extra headers. It does not send the X-Sonos metadata headers, cookies or `Authorization` that `RHTTPClient::generateRequest` added. The probe only needs a response, so this is deliberate, but it is a difference.",
+          "**The response.** `RProbeLineReader` reads one line at a time and keeps the bytes after each line. The loop skips each `HTTP/1.1 1xx` block up to its empty line, except 101, and then parses the final status."
+        ]},
+        "A status line longer than the 256-byte buffer is cut, then parsed as is. That matches the old behavior of \"does not parse, but it is a response\". The return value then follows `isSuccessStatus`."
+      ],
+      "slices": [
+        {"path": "all/oc/common/src/ssl_connection.cxx", "hunks": [3], "focus": {"side": "new", "from": 785, "to": 986}, "note": "RProbeLineReader, isRequestToken, isHeaderBlock and RSslProbeGet; the testpoint follows"}
+      ]
+    },
+    {
+      "id": "cache-refresh",
+      "title": "The HH cache refresh moves onto the probe and counts only stored sessions",
+      "covers": "RSSLClientCache::refreshEntry and refreshHHCache",
+      "body": [
+        "`refreshEntry` was the last user of `RHTTPDataProviderWithResult`. The refresh must stay on the mbedTLS stack: only that stack calls `storeSession()`, and a libcurl request would renew the separate `CurlSessionCache` instead. That is the SWPBL-265608 refresh spin. The new code builds an `RSslConnection`, sets the Sonos device certificate rules from the entry, and calls `RSslProbeGet`. The success test is the same as before: any HTTP status counts as a response.",
+        "The behavior change is in the last hunk. `refreshHHCache` now counts a refresh only when `update()` really stored a new session. It checks the new `isRefreshInProgress`, which stays true until `update()` stores the entry again. Before, a refresh that connected but stored nothing still counted, and the job rescheduled at once."
+      ],
+      "slices": [
+        {"path": "all/oc/common/src/ssl_client_cache.cxx", "hunks": [2, 3, 4, 5], "note": "refreshEntry on RSslProbeGet"},
+        {"path": "all/oc/common/src/ssl_client_cache.cxx", "hunks": [1, 6], "note": "isRefreshInProgress, and the count in refreshHHCache"},
+        {"path": "all/oc/common/src/ssl_client_cache.cxx", "hunks": [0], "note": "include"}
+      ]
+    },
+    {
+      "id": "testpoint",
+      "title": "The http testpoint moves into ssl_connection, and http.curl uses sonos::http::Client",
+      "covers": "httpTestPoint, its dispatch, and the pytest suites that read its strings",
+      "body": [
+        "`httpTestPoint` was `RHTTPClient::testPoint`. It now lives at the end of `ssl_connection.cxx`, inside `#if !defined(SONOS_LOCKED_BUILD)`.",
+        {"list": [
+          "`http.open` and `http.regcertinfo` go through `openUri`, which now calls `RSslProbeGet`. Their response strings do not change, because the pytest TLS suites assert them.",
+          "`http.curl` used its own libcurl easy handle. It now uses `sonos::http::Client`, the path the product uses. `connect_only=1` calls `Client::openConnectOnly()`, and a GET calls `Client::perform()`. A failure reports the `ClientStatus` name, for example `Request failed: SECURITY_ERROR_PEER_FAILED_VERIFICATION`.",
+          "The `sonos_client` method merges into `curl`, and the `use_sonos_certval`, `write_file` and `verbose` options are deleted.",
+          "`force_ssl_cipher` now calls `RSslConfig::reloadSslConfigs()`."
+        ]},
+        "The three pytest files change only to match the new `http.curl` strings. They drop the special cases for mbedTLS error codes that the old error-buffer text needed. `mod_zp.cxx` dispatches to `httpTestPoint` in place of `RHTTPClient::testPoint`."
+      ],
+      "slices": [
+        {"path": "all/oc/common/src/ssl_connection.cxx", "hunks": [3], "focus": {"side": "new", "from": 1101, "to": 1170}, "note": "the http.curl method on sonos::http::Client"},
+        {"path": "all/oc/zone/zoneplayer/mod_zp.cxx", "hunks": [0, 7], "note": "include and dispatch"},
+        {"path": "test/python/tests/src/pytest_automation/security/http/common.py", "hunks": "all"},
+        {"path": "test/python/tests/src/pytest_automation/security/http/test_curl_regression.py", "hunks": "all"},
+        {"path": "test/python/tests/src/pytest_automation/security/http/test_http_errors.py", "hunks": "all"}
+      ]
+    },
+    {
+      "id": "security-services",
+      "title": "Security start-up becomes RSecurityServices, and RSslConfig owns the cert-data callback",
+      "covers": "initSecurityAndDNS, reloadSslConfigs, the g_pfnGetCertData global and RDeobfuscate",
+      "body": [
+        "`RHTTPClient::initSecurityAndDNS` and `shutdownSecurityAndDNS` become `RSecurityServices::initialize` and `cleanup`. The body moves without change. The parameters have no default values now, so each call site passes all three.",
+        "The `g_pfnGetCertData` global is deleted. `RSslConfig` holds the callback, set by `setCertDataCallback`. `reloadSslConfigs` takes no argument and reads the callback from `RSslConfig`. `RDeobfuscate` and `obfArrayClient` move from `dataio.cxx` to `ssl_context.cxx`, next to the config code that uses them. `ssl_server_cert_mgr.cxx` drops its local `extern` declaration of `RDeobfuscate`. It now gets the declaration from `ssl_context.h`, through the `dataio.h` stub that it still includes.",
+        "The callers change only their names: `mod_common.cxx` for start-up and shutdown, and `ssl_config_monitor.cxx` and `root_cert_bundle_downloader.cxx` for the reload. `RHTTPClient::setUserData` had no other users, so `regdevicecert.cxx` stops calling it."
+      ],
+      "slices": [
+        {"path": "all/oc/common/include/security_services.h", "hunks": "all"},
+        {"path": "all/oc/common/src/security_services.cxx", "hunks": "all"},
+        {"path": "all/oc/common/include/ssl_context.h", "hunks": "all"},
+        {"path": "all/oc/common/src/ssl_context.cxx", "hunks": [1, 2], "note": "the callback, reloadSslConfigs, and the moved RDeobfuscate"},
+        {"path": "all/oc/common/src/ssl_context.cxx", "hunks": [0, 3], "note": "include and a comment"},
+        {"path": "all/oc/zone/common/mod_common.cxx", "hunks": [0, 1, 2], "note": "start-up and shutdown"},
+        {"path": "all/oc/zone/zoneplayer/mod_zp.cxx", "hunks": [5, 6], "note": "comments"},
+        {"path": "all/oc/zone/zoneplayer/ssl_config_monitor.cxx", "hunks": "all"},
+        {"path": "all/oc/common/src/root_cert_bundle_downloader.cxx", "hunks": "all"},
+        {"path": "all/oc/zone/common/ssl_server_cert_mgr.cxx", "hunks": "all"},
+        {"path": "all/oc/zone/common/regdevicecert.cxx", "hunks": "all"},
+        {"path": "all/cc/anacapa/anacapa/server/ssl_server.c", "hunks": "all", "note": "comments that named the old functions"}
+      ]
+    },
+    {
+      "id": "poll-until",
+      "title": "Two poll helpers become sonos::pollUntil in sonos-concurrency",
+      "covers": "library.{h,cxx} and its three callers",
+      "body": [
+        "`poll_until` in `dataio.cxx` and `RWebSocketClient::pollUntil` did the same job: wait with `poll()` against an absolute deadline and retry on EINTR. They differed only in the EINTR escape and the `/threadinfo` label. `sonos::pollUntil` takes both from the caller.",
+        "It lives in `sonos-concurrency`, next to `SonosThreadWaitingOnSyscall`, the `/threadinfo` state it sets. `library.h` stays usable from C: the declaration and `<functional>` are inside `#ifdef __cplusplus`.",
+        {"list": [
+          "A zero deadline, `{0, 0}`, polls once without a wait, as the old `poll_until` did. A deadline in the past returns 0 without a `poll()`.",
+          "On EINTR it retries against the same deadline, unless `shouldStop()` returns true.",
+          "A negative descriptor returns -1 with `errno` set to `EBADF`."
+        ]},
+        "The callers are `dns.cxx` (`getHostViaNetBIOS`), `RSslConnection` (in the blocking I/O step) and `websocketclient.cxx`. The WebSocket client keeps its interrupt flag as the EINTR escape. `library_gtest.cxx` holds the tests."
+      ],
+      "slices": [
+        {"path": "components/sonos-concurrency/include/sonos/concurrency/library.h", "hunks": "all"},
+        {"path": "components/sonos-concurrency/src/library.cxx", "hunks": "all"},
+        {"path": "all/oc/common/src/dns.cxx", "hunks": "all"},
+        {"path": "all/oc/protocol/client/src/websocketclient.cxx", "hunks": "all"},
+        {"path": "all/oc/protocol/client/include/websocketclient.h", "hunks": "all"},
+        {"path": "components/sonos-concurrency/gunit/library_gtest.cxx", "hunks": "all", "note": "readiness, deadlines, the zero deadline, a bad descriptor, and EINTR retry and stop"},
+        {"path": "components/sonos-concurrency/gunit/meson.build", "hunks": "all"},
+        {"path": "components/sonos-concurrency/README.md", "hunks": "all"}
+      ]
+    },
+    {
+      "id": "dataio-moves",
+      "title": "The rest of dataio moves to headers its users already include",
+      "covers": "constants, stream classes and helpers, and the dataio.h stub",
+      "body": [
+        "These moves change no behavior. Each item goes to a header that its users already include, or becomes file-local in its only user:",
+        {"list": [
+          "`RIO_BUF_SIZE` to `dataio_stream.h`.",
+          "`R_MAX_REDIRECT_DEFAULT`, `RETRY_AFTER_SECONDS_INVALID`, `R_SONOS_HOSTNAME_LEN` and `ppszResponseHeaderDenylist` to `http_util`.",
+          "`RStringStream` and `RStringBuilder` to `dataio_memstream`.",
+          "`RHTTPCookieMgrBase` to `httpcookiemgr.h`. The concrete `RHTTPCookieMgr` stays, because stream playback uses it; SWPBL-275933 tracks its removal.",
+          "`RDirectStreamTX` to `soap.h`, and `DZ_STREAMED_MESSAGES_URL` to `cloudurl.h`.",
+          "`RGetAPIHeader` to `svcmanifestfile.cxx`, `isSuffixedHostName` to `mod_zp.cxx`, and `RCountWritableStream` to `ac_impl.cxx`, each file-local."
+        ]},
+        "`dataio.h` is now a stub with no declarations of its own. Check the list of includes in its first hunk: each line must name a header that holds one of the moved items, or a header that `dataio.h` included before, so that no includer loses a declaration."
+      ],
+      "slices": [
+        {"path": "all/oc/common/include/dataio.h", "hunks": "all", "note": "the stub; the second hunk is the deletion"},
+        {"path": "all/oc/common/src/dataio.cxx", "hunks": "all", "note": "deleted; GitHub shows no patch for a file this large"},
+        {"path": "all/oc/common/src/dataio_local.h", "hunks": "all", "note": "deleted"},
+        {"path": "all/oc/common/src/meson.build", "hunks": "all"},
+        {"path": "components/sonos-cxx-utils/include/sonos/cxx-utils/dataio_stream.h", "hunks": "all"},
+        {"path": "all/oc/common/include/http_util.h", "hunks": "all"},
+        {"path": "all/oc/common/src/http_util.cxx", "hunks": "all"},
+        {"path": "all/oc/common/include/dataio_memstream.h", "hunks": "all"},
+        {"path": "all/oc/common/src/dataio_memstream.cxx", "hunks": "all"},
+        {"path": "all/oc/common/include/httpcookiemgr.h", "hunks": "all"},
+        {"path": "all/oc/common/include/soap.h", "hunks": "all"},
+        {"path": "all/oc/common/include/cloudurl.h", "hunks": "all"},
+        {"path": "all/oc/common/include/uri_opener_interface.h", "hunks": "all"},
+        {"path": "all/oc/zone/voice_services/svc/svcmanifestfile.cxx", "hunks": "all", "note": "RGetAPIHeader, now file-local"},
+        {"path": "all/oc/zone/zoneplayer/ac_impl.cxx", "hunks": "all", "note": "RCountWritableStream, now file-local"},
+        {"path": "all/oc/zone/zoneplayer/mod_zp.cxx", "hunks": [3], "note": "isSuffixedHostName, now file-local"}
+      ]
+    },
+    {
+      "id": "aosp-removal",
+      "title": "The AOSP diagnostic code and the bugreport option are deleted",
+      "covers": "code that no arch builds",
+      "body": [
+        "`aosp_control_diagnostic.{cxx,h}` used the deleted HTTP client. Every use of it is inside `#if defined(SONOS_ARCH_ATTR_USES_ANDROID_LINUX)`, and no arch sets that attribute, so no build compiled it. The PR deletes the files, their `meson.build` entry and each guarded call site: the bugreport trigger in `diagnostics.cxx`, the exec handler and video SDK logger in `mod_zp.cxx`, and the `diagnostic` method of `RZonePlayer::aospTestPoint` in `zp.cxx`.",
+        "`/support/directsubmit` in `mod_common.cxx` had a \"Capture BugReport\" checkbox under the same guard. It is removed, so the page always submits a `User` diagnostic. `DIAG_TYPE_EXTRA_LOCAL` and its translation to `User` in `initiateSecureDiagnostics` stay, because `EXTRALOCAL` is also a Muse diagnostic type that Muse can still send."
+      ],
+      "slices": [
+        {"path": "all/oc/zone/common/aosp_control_diagnostic.cxx", "hunks": "all"},
+        {"path": "all/oc/zone/common/aosp_control_diagnostic.h", "hunks": "all"},
+        {"path": "all/oc/zone/common/meson.build", "hunks": "all"},
+        {"path": "all/oc/zone/common/diagnostics.cxx", "hunks": "all"},
+        {"path": "all/oc/zone/zoneplayer/mod_zp.cxx", "hunks": [1, 2, 4, 8]},
+        {"path": "all/oc/zone/zoneplayer/zp.cxx", "hunks": "all"},
+        {"path": "all/oc/zone/common/mod_common.cxx", "hunks": [3, 4, 5, 6], "note": "the bugreport option"}
+      ]
+    },
+    {
+      "id": "tests",
+      "title": "The probe tests run real servers, including a TLS 1.3 server that sends a ticket",
+      "covers": "ssl_connection_gtest and the test changes that follow the moves",
+      "body": [
+        "`ssl_connection_gtest.cxx` tests `RSslProbeGet` against local servers. The plain HTTP cases cover status handling, redirects, `1xx` and 101, a close after a `1xx`, and the request, host and header checks. The injection tests also check that the server got no bytes, or that no socket opened.",
+        "The two TLS 1.3 tests are the ones to read closely:",
+        {"list": [
+          "`RTls13TestServer` is an mbedTLS server that allows only TLS 1.3 and sends N session tickets. It uses an embedded EC key and a self-signed certificate.",
+          "`RScopedAcceptAnyServerCert` replaces `f_crt_verify` on the default client config, for its scope only, so the client accepts that certificate. It uses a `const_cast` on `RSslConfig::get()`; the config object is not const. Production code does not change.",
+          "`Tls13TicketIsStoredInTheClientCache` expects a session in `RSSLClientCache` after one probe. The control, `Tls13WithoutTicketStoresNothing`, sends no ticket and expects none. The first test fails when the `storeSession` call in `readSome` is removed.",
+          "`SetUpTestCase` sets the fallback root CA bundle from the test sources. Without it there are no client configs on hosts that do not have `/etc/fallback_trusted_roots.rcb`, and the TLS tests abort."
+        ]},
+        "`dataio_ssl_cache_gtest.cxx` adds `HHCacheRefreshWithoutStoreIsNotCounted` for the refresh count. `dataio_gtest`, `dataio_read_gtest` and `mock_httpdataprovider.h` tested the deleted client and are deleted. `dataio_ssl_gtest.cxx` becomes `ssl_hostname_gtest.cxx`, because it tests only the mbedTLS hostname check.",
+        "`loadcontainer_gtest.cxx` and `universalcatalogservice_gtest.cxx` came in with the main auto-merge. They called `Client::setup` with a thread pool and no `Utils`, which asserts on this branch, so each fixture now passes a `StubUtils`. The other gtest changes only call `RSecurityServices` in place of the old functions."
+      ],
+      "slices": [
+        {"path": "all/oc/common/gunit/ssl_connection_gtest.cxx", "hunks": "all", "focus": {"side": "new", "from": 552, "to": 610}, "note": "the TLS 1.3 tests are at the end"},
+        {"path": "all/oc/common/gunit/dataio_ssl_cache_gtest.cxx", "hunks": "all"},
+        {"path": "all/oc/common/gunit/meson.build", "hunks": "all"},
+        {"path": "all/oc/common/gunit/ssl_hostname_gtest.cxx", "hunks": "all"},
+        {"path": "all/oc/common/gunit/dataio_gtest.cxx", "hunks": "all"},
+        {"path": "all/oc/common/gunit/dataio_read_gtest.cxx", "hunks": "all"},
+        {"path": "all/oc/zone/common/gunit/mock_httpdataprovider.h", "hunks": "all"},
+        {"path": "all/oc/zone/zoneplayer/gunit/loadcontainer_gtest.cxx", "hunks": "all"},
+        {"path": "all/oc/zone/zoneplayer/gunit/universalcatalogservice_gtest.cxx", "hunks": "all"},
+        {"path": "all/oc/common/gunit/dataio_ssl_context_gtest.cxx", "hunks": "all"},
+        {"path": "all/oc/protocol/client/gunit/usagemetrics_gtest.cxx", "hunks": "all"},
+        {"path": "all/oc/protocol/client/gunit/websocketclient_gtest.cxx", "hunks": "all"},
+        {"path": "all/oc/zone/common/gunit/multi_threaded_root_cert_bundle_usage_gtest.cxx", "hunks": "all"},
+        {"path": "all/oc/zone/common/gunit/regdevicecert_gtest.cxx", "hunks": "all"},
+        {"path": "all/oc/zone/common/gunit/upnpeventing_sendnotifications_gtest.cxx", "hunks": "all"},
+        {"path": "all/oc/zone/zoneplayer/gunit/avt_gtest.cxx", "hunks": "all"},
+        {"path": "all/oc/zone/zoneplayer/gunit/sonosapi_gtest.cxx", "hunks": "all"},
+        {"path": "all/oc/zone/zoneplayer/gunit/svcmanifest_gtest.cxx", "hunks": "all"},
+        {"path": "all/oc/zone/zoneplayer/gunit/ttp_gating_gtest.cxx", "hunks": "all"}
+      ]
+    },
+    {
+      "id": "the-rest",
+      "title": "The rest",
+      "covers": "comments, documentation and the plan",
+      "body": [
+        "Nothing below changes behavior. It is here so that the walkthrough covers the whole diff."
+      ],
+      "slices": [
+        {"path": "plans/dataio-refactor-plan.md", "hunks": "all", "note": "the record of this cleanup pass and the follow-ups"},
+        {"path": "platforms/yocto/meta-sonos/recipes-connectivity/mbedtls/mbedtls/mbedtls_config.h", "hunks": "all", "note": "a comment now names ssl_context.cxx; mbedTLS rebuilds, but the config does not change"},
+        {"path": "test/python/tests/src/pytest_automation/security/tls/mbedtls_config.h", "hunks": "all", "note": "the same comment in the pytest copy"},
+        {"path": "all/cc/tools/obfuscate/sonos_obfuscate_aes.c", "hunks": "all", "note": "a comment now names ssl_context.cxx"},
+        {"path": "all/oc/zone/zoneplayer/fileio.h", "hunks": "all", "note": "a TODO no longer names dataio"},
+        {"path": "all/oc/common/include/curl_cert_validation.h", "hunks": "all", "note": "a comment named the deleted performCurlRequest"},
+        {"path": "components/sonos-unittest-util/library/include/sonos/unittestutil/testhttpserver.h", "hunks": "all", "note": "a comment names the test that now uses these end points"}
+      ]
+    }
+  ]
+}

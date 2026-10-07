@@ -1,0 +1,588 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 49486,
+  "title": "SWPBL-258557: Cleanup: Remove homegrown HTTP code after full migration",
+  "author": "ronkupersonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/49486",
+  "baseRef": "feature/libcurl_migration",
+  "headRef": "topic/swpbl-258557-cleanup-pass",
+  "baseSha": "2aac95243adfe26ae0cad02cd3066bec3447c74d",
+  "headSha": "1eb8d38f628f2c501b713cbee81bb9deb0149ddd",
+  "changedFiles": 71,
+  "fetchedFiles": 71,
+  "truncated": false,
+  "noPatch": [
+    "all/oc/common/src/dataio.cxx"
+  ],
+  "files": [
+    {
+      "filename": "all/cc/anacapa/anacapa/server/ssl_server.c",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 3,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/cc/tools/obfuscate/sonos_obfuscate_aes.c",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/gunit/dataio_gtest.cxx",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 339,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/gunit/dataio_read_gtest.cxx",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 500,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/gunit/dataio_ssl_cache_gtest.cxx",
+      "status": "modified",
+      "additions": 29,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/gunit/dataio_ssl_context_gtest.cxx",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 7,
+      "hunks": 7,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/gunit/meson.build",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 3,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/gunit/ssl_connection_gtest.cxx",
+      "status": "added",
+      "additions": 610,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/gunit/ssl_hostname_gtest.cxx",
+      "status": "renamed",
+      "additions": 4,
+      "deletions": 3,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/include/cloudurl.h",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/include/curl_cert_validation.h",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 2,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/include/dataio.h",
+      "status": "modified",
+      "additions": 20,
+      "deletions": 1174,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/include/dataio_memstream.h",
+      "status": "modified",
+      "additions": 47,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/include/http_util.h",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/include/httpcookiemgr.h",
+      "status": "modified",
+      "additions": 38,
+      "deletions": 2,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/include/security_services.h",
+      "status": "added",
+      "additions": 36,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/include/soap.h",
+      "status": "modified",
+      "additions": 14,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/include/ssl_connection.h",
+      "status": "modified",
+      "additions": 61,
+      "deletions": 4,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/include/ssl_context.h",
+      "status": "modified",
+      "additions": 28,
+      "deletions": 3,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/include/uri_opener_interface.h",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 2,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/src/dataio.cxx",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 3526,
+      "hunks": 0,
+      "hasPatch": false
+    },
+    {
+      "filename": "all/oc/common/src/dataio_local.h",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 38,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/src/dataio_memstream.cxx",
+      "status": "modified",
+      "additions": 85,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/src/dns.cxx",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 2,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/src/http_util.cxx",
+      "status": "modified",
+      "additions": 17,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/src/meson.build",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/src/root_cert_bundle_downloader.cxx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/src/security_services.cxx",
+      "status": "added",
+      "additions": 120,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/src/ssl_client_cache.cxx",
+      "status": "modified",
+      "additions": 62,
+      "deletions": 21,
+      "hunks": 7,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/src/ssl_connection.cxx",
+      "status": "modified",
+      "additions": 744,
+      "deletions": 7,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/common/src/ssl_context.cxx",
+      "status": "modified",
+      "additions": 143,
+      "deletions": 5,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/protocol/client/gunit/usagemetrics_gtest.cxx",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 3,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/protocol/client/gunit/websocketclient_gtest.cxx",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/protocol/client/include/websocketclient.h",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 10,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/protocol/client/src/websocketclient.cxx",
+      "status": "modified",
+      "additions": 15,
+      "deletions": 49,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/aosp_control_diagnostic.cxx",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 349,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/aosp_control_diagnostic.h",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 23,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/diagnostics.cxx",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 19,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/gunit/mock_httpdataprovider.h",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 59,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/gunit/multi_threaded_root_cert_bundle_usage_gtest.cxx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/gunit/regdevicecert_gtest.cxx",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 4,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/gunit/upnpeventing_sendnotifications_gtest.cxx",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 8,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/meson.build",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/mod_common.cxx",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 19,
+      "hunks": 7,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/regdevicecert.cxx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 2,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/ssl_server_cert_mgr.cxx",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 7,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/voice_services/svc/svcmanifestfile.cxx",
+      "status": "modified",
+      "additions": 84,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/ac_impl.cxx",
+      "status": "modified",
+      "additions": 24,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/fileio.h",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gunit/avt_gtest.cxx",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gunit/loadcontainer_gtest.cxx",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gunit/sonosapi_gtest.cxx",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 8,
+      "hunks": 6,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gunit/svcmanifest_gtest.cxx",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gunit/ttp_gating_gtest.cxx",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gunit/universalcatalogservice_gtest.cxx",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/mod_zp.cxx",
+      "status": "modified",
+      "additions": 20,
+      "deletions": 21,
+      "hunks": 9,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/ssl_config_monitor.cxx",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 3,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/zp.cxx",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 4,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-concurrency/README.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-concurrency/gunit/library_gtest.cxx",
+      "status": "added",
+      "additions": 197,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-concurrency/gunit/meson.build",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-concurrency/include/sonos/concurrency/library.h",
+      "status": "modified",
+      "additions": 28,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-concurrency/src/library.cxx",
+      "status": "modified",
+      "additions": 49,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-cxx-utils/include/sonos/cxx-utils/dataio_stream.h",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-unittest-util/library/include/sonos/unittestutil/testhttpserver.h",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "plans/dataio-refactor-plan.md",
+      "status": "modified",
+      "additions": 103,
+      "deletions": 2,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "platforms/yocto/meta-sonos/recipes-connectivity/mbedtls/mbedtls/mbedtls_config.h",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "test/python/tests/src/pytest_automation/security/http/common.py",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 13,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "test/python/tests/src/pytest_automation/security/http/test_curl_regression.py",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 15,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "test/python/tests/src/pytest_automation/security/http/test_http_errors.py",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 17,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "test/python/tests/src/pytest_automation/security/tls/mbedtls_config.h",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    }
+  ]
+}
