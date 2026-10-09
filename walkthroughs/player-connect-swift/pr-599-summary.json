@@ -2,30 +2,30 @@
   "schema": 1,
   "repo": "Sonos-Inc/player-connect-swift",
   "pr": 599,
-  "title": "PMA-32974: [CloudControl]: 2/4 Shared MFE websocket (CloudSocketHub, opener, per-connection transport)",
+  "title": "PMA-35068: [CloudControl]: 2/4 Shared MFE websocket (CloudSocketHub, opener, per-connection transport)",
   "author": "PeterVacekSonos",
   "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/599",
-  "baseRef": "topic/PMA-32974-cloud-6-s1-frames",
+  "baseRef": "main",
   "headRef": "topic/PMA-32974-cloud-6-s2-socket",
-  "baseSha": "11075b2fbac70a172e045930fca1623faf31b19f",
-  "headSha": "37c4b19253bdc366fcd07eeef2f83a8e83815f79",
+  "baseSha": "467d21914312b54c73f2f5756dc2abb3e9fd356f",
+  "headSha": "ecfd7cf195bfba7ef197c9a6dd24a6e0f24c769d",
   "changedFiles": 6,
   "fetchedFiles": 6,
   "truncated": false,
   "noPatch": [],
   "files": [
     {
-      "filename": "Sources/MuseTransport/Transports/CloudSocketHub.swift",
+      "filename": "Sources/MuseTransport/CloudControl/CloudSocketHub.swift",
       "status": "added",
-      "additions": 241,
+      "additions": 338,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
     },
     {
-      "filename": "Sources/MuseTransport/Transports/CloudSocketOpener.swift",
+      "filename": "Sources/MuseTransport/CloudControl/CloudSocketOpener.swift",
       "status": "added",
-      "additions": 84,
+      "additions": 89,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
@@ -33,7 +33,7 @@
     {
       "filename": "Sources/MuseTransport/Transports/CloudWebsocketTransport.swift",
       "status": "added",
-      "additions": 52,
+      "additions": 54,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
@@ -41,7 +41,7 @@
     {
       "filename": "Tests/MuseTransportTests/CloudControl/CloudSocketHubTests.swift",
       "status": "added",
-      "additions": 373,
+      "additions": 514,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
@@ -49,7 +49,7 @@
     {
       "filename": "Tests/MuseTransportTests/CloudControl/CloudSocketOpenerTests.swift",
       "status": "added",
-      "additions": 102,
+      "additions": 121,
       "deletions": 0,
       "hunks": 1,
       "hasPatch": true
