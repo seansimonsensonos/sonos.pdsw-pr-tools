@@ -1,0 +1,178 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-app-passport-ios",
+  "pr": 12314,
+  "title": "SWPBL-271851: Visible Private Queues for SVC+ (1/3)",
+  "author": "niibannermansonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-app-passport-ios/pull/12314",
+  "baseRef": "main",
+  "headRef": "SWPBL-271851-ios-queue-foundation",
+  "baseSha": "db59ff3224608a8147e88698339a16325c12295b",
+  "headSha": "c5309168f7db08456ed255cb44d626f444fce5f0",
+  "changedFiles": 20,
+  "fetchedFiles": 20,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "AppFoundation/Package.swift",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "CODEOWNERS",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "DebugMenu/Package.swift",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Features/Package.swift",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Features/Sources/SessionController/SessionController/ViewModels/Queue/QueueViewModel.swift",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Features/Tests/Mocks/MockMediaController.swift",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "Features/Tests/SessionControllerTests/Mocks/MockQueueController.swift",
+      "status": "modified",
+      "additions": 11,
+      "deletions": 2,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "Headphones/Tests/HeadphonesSettings/Mocks/MockMediaController.swift",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "SonosAbstractions/Package.swift",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "SonosAbstractions/Sources/PlaybackModels/Models/Metadata/QueueData.swift",
+      "status": "modified",
+      "additions": 54,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "SonosAbstractions/Sources/PlaybackTargetProvider/CorePlaybackTarget/CoreMediaController.swift",
+      "status": "modified",
+      "additions": 28,
+      "deletions": 11,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "SonosAbstractions/Sources/PlaybackTargetProvider/Models/Controls/QueueMediaControl.swift",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "SonosAbstractions/Tests/PlaybackModelsTests/QueueDataPrivateQueueTests.swift",
+      "status": "added",
+      "additions": 71,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "SonosAbstractions/Tests/PlaybackTargetProviderTests/CorePlaybackTarget/CoreMediaControlTests.swift",
+      "status": "modified",
+      "additions": 88,
+      "deletions": 4,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "SonosDiagnostics/Package.swift",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "SonosTest/Package.swift",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Utils/Package.swift",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "pdsw-app-passport-ios.xcodeproj/project.pbxproj",
+      "status": "modified",
+      "additions": 14,
+      "deletions": 14,
+      "hunks": 9,
+      "hasPatch": true
+    },
+    {
+      "filename": "pdsw-app-passport-ios.xcworkspace/xcshareddata/swiftpm/Package.resolved",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 6,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "pdsw-app-passport-iosTests/Mocks/MockQueueMediaControl.swift",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    }
+  ]
+}

@@ -1,5 +1,19 @@
 [
   {
+    "pr": 12314,
+    "repo": "Sonos-Inc/pdsw-app-passport-ios",
+    "title": "SWPBL-271851: Visible Private Queues for SVC+ (1/3)",
+    "author": "niibannermansonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/pdsw-app-passport-ios/pull/12314",
+    "generated": "2026-10-12T12:00:00Z",
+    "steps": 10,
+    "page": "pdsw-app-passport-ios/pr-12314.html",
+    "files": 20,
+    "additions": 300,
+    "deletions": 52
+  },
+  {
     "pr": 599,
     "repo": "Sonos-Inc/player-connect-swift",
     "title": "PMA-35068: [CloudControl]: 2/4 Shared MFE websocket (CloudSocketHub, opener, per-connection transport)",

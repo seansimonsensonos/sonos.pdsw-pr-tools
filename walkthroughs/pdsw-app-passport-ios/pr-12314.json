@@ -1,0 +1,233 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-app-passport-ios",
+  "pr": 12314,
+  "title": "SWPBL-271851: Visible Private Queues for SVC+ (1/3)",
+  "author": "niibannermansonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-app-passport-ios/pull/12314",
+  "baseRef": "main",
+  "headRef": "SWPBL-271851-ios-queue-foundation",
+  "baseSha": "db59ff3224608a8147e88698339a16325c12295b",
+  "headSha": "c5309168f7db08456ed255cb44d626f444fce5f0",
+  "changedFiles": 20,
+  "generated": "2026-10-12T12:00:00Z",
+  "steps": [
+    {
+      "id": "overview",
+      "title": "The app consumes the SDK 40 queue snapshot and gains explicit skip targeting",
+      "covers": "the problem, the data flow, the terms, and the file map",
+      "body": [
+        "This is part 1 of 3, split from #12276. It moves the app to player-connect-swift 40.0.0. That release replaces the Muse-only `Playback.queueStatus` with `PlaybackQueue.State`, a single snapshot that also carries the private-queue data the SDK resolves over UPnP.",
+        "The PR does three things in the app:",
+        {"list": [
+          "`QueueData` grows the private-queue fields and an eligibility check, `privateQueueRange(enabledServices:)`.",
+          "`CoreMediaControl` builds `QueueData` from `PlaybackQueue.State` instead of from `queueStatus`.",
+          "`QueueMediaControl.skipToTrack` takes an explicit `targetsSharedQueue` flag, and the protocol gains `resolveActiveQueueNumberForBrowse()`."
+        ]},
+        "Parts 2 and 3 add the private-queue behavior and the Now Playing presentation. So most of the new surface has no production caller yet. The only runtime change in this PR is the new snapshot source for `queueData`. `QueueViewModel` passes `true`, which keeps the shared-queue skip behavior the same.",
+        {"svg": "<svg viewBox=\"0 0 760 170\" xmlns=\"http://www.w3.org/2000/svg\"><defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path class=\"d-head\" d=\"M0 0 L10 5 L0 10 z\"/></marker></defs><text class=\"d-cap\" x=\"10\" y=\"18\">SDK (player-connect 40)</text><text class=\"d-cap\" x=\"280\" y=\"18\">SonosAbstractions</text><text class=\"d-cap\" x=\"560\" y=\"18\">Features</text><rect class=\"d-box\" x=\"10\" y=\"30\" width=\"220\" height=\"56\" rx=\"6\"/><text class=\"d-label\" x=\"22\" y=\"54\">PlaybackQueue.State</text><text class=\"d-sub\" x=\"22\" y=\"74\">queueStatus + number, updateId…</text><rect class=\"d-add\" x=\"280\" y=\"30\" width=\"230\" height=\"56\" rx=\"6\"/><text class=\"d-label\" x=\"292\" y=\"54\">CoreMediaControl</text><text class=\"d-sub\" x=\"292\" y=\"74\">QueueData(queueState:)</text><rect class=\"d-box\" x=\"560\" y=\"30\" width=\"190\" height=\"56\" rx=\"6\"/><text class=\"d-label\" x=\"572\" y=\"54\">QueueViewModel</text><text class=\"d-sub\" x=\"572\" y=\"74\">id, version, currentItem</text><line class=\"d-arrow\" x1=\"230\" y1=\"58\" x2=\"278\" y2=\"58\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"510\" y1=\"58\" x2=\"558\" y2=\"58\" marker-end=\"url(#ah)\"/><rect class=\"d-box\" x=\"10\" y=\"108\" width=\"220\" height=\"50\" rx=\"6\"/><text class=\"d-label\" x=\"22\" y=\"130\">SkipToTrackTarget</text><text class=\"d-sub\" x=\"22\" y=\"148\">.sharedQueue / .currentSource</text><rect class=\"d-add\" x=\"280\" y=\"108\" width=\"230\" height=\"50\" rx=\"6\"/><text class=\"d-label\" x=\"292\" y=\"130\">skipToTrack(…)</text><text class=\"d-sub\" x=\"292\" y=\"148\">targetsSharedQueue → target</text><rect class=\"d-box\" x=\"560\" y=\"108\" width=\"190\" height=\"50\" rx=\"6\"/><text class=\"d-label\" x=\"572\" y=\"130\">skipToTrack(at:)</text><text class=\"d-sub\" x=\"572\" y=\"148\">passes true</text><line class=\"d-arrow\" x1=\"558\" y1=\"133\" x2=\"512\" y2=\"133\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"278\" y1=\"133\" x2=\"232\" y2=\"133\" marker-end=\"url(#ah)\"/></svg>"},
+        {"glossary": [
+          {"term": "shared queue", "def": "The group coordinator's own local queue, number `0`. The Sonos queue the app shows today."},
+          {"term": "private queue", "def": "A local queue numbered `2` and up that a Direct Control service loads on the player. Muse does not name it in playback status."},
+          {"term": "Direct Control", "def": "A playback session that a partner service drives. It is identified by `playbackSession.clientId`."},
+          {"term": "queue number", "def": "The addressable queue index taken from the AVTransport URI (`x-rincon-queue:<id>#<n>`). The opaque Muse queue `id` is a different value."},
+          {"term": "UpdateID", "def": "The UPnP Queue `UpdateID` of one queue. It shares a namespace with the content API's version. Muse's `version` does not."},
+          {"term": "PlaybackQueue.State", "def": "The SDK 40 snapshot: Muse `queueStatus` plus `number`, `updateId`, resolved `currentItem`, `canSkipToItem`, `serviceId` and `directControlClientId`. Published only from the main actor."},
+          {"term": "SkipToTrackTarget", "def": "The SDK 40 enum that tells skip-to-track which queue `trackNumber` addresses. `.sharedQueue` activates queue 0 first when needed. `.currentSource` does not replace a private queue that is resolved or still resolving."}
+        ]},
+        {"steplist": true},
+        {"filemap": true}
+      ],
+      "slices": []
+    },
+    {
+      "id": "queue-data-model",
+      "title": "QueueData carries the private-queue fields and an eligibility check",
+      "covers": "the model that every later step builds or reads",
+      "body": [
+        "`QueueData` gets six optional fields. Each maps one-to-one from `PlaybackQueue.State`. The doc comments are the useful part. `id` cannot address a queue, but `number` can. `version` is Muse's per-source token, and `updateId` is the value that can be compared with the content API.",
+        "`currentItem` stays the Muse position. The UPnP transport position goes into `resolvedCurrentItem`. This split is the fix for the earlier Copilot finding in commit `a6ca72d663`. `QueueViewModel.updateQueueData` reads `currentItem` as the shared-queue index, so a private playhead must not reach it.",
+        {"heading": "privateQueueRange(enabledServices:)"},
+        "The method returns a range only when all of these are true:",
+        {"list": [
+          "`number` parses as an `Int` of `2` or more.",
+          "`currentItem`, or if that is nil `resolvedCurrentItem`, is greater than `0`. A Muse position of `0` does not fall back to the transport value.",
+          "`serviceId` or `directControlClientId` exactly matches one entry in the comma-separated `enabledServices` string, after trimming."
+        ]},
+        "When the checks pass, the result is always `0...19`. The position only gates eligibility. The comment ties the 20 rows to the player retention limit. The input is a raw configuration string, and the method splits and trims it on every call. Check whether the configuration-format knowledge belongs in this model, or whether a parsed `Set<String>` should come in. No production code calls this method in this PR.",
+        "`import Foundation` is new. It is needed for `trimmingCharacters(in:)`."
+      ],
+      "slices": [
+        {
+          "path": "SonosAbstractions/Sources/PlaybackModels/Models/Metadata/QueueData.swift",
+          "hunks": [0],
+          "focus": {"side": "new", "from": 58, "to": 66},
+          "note": "fields and init first; the eligibility check is at the end"
+        }
+      ]
+    },
+    {
+      "id": "protocol",
+      "title": "QueueMediaControl requires a skip target and adds browse resolution",
+      "covers": "the protocol change that forces every conformer and mock to update",
+      "body": [
+        "`skipToTrack` gets a third parameter, `targetsSharedQueue: Bool`. There is no default value, so every conformer and every call site must change. This explains most of the mock churn in the last steps.",
+        "`resolveActiveQueueNumberForBrowse()` is a new requirement. It has a protocol-extension default that returns `nil`. `CoreMediaControl` is the only production conformer. The default exists so that three of the four mocks do not have to implement it. A later conformer that forgets this method compiles and silently reports that there is no addressable queue.",
+        "The doc comment states the reason for the method. Muse does not publish a direct-control private queue's number in playback status, so the SDK asks AVTransport before a browse."
+      ],
+      "slices": [
+        {
+          "path": "SonosAbstractions/Sources/PlaybackTargetProvider/Models/Controls/QueueMediaControl.swift",
+          "hunks": [0],
+          "focus": {"side": "new", "from": 47, "to": 55}
+        }
+      ]
+    },
+    {
+      "id": "snapshot-pipeline",
+      "title": "CoreMediaControl builds QueueData from the SDK queue snapshot",
+      "covers": "the one runtime change: where queueData comes from",
+      "body": [
+        "`QueueData(queueStatus:)` becomes `QueueData(queueState:)`. The Muse fields come from `queueState.queueStatus`. The new fields come from the state itself. `queueState.currentItem` maps to `resolvedCurrentItem`, not to `currentItem`.",
+        "The init seeds `queueData` from `playback.queue.state`. The subscription moves from `playback.$queueStatus` to `playback.queue.$state`.",
+        {"heading": "The subscription reads the property, not the emitted value"},
+        "The new pipeline hops to `DispatchQueue.main`. Then `compactMap` ignores its input and reads `playback.queue.state` again. The effect is coalescing: when two SDK updates are queued before the main hop runs, both closures read the newest state. Then `removeDuplicates` drops the second emission. The test `testQueueDataPublisher_whenUpdatesAreQueued_emitsLatestCoherentSnapshot` pins this behavior.",
+        {"note": "`@Published` emits in `willSet`. The read returns the new value only because `receive(on: DispatchQueue.main)` always schedules asynchronously and runs before `compactMap`. If that operator moves after `compactMap`, or is removed, the pipeline publishes the previous snapshot with no error. Each `State` emission is already a complete value, so `.map(QueueData.init(queueState:))` on the input would remove this dependency. That change would also drop the coalescing."},
+        "`QueueData` now compares more fields, so `serviceId` or `canSkipToItem` changes produce more emissions. `QueueViewModel` subscribes with `removeDuplicates()` and reads only `id`, `version` and `currentItem`. The extra emissions do no work there."
+      ],
+      "slices": [
+        {
+          "path": "SonosAbstractions/Sources/PlaybackTargetProvider/CorePlaybackTarget/CoreMediaController.swift",
+          "hunks": [0, 1, 2],
+          "focus": {"side": "new", "from": 208, "to": 214},
+          "note": "mapping, init seed, then the subscription"
+        }
+      ]
+    },
+    {
+      "id": "skip-targeting",
+      "title": "Queue selection targets the shared queue explicitly",
+      "covers": "the Bool-to-enum mapping and its single caller",
+      "body": [
+        "`CoreMediaControl.skipToTrack` maps `true` to `.sharedQueue` and `false` to `.currentSource`. Then it calls `skipToTrackCommand(trackNumber:target:)`.",
+        "In SDK 40, `.sharedQueue` runs the same logic as the 39.28 `SkipToTrackCommand`. When Muse does not report queue 0 as the source, it calls `activateQueue()`, and then it skips. `QueueViewModel.skipToTrack(at:)` is the only caller, and it passes `true`. So tapping a row in the queue behaves as it did before.",
+        "`.currentSource` is not reachable from the app yet. It holds off activation while a private queue is resolved or its lookup is in flight. Part 2 is expected to use it for private-queue rows.",
+        "The other skip path, `CorePlaybackTarget+MusePlaybackTarget.skipToTrack`, is used from `PlaybackInteractionHandler`. It is not in this diff. It still calls `skipToTrackCommand(trackNumber:)`, which defaults to `.sharedQueue` in SDK 40, so it is also unchanged."
+      ],
+      "slices": [
+        {
+          "path": "SonosAbstractions/Sources/PlaybackTargetProvider/CorePlaybackTarget/CoreMediaController.swift",
+          "hunks": [3],
+          "focus": {"side": "new", "from": 442, "to": 445}
+        },
+        {
+          "path": "Features/Sources/SessionController/SessionController/ViewModels/Queue/QueueViewModel.swift",
+          "hunks": "all",
+          "note": "the only production call site"
+        }
+      ]
+    },
+    {
+      "id": "browse-resolution",
+      "title": "Browse resolution forces a fresh queue number and refreshes queueData",
+      "covers": "the second writer to queueData",
+      "body": [
+        "`resolveActiveQueueNumberForBrowse()` is `@MainActor`. It awaits the SDK call. Then it assigns `queueData` directly from `playback.queue.state` and returns the number.",
+        "The SDK method ends with `defer { publishState() }`. So the new state also goes through `queue.$state`, and the pipeline from the snapshot step assigns the same value on the next main hop. The pipeline's `removeDuplicates` compares with its own last output, not with the direct assignment. So `queueDataPublisher` emits the same value twice. The current consumer deduplicates, so this does no harm today.",
+        "The direct assignment seems to exist so that the caller sees fresh `queueData` as soon as the await returns. The protocol doc does not state that contract. Part 2 is the first caller, so this is the place to check what it depends on."
+      ],
+      "slices": [
+        {
+          "path": "SonosAbstractions/Sources/PlaybackTargetProvider/CorePlaybackTarget/CoreMediaController.swift",
+          "hunks": [4],
+          "focus": {"side": "new", "from": 461, "to": 466}
+        }
+      ]
+    },
+    {
+      "id": "tests",
+      "title": "Tests pin the eligibility rules and the snapshot mapping",
+      "covers": "what the new tests prove, and what they leave open",
+      "body": [
+        "`QueueDataPrivateQueueTests` is a Swift Testing suite for `privateQueueRange`. It covers these cases:",
+        {"list": [
+          "an exact identifier match after trimming, and no substring match (`1255` against `255`)",
+          "nil or empty configuration",
+          "queue numbers `0`, `1`, negative, and not numeric",
+          "nil, zero and negative positions",
+          "the `resolvedCurrentItem` fallback, and no fallback when Muse reports `0`",
+          "a match on either `serviceId` or `directControlClientId`"
+        ]},
+        "`CoreMediaControlTests` covers the mapping from `PlaybackQueue.State`. It checks that the two positions stay separate. It checks that `directControlClientId` is present at init, and it checks the coalescing behavior of the pipeline.",
+        {"heading": "Open points"},
+        "`testResolveActiveQueueForBrowseReturnsWithCurrentSnapshot` uses the `setUp` fixture. That fixture has no queue id and no playback session, so the SDK takes its invalidate branch. The assertion `number == testPlayback.queue.state.number` compares `nil` with `nil`. If the test seeds a queue id first, it exercises the shared-queue `\"0\"` path.",
+        "No `QueueViewModelTests` case checks that `skipToTrack(at:)` passes `targetsSharedQueue: true`. The mocks in the next step record the flag, but no test reads it."
+      ],
+      "slices": [
+        {
+          "path": "SonosAbstractions/Tests/PlaybackModelsTests/QueueDataPrivateQueueTests.swift",
+          "hunks": "all"
+        },
+        {
+          "path": "SonosAbstractions/Tests/PlaybackTargetProviderTests/CorePlaybackTarget/CoreMediaControlTests.swift",
+          "hunks": "all",
+          "focus": {"side": "new", "from": 297, "to": 304},
+          "note": "the browse-resolution test is at the end"
+        }
+      ]
+    },
+    {
+      "id": "mocks",
+      "title": "Mocks follow the protocol change",
+      "covers": "four QueueMediaControl test doubles",
+      "body": [
+        "Each mock takes the new `skipToTrack` signature. Three mocks also seed `queueData` with `number: \"0\"`, so they now look like the shared queue is the source.",
+        "Two mocks add recording properties: `MockMediaController.skipToTrackTargetedSharedQueue` in Features, and `MockQueueController.skipToTrackSharedQueueTargeting` and `activeQueueResolveCallCount`. No test reads them in this PR. They are probably for parts 2 and 3. Only `MockQueueController` implements `resolveActiveQueueNumberForBrowse()`. The others use the protocol default."
+      ],
+      "slices": [
+        {"path": "Features/Tests/SessionControllerTests/Mocks/MockQueueController.swift", "hunks": "all"},
+        {"path": "Features/Tests/Mocks/MockMediaController.swift", "hunks": "all"},
+        {"path": "Headphones/Tests/HeadphonesSettings/Mocks/MockMediaController.swift", "hunks": "all", "note": "signature only; the flag is ignored"},
+        {"path": "pdsw-app-passport-iosTests/Mocks/MockQueueMediaControl.swift", "hunks": "all", "note": "seed value and signature only"}
+      ]
+    },
+    {
+      "id": "dependencies",
+      "title": "Three SDKs take a major version bump",
+      "covers": "the resolved versions and the package floors",
+      "body": [
+        "The resolved versions change for three packages:",
+        {"list": [
+          "player-connect-swift `39.28.0` → `40.0.0`. This is the release with `PlaybackQueue.State` and `SkipToTrackTarget`.",
+          "pdsw-wizard-sdk-library `54.3.0` → `55.0.0`",
+          "pdsw-sdk-accessory-client-swift `61.2.0` → `62.0.0`"
+        ]},
+        "The PR description names only the player-connect bump. The other two are probably needed by the player-connect 40 dependency graph. The diff does not show what breaking changes they bring. The `project.pbxproj` pins match `Package.resolved`.",
+        "Every `Package.swift` moves its player-connect floor from `1.0.0` to `40.0.0`. That is correct, because the code no longer compiles against 39.x."
+      ],
+      "slices": [
+        {"path": "pdsw-app-passport-ios.xcworkspace/xcshareddata/swiftpm/Package.resolved", "hunks": "all"},
+        {"path": "pdsw-app-passport-ios.xcodeproj/project.pbxproj", "hunks": [6, 7, 8], "note": "the version pins; hunks 0–5 are Xcode re-serialization"},
+        {"path": "SonosAbstractions/Package.swift", "hunks": "all"}
+      ]
+    },
+    {
+      "id": "the-rest",
+      "title": "The rest",
+      "covers": "files with no behavior change",
+      "body": [
+        "Nothing below changes behavior. It is here so the walkthrough covers the whole diff."
+      ],
+      "slices": [
+        {"path": "pdsw-app-passport-ios.xcodeproj/project.pbxproj", "hunks": [0, 1, 2, 3, 4, 5], "note": "Xcode added /* … */ comment annotations to exception-set references; no semantic change"},
+        {"path": "AppFoundation/Package.swift", "hunks": "all", "note": "player-connect floor 1.0.0 → 40.0.0"},
+        {"path": "DebugMenu/Package.swift", "hunks": "all", "note": "player-connect floor 1.0.0 → 40.0.0"},
+        {"path": "Features/Package.swift", "hunks": "all", "note": "player-connect floor 1.0.0 → 40.0.0"},
+        {"path": "SonosDiagnostics/Package.swift", "hunks": "all", "note": "player-connect floor 1.0.0 → 40.0.0"},
+        {"path": "SonosTest/Package.swift", "hunks": "all", "note": "player-connect floor 1.0.0 → 40.0.0"},
+        {"path": "Utils/Package.swift", "hunks": "all", "note": "player-connect floor 1.0.0 → 40.0.0"},
+        {"path": "CODEOWNERS", "hunks": "all", "note": "ownership entry for the new test file"}
+      ]
+    }
+  ]
+}
