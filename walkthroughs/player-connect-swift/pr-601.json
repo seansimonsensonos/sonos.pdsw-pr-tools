@@ -1,0 +1,296 @@
+{
+ "schema": 1,
+ "repo": "Sonos-Inc/player-connect-swift",
+ "pr": 601,
+ "title": "PMA-35069: [CloudControl]: 3/4 Opening cloud connections on the shared socket, with integration seams",
+ "author": "PeterVacekSonos",
+ "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/601",
+ "baseRef": "main",
+ "headRef": "topic/PMA-32974-cloud-6-s3-cloud-leg",
+ "baseSha": "2f623d51ba1e7a7ae37497c5462cfe3c04491842",
+ "headSha": "3789f32ae4d396b12101c4b40a15d10d3c9d7674",
+ "changedFiles": 14,
+ "generated": "2026-10-15T02:42:33Z",
+ "steps": [
+  {
+   "id": "overview",
+   "title": "Cloud entries open real connections on the shared MFE socket",
+   "body": [
+    "#598 added the cloud coder and send policy. #599 added `CloudSocketHub`, one MFE socket per URL shared by every cloud player. Neither had a caller. This PR connects them to the existing transport, so a cloud-only player gets a `PersistentConnectionImpl` and its subscriptions run over the cloud socket.",
+    "The shared code forks on one bit, `isCloud`. Only `.cloud` service entries make it true, and `setCloudSystems` writes those entries only with the flag on. With the flag off, every fork runs main's code.",
+    "Cloud events are forwarded untouched in this PR. Topology over cloud (`devicesExtended`) comes in #604, the fourth part of the split.",
+    {
+     "svg": "<svg viewBox=\"0 0 760 430\" xmlns=\"http://www.w3.org/2000/svg\">\n<defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path class=\"d-head\" d=\"M0,0 L10,5 L0,10 z\"/></marker></defs>\n<rect class=\"d-box\" x=\"20\" y=\"20\" width=\"300\" height=\"52\" rx=\"6\"/>\n<text class=\"d-label\" x=\"36\" y=\"42\">setCloudSystems</text>\n<text class=\"d-sub\" x=\"36\" y=\"60\">writes .cloud entries (flag on only)</text>\n<rect class=\"d-add\" x=\"440\" y=\"20\" width=\"300\" height=\"52\" rx=\"6\"/>\n<text class=\"d-label\" x=\"456\" y=\"42\">connect on change</text>\n<text class=\"d-sub\" x=\"456\" y=\"60\">updateConnectionsAndSubscriptions</text>\n<line class=\"d-arrow\" x1=\"320\" y1=\"46\" x2=\"436\" y2=\"46\" marker-end=\"url(#ah)\"/>\n<rect class=\"d-add\" x=\"230\" y=\"110\" width=\"300\" height=\"52\" rx=\"6\"/>\n<text class=\"d-label\" x=\"246\" y=\"132\">Client.persistentConnection</text>\n<text class=\"d-sub\" x=\"246\" y=\"150\">isCloud: isCloudTarget(targetId)</text>\n<line class=\"d-arrow\" x1=\"590\" y1=\"72\" x2=\"500\" y2=\"106\" marker-end=\"url(#ah)\"/>\n<rect class=\"d-add\" x=\"230\" y=\"200\" width=\"300\" height=\"52\" rx=\"6\"/>\n<text class=\"d-label\" x=\"246\" y=\"222\">WebsocketFactory.openConnection</text>\n<text class=\"d-sub\" x=\"246\" y=\"240\">forks on isCloud</text>\n<line class=\"d-arrow\" x1=\"380\" y1=\"162\" x2=\"380\" y2=\"196\" marker-end=\"url(#ah)\"/>\n<rect class=\"d-box\" x=\"20\" y=\"290\" width=\"300\" height=\"52\" rx=\"6\"/>\n<text class=\"d-label\" x=\"36\" y=\"312\">LAN branch (main's code)</text>\n<text class=\"d-sub\" x=\"36\" y=\"330\">per-player socket, isCloud: false</text>\n<rect class=\"d-add\" x=\"440\" y=\"290\" width=\"300\" height=\"52\" rx=\"6\"/>\n<text class=\"d-label\" x=\"456\" y=\"312\">openCloudConnection</text>\n<text class=\"d-sub\" x=\"456\" y=\"330\">hub transport, cloud coder</text>\n<line class=\"d-arrow\" x1=\"320\" y1=\"252\" x2=\"200\" y2=\"286\" marker-end=\"url(#ah)\"/>\n<line class=\"d-arrow\" x1=\"440\" y1=\"252\" x2=\"560\" y2=\"286\" marker-end=\"url(#ah)\"/>\n<rect class=\"d-add\" x=\"440\" y=\"370\" width=\"300\" height=\"52\" rx=\"6\"/>\n<text class=\"d-label\" x=\"456\" y=\"392\">PersistentConnectionImpl</text>\n<text class=\"d-sub\" x=\"456\" y=\"410\">isCloud: true, 30 s minimum</text>\n<line class=\"d-arrow\" x1=\"590\" y1=\"342\" x2=\"590\" y2=\"366\" marker-end=\"url(#ah)\"/>\n<text class=\"d-cap\" x=\"20\" y=\"400\">CloudSocketHub.shared (#599) underneath</text>\n</svg>"
+    },
+    {
+     "heading": "Files"
+    },
+    {
+     "list": [
+      "Cloud-owned: `WebsocketFactory+CloudControl.swift` (new), `Client+CloudSystemsUpdating.swift`, `CloudSocketHub.swift` (comments).",
+      "Shared, each change marked `[cloud-control seam]`: `Connection.swift`, `PersistentConnection.swift`, `PersistentConnectionImpl.swift`, `WebsocketTransport.swift`, `Client+Connections.swift`, `ServiceTable.swift`, `Target+EventStreams.swift`, `TestTransport.swift`.",
+      "Tests: `CloudSocketTests`, `CloudSystemsTests`, and the mock factory."
+     ]
+    },
+    {
+     "glossary": [
+      {
+       "term": "MFE",
+       "def": "Muse Frontend: the cloud websocket endpoint that relays Muse commands and events to players."
+      },
+      {
+       "term": "cloud leg",
+       "def": "The path a cloud connection takes: `openCloudConnection`, the hub socket and `CloudWebsocketCoder`. The LAN leg is a socket per player."
+      },
+      {
+       "term": ".cloud entry",
+       "def": "A `ServiceTable` entry whose only source is `.cloud`. `setCloudSystems` writes them from the cloud device list."
+      },
+      {
+       "term": "isCloudTarget",
+       "def": "True when only `.cloud` entries vouch for a target. A household counts only when every entry for it is cloud-only."
+      },
+      {
+       "term": "isCloud",
+       "def": "The per-connection bit. The factory receives it, and `PersistentConnectionImpl` stores it for its lifetime."
+      },
+      {
+       "term": "cloudCommandTimeout",
+       "def": "30 s, from #599. The floor on cloud socket command timeouts."
+      },
+      {
+       "term": "seam",
+       "def": "A shared-code line marked `[cloud-control seam]` that forks on `isCloud` or passes it on."
+      }
+     ]
+    },
+    {
+     "steplist": true
+    },
+    {
+     "filemap": true
+    }
+   ],
+   "slices": []
+  },
+  {
+   "id": "isCloud-reaches-factory",
+   "title": "The factory protocol gains isCloud, and the client passes isCloudTarget",
+   "covers": "where the bit starts",
+   "body": [
+    "`PersistentConnectionFactory.openConnection` takes `isCloud`. A protocol extension keeps the two-argument call, so existing test call sites compile unchanged.",
+    "`Client.persistentConnection` passes `services.isCloudTarget(targetId)`. This is the only place that decides the bit. Look at the household rule in `isCloudTarget`: a household with one LAN player is not a cloud target, so it opens on the LAN leg.",
+    "`TestConnectionFactory` takes the argument and ignores it. The `_` name is the Sonar fix."
+   ],
+   "slices": [
+    {
+     "path": "Sources/MuseTransport/Connections/Connection.swift",
+     "hunks": "all"
+    },
+    {
+     "path": "Sources/MuseTransport/Client+Connections.swift",
+     "hunks": [
+      0
+     ],
+     "note": "the only caller that decides isCloud"
+    },
+    {
+     "path": "Sources/MuseTransport/Transports/TestTransport.swift",
+     "hunks": "all"
+    }
+   ]
+  },
+  {
+   "id": "factory-fork",
+   "title": "WebsocketFactory forks to openCloudConnection",
+   "covers": "the LAN branch stays main's code",
+   "body": [
+    "`WebsocketFactory.openConnection` returns `openCloudConnection` when `isCloud` is true. The LAN branch below the fork is main's code. Its `make` call now passes `isCloud: false` explicitly.",
+    "`openCloudConnection` builds the request with the subprotocol `v1.api.smartspeaker.audio` only and adds no `Authorization` header. It takes its transport from `CloudSocketHub.shared` and builds the connection with `CloudWebsocketCoder`, `pingable: nil` and `isCloud: true`. The hub owns keepalive, so a ping per connection would multiply pings on one socket.",
+    "Every cloud connection uses the socket URL as `snapshotId`, so their snapshot rows carry one id. The `hub` parameter exists for tests."
+   ],
+   "slices": [
+    {
+     "path": "Sources/MuseTransport/Transports/WebsocketTransport.swift",
+     "hunks": "all"
+    },
+    {
+     "path": "Sources/MuseTransport/CloudControl/WebsocketFactory+CloudControl.swift",
+     "hunks": "all",
+     "focus": {
+      "side": "new",
+      "from": 19,
+      "to": 38
+     }
+    }
+   ]
+  },
+  {
+   "id": "connection-bit",
+   "title": "PersistentConnectionImpl stores isCloud, and the protocol exposes it",
+   "covers": "plumbing and telemetry",
+   "body": [
+    "The impl factory protocol and `PersistentConnectionImplFactory` pass `isCloud` through. The init takes it with a `false` default, which keeps the many test constructions unchanged.",
+    "`PersistentConnection` gains an `isCloud` requirement. The `false` default is in `WebsocketFactory+CloudControl.swift`. Both are public because the protocol is public and `MockPersistentConnection` in `MuseAPIMocks` conforms to it. Nothing outside MuseTransport reads the bit.",
+    "`healthCheckActivityGroup` reports `PersistentConnectionImpl_cloud` on cloud connections, matching the `_cloud` marking of cloud REST. `Target+EventStreams.swift` switches subscribe telemetry to it."
+   ],
+   "slices": [
+    {
+     "path": "Sources/MuseTransport/Connections/PersistentConnection.swift",
+     "hunks": "all"
+    },
+    {
+     "path": "Sources/MuseTransport/Connections/PersistentConnectionImpl.swift",
+     "hunks": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ]
+    },
+    {
+     "path": "Sources/MuseTransport/Target+EventStreams.swift",
+     "hunks": "all"
+    }
+   ]
+  },
+  {
+   "id": "minimum-timeout",
+   "title": "Responses on a cloud connection wait at least 30 s",
+   "covers": "a parameter on the shared ResponseDispatcher",
+   "body": [
+    "A cloud command crosses the internet, the MFE and the player's cloud link. Callers set LAN-tuned timeouts, 6 s by default. `ResponseDispatcher` gains `minimumTimeout`, and a demand now expires at `max(command.timeout, minimumTimeout)`.",
+    "The init passes `cloudCommandTimeout` on cloud and `.zero` on LAN, so LAN timing is unchanged. Matching and holding early responses stay one implementation. The cloud matching works because #598's coder writes the `cmdId` as `corrId`.",
+    "The minimum sits in the dispatcher because changing `command.timeout` means copying the `Command`. Its init mints a new id, and the response would then match no demand.",
+    {
+     "note": "A response that arrives after its demand expired (30 s) but within the hub's 60 s pending-key expiry still reaches the connection. It stays stored until the connection closes, as on LAN. A command with its own timeout above 60 s would lose a late response; none exists today. REST commands keep the 6 s default (PMA-35195)."
+    }
+   ],
+   "slices": [
+    {
+     "path": "Sources/MuseTransport/Connections/PersistentConnectionImpl.swift",
+     "hunks": [
+      5,
+      9,
+      10,
+      11
+     ]
+    },
+    {
+     "path": "Sources/MuseTransport/CloudControl/CloudSocketHub.swift",
+     "hunks": "all",
+     "note": "comments only: the constant is now applied"
+    }
+   ]
+  },
+  {
+   "id": "cloud-connection-paths",
+   "title": "A cloud connection logs and redacts frames, checks socket policy, and skips the timers repair",
+   "covers": "the three isCloud forks inside PersistentConnectionImpl",
+   "body": [
+    {
+     "list": [
+      "Receive: an undecodable cloud frame goes to `CloudWebsocketMessaging.logUndecodableFrame`. A decoded frame has bearer tokens redacted and is logged. LAN keeps its one error line.",
+      "Timers repair: on LAN a connection is one player's socket, so a player-less `timers` event can only be that player's, and the repair stamps its id (SWPBL-269789). The hub hands a player-less event to every cloud connection, so each one would stamp its own id onto another player's timer. The guard skips the repair on cloud.",
+      "Send: `CloudWebsocketMessaging.prepareOutgoing` runs `CloudCommandPolicy.validateSocket` before encoding, and throws for a command the socket must not carry."
+     ]
+    },
+    "Open question: a player-less `timers` event on a cloud connection now matches no per-player subscription and is not delivered. It is not known whether the MFE adds the player target before forwarding. A field log of a cloud timer event would answer it."
+   ],
+   "slices": [
+    {
+     "path": "Sources/MuseTransport/Connections/PersistentConnectionImpl.swift",
+     "hunks": [
+      6,
+      7,
+      8
+     ]
+    }
+   ]
+  },
+  {
+   "id": "monitor-forward",
+   "title": "The monitor forwards cloud events untouched until #604",
+   "covers": "one line ahead of the LAN preprocessors",
+   "body": [
+    "The LAN preprocessors write the LAN coordinator map from `groups` and `.topology` service entries from `localDevices`. Those events carry LAN addresses, which are unreachable off-LAN. Cloud coordinators come from `setCloudSystems` into a separate cloud map (#568). So the monitor returns `.forward` for every cloud event before the LAN switch runs.",
+    "The cost until #604: on a cloud-only household, regroups and coordinator changes apply at the next device-list poll (300 s). Headphone groups from `sessions` events are not added or removed.",
+    "#604 narrows this line so that `devicesExtended` reaches its preprocessor on cloud. Other cloud events stay forwarded untouched."
+   ],
+   "slices": [
+    {
+     "path": "Sources/MuseTransport/Client+Connections.swift",
+     "hunks": [
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "id": "connect-on-change",
+   "title": "setCloudSystems connects cloud entries when they change",
+   "covers": "and household reconnect stops filtering cloud-only households",
+   "body": [
+    "`setCloudSystems` now calls `updateConnectionsAndSubscriptions` when the cloud entries or the cloud coordinators change. It replaces the TODO from #568 that left cloud entries unconnected. This is the only behaviour change in the cloud-owned files.",
+    "Main already dials a cloud entry when a subscription starts after the entry exists, because `Client.persistentConnection` has no cloud check. This change adds the subscriptions that went idle before the entries arrived. Both now reach the cloud leg through the factory fork.",
+    "`ServiceTable` drops the filter that kept households with a cloud-only target out of the household reconnect. They now reconnect like any other household. The `var` becomes `let` because nothing reassigns it."
+   ],
+   "slices": [
+    {
+     "path": "Sources/MuseTransport/CloudControl/Client+CloudSystemsUpdating.swift",
+     "hunks": "all",
+     "focus": {
+      "side": "new",
+      "from": 56,
+      "to": 60
+     }
+    },
+    {
+     "path": "Sources/MuseTransport/ServiceTable.swift",
+     "hunks": "all"
+    }
+   ]
+  },
+  {
+   "id": "tests-socket",
+   "title": "CloudSocketTests pin the 30 s minimum, the timers skip and openCloudConnection",
+   "body": [
+    {
+     "list": [
+      "`cloudConnectionWaitsCloudCommandTimeout`: a command on a 5 s timeout over a cloud connection is answered at 29 s, and a second one fails with `timedOut` at 30 s.",
+      "`cloudConnectionSkipsTimersRepair`: a player-less timers event on a cloud connection does not reach the per-player subscription.",
+      "`openCloudConnectionBuildsCloudConnection`: the hub socket opens with the MFE subprotocol only, and the factory receives `isCloud: true`, the socket URL as `snapshotId`, `pingable: nil` and `CloudWebsocketCoder`.",
+      "`openCloudConnectionFails`: a failed socket open throws and builds no connection."
+     ]
+    },
+    "The mock impl factory records `lastIsCloud` so the open test can check the bit."
+   ],
+   "slices": [
+    {
+     "path": "Tests/MuseTransportTests/CloudSocketTests.swift",
+     "hunks": "all"
+    },
+    {
+     "path": "Tests/MuseTransportTests/Mocks/MockPersistentConnectionImplFactory.swift",
+     "hunks": "all"
+    }
+   ]
+  },
+  {
+   "id": "tests-systems",
+   "title": "CloudSystemsTests pin connect-on-change and the untouched forward",
+   "body": [
+    "`cloudOnlyTargetsConnectOnCloudLeg` replaces `cloudOnlyTargetsStayDisconnected`. The old test asserted that nothing dials. The new one subscribes a household and a player target, waits for both to stop, then calls `setCloudSystems` with a cloud entry. Both subscriptions move to connecting, the factory sees one open with `isCloud: true`, and the client holds one connection.",
+    "`cloudEventsForwardedUntouched` sends `groups`, `localDevices`, `groupCoordinatorChanged` and `sessions` on a cloud connection. Each returns `.forward`, and no coordinator or service entry appears. Its PMA-32975 TODO marks that `devicesExtended` stops being forwarded in #604.",
+    "The header gains the team and prototype lines, and the file imports `MuseV3Models.Sessions` for the sessions event."
+   ],
+   "slices": [
+    {
+     "path": "Tests/MuseTransportTests/CloudSystemsTests.swift",
+     "hunks": "all"
+    }
+   ]
+  }
+ ]
+}

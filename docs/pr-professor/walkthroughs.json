@@ -1,5 +1,19 @@
 [
   {
+    "pr": 601,
+    "repo": "Sonos-Inc/player-connect-swift",
+    "title": "PMA-35069: [CloudControl]: 3/4 Opening cloud connections on the shared socket, with integration seams",
+    "author": "PeterVacekSonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/601",
+    "generated": "2026-10-15T02:42:33Z",
+    "steps": 10,
+    "page": "player-connect-swift/pr-601.html",
+    "files": 14,
+    "additions": 304,
+    "deletions": 46
+  },
+  {
     "pr": 12314,
     "repo": "Sonos-Inc/pdsw-app-passport-ios",
     "title": "SWPBL-271851: Visible Private Queues for SVC+ (1/3)",
