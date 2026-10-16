@@ -1,0 +1,404 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 49810,
+  "title": "SWPBL-275244: Add the topology Datastore, Snapshot and queries",
+  "author": "NicholasManiskassonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/49810",
+  "baseRef": "feature/topology_discovery",
+  "headRef": "SWPBL-275244_topology_datastore_queries",
+  "baseSha": "a54e4b3bf31de6e895ac022c2e58b42d201527c9",
+  "headSha": "7d55e6927be40396ae15d1c4e30e7c11e9aa3e08",
+  "changedFiles": 53,
+  "generated": "2026-10-16T12:00:00Z",
+  "steps": [
+    {
+      "id": "overview",
+      "title": "A copy-on-write datastore for sonos-topology, and the questions it answers",
+      "covers": "what the PR adds on top of #49647, and in what order to read it",
+      "body": [
+        "PR #49647 added `Entry` and `EntryMutator` to the new `sonos-topology` component. This PR adds the store that holds those entries, and the read API on top of it. Nothing in the image uses the component yet. The recipe builds only with `sober`.",
+        "The legacy `TopologyDatastore` guards every read and write with one mutex, `RTopologyImpl::m_mutex`. The new `Datastore` does not lock readers. A writer copies the entry it changes, changes the copy, and publishes a new immutable `Snapshot`. A reader takes the current snapshot with one atomic load, and then reads it with no lock for as long as it holds it.",
+        {
+          "svg": "<svg viewBox=\"0 0 760 300\" role=\"img\" aria-label=\"After update(B): Snapshot 1 still points at entries A, B and C and a reader still holds it. Snapshot 2, now current, shares A and C and points at the new copy B prime.\"><defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path class=\"d-head\" d=\"M0 0 L10 5 L0 10 z\"/></marker></defs><text class=\"d-cap\" x=\"10\" y=\"16\">AFTER update(B)</text><rect class=\"d-box\" x=\"10\" y=\"30\" width=\"180\" height=\"80\" rx=\"5\"/><text class=\"d-label\" x=\"20\" y=\"52\">Datastore</text><text class=\"d-sub\" x=\"20\" y=\"74\">m_writeMutex (writers)</text><text class=\"d-sub\" x=\"20\" y=\"94\">m_spSnapshot</text><rect class=\"d-box\" x=\"10\" y=\"140\" width=\"180\" height=\"44\" rx=\"5\"/><text class=\"d-label\" x=\"20\" y=\"160\">Reader R1</text><text class=\"d-sub\" x=\"20\" y=\"176\">took snapshot before</text><rect class=\"d-box\" x=\"10\" y=\"210\" width=\"180\" height=\"44\" rx=\"5\"/><text class=\"d-label\" x=\"20\" y=\"230\">Reader R2</text><text class=\"d-sub\" x=\"20\" y=\"246\">snapshot() after</text><rect class=\"d-box\" x=\"260\" y=\"40\" width=\"200\" height=\"70\" rx=\"5\"/><text class=\"d-label\" x=\"272\" y=\"62\">Snapshot 1</text><text class=\"d-sub\" x=\"272\" y=\"82\">index: A, B, C</text><text class=\"d-sub\" x=\"272\" y=\"100\">replaced, still held</text><rect class=\"d-add\" x=\"260\" y=\"170\" width=\"200\" height=\"70\" rx=\"5\"/><text class=\"d-label\" x=\"272\" y=\"192\">Snapshot 2 (current)</text><text class=\"d-sub\" x=\"272\" y=\"212\">index: A, B', C</text><text class=\"d-sub\" x=\"272\" y=\"230\">index copied, B replaced</text><rect class=\"d-box\" x=\"590\" y=\"30\" width=\"150\" height=\"34\" rx=\"5\"/><text class=\"d-label\" x=\"602\" y=\"52\">Entry A</text><rect class=\"d-box\" x=\"590\" y=\"80\" width=\"150\" height=\"34\" rx=\"5\"/><text class=\"d-label\" x=\"602\" y=\"102\">Entry B</text><rect class=\"d-box\" x=\"590\" y=\"130\" width=\"150\" height=\"34\" rx=\"5\"/><text class=\"d-label\" x=\"602\" y=\"152\">Entry C</text><rect class=\"d-add\" x=\"590\" y=\"200\" width=\"150\" height=\"34\" rx=\"5\"/><text class=\"d-label\" x=\"602\" y=\"222\">Entry B' (copy)</text><path class=\"d-arrow\" d=\"M190 94 L256 196\" marker-end=\"url(#ah)\"/><path class=\"d-arrow\" d=\"M190 162 L256 92\" marker-end=\"url(#ah)\"/><path class=\"d-arrow\" d=\"M190 232 L256 222\" marker-end=\"url(#ah)\"/><path class=\"d-arrow\" d=\"M460 58 L586 47\" marker-end=\"url(#ah)\"/><path class=\"d-arrow\" d=\"M460 75 L586 97\" marker-end=\"url(#ah)\"/><path class=\"d-arrow\" d=\"M460 92 L586 147\" marker-end=\"url(#ah)\"/><path class=\"d-arrow\" d=\"M460 182 L586 54\" marker-end=\"url(#ah)\"/><path class=\"d-arrow\" d=\"M460 198 L586 154\" marker-end=\"url(#ah)\"/><path class=\"d-arrow\" d=\"M460 215 L586 217\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"10\" y=\"288\">update(B): copy B, change the copy, copy the index, atomic_store the new snapshot</text></svg>"
+        },
+        "The PR has four parts:",
+        {
+          "list": [
+            "**The store.** `Datastore` with `update()` and `snapshot()`, and `Snapshot` with four generic read functions.",
+            "**Change detection.** `EntryMutator::hasChanges()`, a generated `setFeatures()`, and `Features::operator==`, so that `update()` publishes only a real change.",
+            "**Bonding type.** `RBondingType` moves to `sonos-highlevel-utils`, and `Entry` gains `getBondingType()`.",
+            "**The questions.** 77 free functions in `sonos::topology::queries`, each one over a `const Snapshot&`."
+          ]
+        },
+        "The player lifecycle (discovery, vanish, quarantine, timeouts) is not in this PR. The PR body says that work publishes only valid players, so the queries here assume that every entry is a valid player. Keep that in mind where a query differs from legacy.",
+        {
+          "glossary": [
+            { "term": "Entry", "def": "One player's state, about 10 KB on apollo. Added in #49647. A published `Entry` never changes." },
+            { "term": "EntryMutator", "def": "The only writer of an `Entry`. Each generated setter compares, assigns, and sets a `ChangeFlag` bit when the value changed." },
+            { "term": "Datastore", "def": "Owns the current snapshot and the write mutex. `update(uuid, source, fn)` is the only write path." },
+            { "term": "Snapshot", "def": "An immutable index from UUID to `shared_ptr<const Entry>`. Readers hold it through `shared_ptr<const Snapshot>`." },
+            { "term": "selector", "def": "A lambda that a `Snapshot` read function calls with `const Entry&`. Its return value is copied into a `std::optional`." },
+            { "term": "queries", "def": "Free functions that wrap the `Snapshot` read API to answer one common question, for example `isHTPrimary`." },
+            { "term": "RBondingType", "def": "The classification of a player: standalone, stereo pair, area zone, HT primary, HT satellite, bonded other or unknown. Its strings are a telemetry schema." },
+            { "term": "HT satellite", "def": "A surround or sub in a home theater set. It does not subscribe to GM events, so its group comes from its HT primary." }
+          ]
+        },
+        { "steplist": true },
+        { "filemap": true }
+      ],
+      "slices": []
+    },
+    {
+      "id": "datastore-interface",
+      "title": "Datastore has one write call and one read call",
+      "covers": "the public header a caller sees first",
+      "body": [
+        "`Datastore` has two public calls. `update(uuid, source, fn)` runs `fn(EntryMutator&)` against a copy of the player's entry, while the write mutex is held. `snapshot()` returns the current `shared_ptr<const Snapshot>`.",
+        "`update()` is a template, but its body is three lines. It converts the caller's lambda into a captureless trampoline, `ApplyFn`, and passes the lambda as a `const void*` to the out-of-line `applyUpdate()`. The lock, the copy and the publish then compile once, not once per lambda. Commit `c22cd969a33` made this change.",
+        "Read the comment on `m_spSnapshot` at lines 96-109. It is the contract for the whole design. It says that a published snapshot or entry never changes, and that the writer reads the member directly because no other thread stores it.",
+        "Two constraints are in the doc comments, and the code does not enforce them:",
+        {
+          "list": [
+            "`fn` must not call the write API again. `m_writeMutex` is not recursive, so a nested `update()` deadlocks.",
+            "Every UUID must be interned in the `Datastore`'s `StringPool`. `SharedString` equality compares pool addresses, so a UUID from another pool never matches."
+          ]
+        },
+        "The pool comment at lines 29-32 requires the pool to outlive the `Datastore`. A `Snapshot` can outlive the `Datastore`, and its entries hold `SharedString`s from the pool. The comment does not say that the pool must also outlive every held snapshot. This is open. It matters when the component gets an owner in anacapa."
+      ],
+      "slices": [
+        { "path": "components/sonos-topology/include/sonos/topology/datastore.h", "hunks": "all", "focus": { "side": "new", "from": 96, "to": 124 }, "note": "the m_spSnapshot contract, then the update() trampoline" }
+      ]
+    },
+    {
+      "id": "snapshot-api",
+      "title": "Snapshot reads one moment through four generic functions",
+      "covers": "the read API that every query is built on",
+      "body": [
+        "A `Snapshot` holds `const Index m_index`, an `unordered_map<SharedString, shared_ptr<const Entry>>`. It is not copyable. Its lookup, `findEntry()`, is private, and `Datastore` is a friend so that it can build the next snapshot.",
+        "The public read functions are templates in the header (lines 171-262):",
+        {
+          "list": [
+            "`query(uuid, selector)` returns `std::optional<T>`, where `T` is the decayed return type of the selector. It is `nullopt` when the UUID has no entry.",
+            "`query(uuidA, uuidB, selector)` calls the selector with both entries. It returns `nullopt` unless both entries exist.",
+            "`forEach(fn)` calls `fn(uuid, entry)` for every entry, in `unordered_map` order.",
+            "`findAnyMatching(predicate, selector)` uses `std::find_if`, so it stops at the first match. Which entry is first is unspecified.",
+            "`hasAnyMatching(uuids, predicate)` checks a `std::set` of UUIDs and skips a UUID with no entry."
+          ]
+        },
+        "The PR body says that no reference to an entry escapes a read. The guards are `static_assert`s: the selector must not be a member pointer, and its result must not be a raw pointer. `std::decay_t` turns a selector that returns `T&` into a copy of `T`. These guards stop the common mistakes, but not all of them:",
+        {
+          "list": [
+            "A selector that returns `std::string_view`, `std::reference_wrapper<const Entry>` or a struct with a pointer still compiles.",
+            "`forEach` and every predicate get `const Entry&` with no guard. A lambda can capture a pointer to the entry.",
+            "No compile-fail test pins the `static_assert`s."
+          ]
+        },
+        "The class comment at lines 34-36 also says: do not keep a snapshot across a wait. A held snapshot keeps every entry it points at alive, and it never sees a later write, including the holder's own."
+      ],
+      "slices": [
+        { "path": "components/sonos-topology/include/sonos/topology/snapshot.h", "hunks": "all", "focus": { "side": "new", "from": 171, "to": 249 }, "note": "the template bodies and their static_asserts" },
+        { "path": "components/sonos-topology/src/snapshot.cxx", "hunks": "all", "note": "the constructor moves the index in; findEntry() is one map lookup" }
+      ]
+    },
+    {
+      "id": "update-mechanism",
+      "title": "update() copies the entry, copies the index, and publishes with atomic_store",
+      "covers": "the 35 lines that carry the concurrency design",
+      "body": [
+        "`applyUpdate()` (lines 27-43) does the whole write under `m_writeMutex`:",
+        {
+          "list": [
+            "It finds the stored entry in the current snapshot.",
+            "It copies the entry into `next`, or builds a new `Entry(m_pool, uuid)` for a new UUID.",
+            "It runs the caller's lambda on an `EntryMutator` over `next`.",
+            "It publishes only `if (bIsNew || mutator.hasChanges())`."
+          ]
+        },
+        "`publishSnapshotLocked()` (lines 45-54) copies the whole index by value. The copy shares every other entry through its `shared_ptr`. It replaces the one entry with `insert_or_assign`, and stores the new snapshot with `std::atomic_store`. `snapshot()` reads with `std::atomic_load`.",
+        "Look closely at three things here.",
+        "**The atomics.** `m_spSnapshot` is a plain `std::shared_ptr`, accessed through the C++11 free functions `std::atomic_load` and `std::atomic_store`. C++20 deprecates these functions in favour of `std::atomic<std::shared_ptr>`. libstdc++ implements them with a small pool of internal mutexes (from the libstdc++ source, not from this repo). So a reader never waits on `m_writeMutex`, but it can take a short internal lock. That fits the PR's numbers: 203 ns per `snapshot()` on one thread, and about 400 ns with 2 or 4 threads.",
+        "**The plain reads.** The writer reads `m_spSnapshot` directly at lines 33 and 50, while readers call `atomic_load` at the same time. Both are reads, and the only store happens under the same mutex. The comment in the header documents this. The PR reports a clean TSan run of the gunits.",
+        "**The cost.** Every update copies the entry, about 10 KB, even when it publishes nothing. The PR measures 3.3 µs for a no-op update. Every publish also copies the index, one node per player, which is why a publishing update grows from 10.9 µs at 1 player to 21.9 µs at 32. SWPBL-276879 moves these allocations into a pool.",
+        "A new UUID always publishes, even when the lambda sets nothing. This is intended: `datastore_update` pins it. Nothing in this PR removes an entry."
+      ],
+      "slices": [
+        { "path": "components/sonos-topology/src/datastore.cxx", "hunks": "all", "focus": { "side": "new", "from": 27, "to": 59 } }
+      ]
+    },
+    {
+      "id": "change-detection",
+      "title": "setFeatures() becomes a generated setter, so update() can see a features change",
+      "covers": "hasChanges(), the features field in the TOML, and Features::operator==",
+      "body": [
+        "`update()` decides to publish from `EntryMutator::hasChanges()`, which is `m_changes.any()` (codegen hunks 3 and 6). That only works if every setter sets a `ChangeFlag`. The old hand-written `setFeatures()` assigned the struct with no flag, so a features change alone would never publish.",
+        "The fix moves `setFeatures()` into the generator:",
+        {
+          "list": [
+            "The TOML gives the features field a `key` and a `label` (fields.toml hunk 2). A field with a `key` gets a setter and a `ChangeFlag`. It has no `json_method`, so it still has no `dump()` line.",
+            "`log_values = false` makes the setter log only \"features changed\", not the struct.",
+            "`_setter_param_type` takes `sonos::model::Features` by `const&` (codegen hunk 1).",
+            "The hand-written setter and its declaration are deleted (entry_mutator.cxx hunk 2, codegen hunk 4)."
+          ]
+        },
+        "The generated setter compares with `!=`, so `Features` gets `operator==` and `operator!=`. They compare every field that `copyFrom()` copies, with `strcmp` on the four char arrays. Check that list against `copyFrom()`. Nothing in the build ties the two together. The new `anyFieldDifferenceComparesUnequal` test covers each field only if someone adds a lambda to `makeFieldChanges()` for a new field.",
+        "Features is the last field with a `key` in the TOML, so the existing `ChangeFlag` values do not move. `NUM_TOPOLOGY_FIELDS` grows by one."
+      ],
+      "slices": [
+        { "path": "components/sonos-topology/src/topology_datastore_codegen.py", "hunks": [1, 3, 4, 6], "note": "the const& parameter, hasChanges(), and the deleted hand declaration" },
+        { "path": "components/sonos-topology/src/topology_datastore_fields.toml", "hunks": [0, 2], "note": "features gains a key; the comment says what a key-only field gets" },
+        { "path": "components/sonos-topology/src/entry_mutator.cxx", "hunks": "all", "note": "the hand-written setFeatures() and its include go" },
+        { "path": "components/sonos-model-info/include/sonos/model-info/features.h", "hunks": "all" },
+        { "path": "components/sonos-model-info/src/features.cxx", "hunks": "all", "note": "compare this field list with copyFrom()" }
+      ]
+    },
+    {
+      "id": "bonding-type",
+      "title": "RBondingType moves to sonos-highlevel-utils, and Entry classifies itself",
+      "covers": "one enum shared by both datastores",
+      "body": [
+        "`RBondingType` and `bondingTypeToString()` move verbatim from the legacy `topology_datastore.h` into `sonos-highlevel-utils`. They stay in the global namespace. The legacy header now includes the new one, so legacy callers compile unchanged. `zp.cxx` adds a direct include because it calls `bondingTypeToString()` for `PlayerConfigReport`.",
+        "`Entry::getBondingType()` (entry.cxx lines 61-82) uses the same order of checks as the legacy `TopologyDatastore::getBondingType()`: HT primary, HT satellite, standalone, stereo pair, area zone, and otherwise bonded-other.",
+        "One difference: the `Entry` version never returns `UNKNOWN`. The wrapper `queries::getBondingType()` returns `UNKNOWN` when the UUID has no entry. Legacy also returned `UNKNOWN` when its validity check failed for a player that is in the list. That case cannot happen here only if the lifecycle PR publishes valid players only, as the PR body says.",
+        "The TOML adds `bonding_type.h` to `method_signature_headers`, so the generated `entry.h` can declare the new return type."
+      ],
+      "slices": [
+        { "path": "components/sonos-topology/src/entry.cxx", "hunks": [1], "focus": { "side": "new", "from": 61, "to": 82 } },
+        { "path": "components/sonos-topology/include/sonos/topology/entry.h.in", "hunks": "all" },
+        { "path": "components/sonos-topology/src/entry.cxx", "hunks": [0], "note": "the include" },
+        { "path": "components/sonos-topology/src/topology_datastore_fields.toml", "hunks": [1], "note": "the header for the getBondingType() return type" },
+        { "path": "components/sonos-highlevel-utils/include/sonos/highlevel-utils/bonding_type.h", "hunks": "all", "note": "moved verbatim" },
+        { "path": "components/sonos-highlevel-utils/src/bonding_type.cxx", "hunks": "all", "note": "moved verbatim; the switch has no default" },
+        { "path": "all/oc/zone/common/topology/topology_datastore.h", "hunks": "all" },
+        { "path": "all/oc/zone/common/topology/topology_datastore.cxx", "hunks": "all", "note": "only bondingTypeToString() goes; TopologyDatastore::getBondingType() stays" },
+        { "path": "all/oc/zone/zoneplayer/zp.cxx", "hunks": "all", "note": "include-what-you-use; the legacy header still includes it too" }
+      ]
+    },
+    {
+      "id": "queries-shape",
+      "title": "The 77 queries are thin, out-of-line wrappers over Snapshot",
+      "covers": "how queries.h is laid out, and the pattern most functions follow",
+      "body": [
+        "Every function is a free function in `sonos::topology::queries`. The first parameter is always `const Snapshot&`. Nothing is inline in the header. All the template work stays in `Snapshot`. The functions are client helpers; the PR body says they move into anacapa when the component is integrated.",
+        "The header groups them by subject. Inside each group the order is alphabetical, and `queries.cxx` uses the same order:",
+        {
+          "list": [
+            "Membership, capability (20 functions), connectivity and configuration: header lines 59-287.",
+            "Grouping and registration: lines 289-350.",
+            "Bonded zone and home theater (21 functions): lines 352-512.",
+            "Role and state, line-in, battery, voice, headphones and identity: lines 514-696."
+          ]
+        },
+        "Most functions have one of two shapes. A predicate is `snapshot.query(uuid, selector).value_or(false)`, for example `isHTPrimary` at cxx lines 440-443. A value getter returns the `std::optional<T>` from `query()` unchanged, for example `getSwVersion`. The namespace comment at header lines 37-52 says that each `bool` predicate documents its answer for an unknown UUID.",
+        "There are some exceptions to the `optional` rule:",
+        {
+          "list": [
+            "`getBondingType` returns `RBondingType::UNKNOWN`, not `nullopt`.",
+            "`getHTPrimary` returns an empty string for a known player that is not in a home theater.",
+            "`getHTPrimary` and `getPrimary` return `std::string`, while `getBondedZonePrimary` returns `SharedString`."
+          ]
+        },
+        "`queries.cxx` lines 3-8 name the legacy commit that the port follows, so a reviewer can diff a function against its legacy source."
+      ],
+      "slices": [
+        { "path": "components/sonos-topology/include/sonos/topology/queries.h", "hunks": "all", "focus": { "side": "new", "from": 37, "to": 66 }, "note": "the namespace contract and the first group" },
+        { "path": "components/sonos-topology/src/queries.cxx", "hunks": "all", "focus": { "side": "new", "from": 436, "to": 446 }, "note": "isHTPrimary: the common one-lookup shape" }
+      ]
+    },
+    {
+      "id": "queries-cross-entry",
+      "title": "A few queries read several entries, and some answer differently from legacy",
+      "covers": "the grouping and zone-membership queries, and what a migrating caller must check",
+      "body": [
+        "The interesting queries are the ones that read more than one entry from one snapshot. In legacy, only `RTopologyImpl` could do this, under its mutex.",
+        {
+          "list": [
+            "`getGroupUuid` (cxx 272-287) makes two lookups. For an HT satellite it follows `m_HTConfiguration.getPrimaryUDN()` and returns the primary's group.",
+            "`getGroupCoordinator` (240-257) calls `getGroupUuid`, then `findAnyMatching` for the member that is coordinator of that group.",
+            "`getGroupSize` (259-270) uses `forEach` and leaves out non-audio devices.",
+            "`getBondedZonePrimaryFromZoneMembership` (341-386) uses `forEach` with a nested `query`, and breaks a tie on the zone version and then on the lower UUID."
+          ]
+        },
+        "These differences from legacy matter when a caller migrates:",
+        {
+          "list": [
+            "**getGroupUuid.** An HT satellite gets its primary's group, or `nullopt` when the primary has no entry. Legacy `getZPGroupUUID` returns the satellite's own orphan group. The PR body names `PortableSurroundsManager::isPlayerPlayingAudio` as a caller that would change meaning. Nothing calls `getGroupUuid` yet.",
+            "**getGroupSize.** It takes a group UUID. Legacy `getNumberOfPlayersInGroup` takes the coordinator's UUID.",
+            "**getGroupCoordinator.** If a group has two coordinators for a moment, `findAnyMatching` returns either one. Legacy returned the first in list order.",
+            "**getBondedZonePrimaryFromZoneMembership.** It answers only when the target has no entry. Legacy also answered when the target was in the list but had not yet sent a zone name (`m_bSawZoneName`). Whether the snapshot can hold such a player depends on the lifecycle PR. No test covers that case.",
+            "**getPorts, getPrimary, getBondedZonePrimary.** An unknown UUID gives `nullopt`. Legacy gave a default `DevicePorts()` or an empty string."
+          ]
+        },
+        "Cost: `getGroupSize` and the zone-membership query are O(n) in the household size. `getGroupCoordinator` and `getNonEphemeralPlayer` are O(n) in the worst case. `queries_perf.cxx` times each of them at 1, 8 and 32 players."
+      ],
+      "slices": [
+        { "path": "components/sonos-topology/src/queries.cxx", "hunks": "all", "focus": { "side": "new", "from": 240, "to": 294 }, "note": "the grouping queries" },
+        { "path": "components/sonos-topology/src/queries.cxx", "hunks": "all", "focus": { "side": "new", "from": 341, "to": 392 }, "note": "zone membership, and the UNKNOWN fallback of getBondingType" },
+        { "path": "components/sonos-topology/include/sonos/topology/queries.h", "hunks": "all", "focus": { "side": "new", "from": 289, "to": 341 }, "note": "the grouping doc comments, with the satellite note" }
+      ]
+    },
+    {
+      "id": "queries-doc",
+      "title": "The naming guide now describes free functions over a Snapshot",
+      "covers": "docs/queries.md",
+      "body": [
+        "The guide used to describe a `Queries` class over the `Datastore` and `nonstd::optional`. It now describes free functions over a `Snapshot` and `std::optional`.",
+        {
+          "list": [
+            "Hunk 0 removes the \"grep for an existing helper\" paragraph, with its `nonstd::optional` regex.",
+            "Hunk 1 allows the `…FromZoneMembership` source suffix, and allows a reserved value such as `RBondingType::UNKNOWN` in a `get*` result. It drops the reservation of `find*` for `Datastore::findFirst`, which does not exist.",
+            "Hunk 2 replaces the example with the real `getGroupUuid` doc, including the satellite note."
+          ]
+        }
+      ],
+      "slices": [
+        { "path": "components/sonos-topology/docs/queries.md", "hunks": "all" }
+      ]
+    },
+    {
+      "id": "datastore-tests",
+      "title": "Two gunits pin the publish rules and the snapshot isolation",
+      "covers": "datastore_update and datastore_concurrency",
+      "body": [
+        "`datastore_update` pins three rules. A new UUID publishes even when the lambda changes nothing. A change publishes a new snapshot pointer, and the old snapshot keeps its old value. Setting the same value again keeps the same snapshot pointer.",
+        "`datastore_concurrency` runs 2 writers and 4 readers. Each writer owns one UUID and makes 2000 updates. Each update sets `m_bootSeq` and `m_nodeProtoVersion` to the same value `n`. Each reader checks four things:",
+        {
+          "list": [
+            "No entry has `m_bootSeq != m_nodeProtoVersion`. A torn entry would mean a published entry was changed in place.",
+            "No UUID's `m_bootSeq` goes down between two snapshots.",
+            "The first snapshot it took still reads the seeded zeros at the end.",
+            "The final snapshot reads 2000 for both UUIDs."
+          ]
+        },
+        "Commit `84fcb32870f` added a barrier at lines 105-123. The last reader to take its first snapshot opens the gate for the writers. Before that commit, the writers could finish before any reader took a snapshot.",
+        "The test does not check that a reader saw more than one distinct snapshot, so on a fast machine it can pass with little interleaving. It checks each entry on its own, not an invariant across two entries. It is strongest under TSan, which the gunit README tells a reviewer to run."
+      ],
+      "slices": [
+        { "path": "components/sonos-topology/gunit/datastore_update_gtest.cxx", "hunks": "all" },
+        { "path": "components/sonos-topology/gunit/datastore_concurrency_gtest.cxx", "hunks": "all", "focus": { "side": "new", "from": 89, "to": 148 }, "note": "writers, the reader barrier, and the reader loop" },
+        { "path": "components/sonos-topology/gunit/datastore_test_common.h", "hunks": "all", "note": "the shared fixture: a StringPool, a Datastore over it, and two interned UUIDs" }
+      ]
+    },
+    {
+      "id": "snapshot-tests",
+      "title": "Each Snapshot read function has its own small gunit",
+      "covers": "the five snapshot_* tests",
+      "body": [
+        {
+          "list": [
+            "`snapshot_single_query`: an unknown UUID gives `nullopt` even when other entries exist. A ported legacy test reads several fields in one selector.",
+            "`snapshot_dual_query`: both entries arrive in argument order. Either UUID unknown gives `nullopt`. The same UUID twice gives the same entry twice; the caller must reject a self-pair.",
+            "`snapshot_find_any_matching`: it returns the match, or `nullopt`, and the predicate runs once when the first entry matches.",
+            "`snapshot_for_each`: it visits every entry exactly once.",
+            "`snapshot_has_any_matching`: it is true for one match. It is false for no match, for an unknown UUID with an always-true predicate, and for an empty set."
+          ]
+        },
+        "None of these files tests the `static_assert`s."
+      ],
+      "slices": [
+        { "path": "components/sonos-topology/gunit/snapshot_single_query_gtest.cxx", "hunks": "all" },
+        { "path": "components/sonos-topology/gunit/snapshot_dual_query_gtest.cxx", "hunks": "all" },
+        { "path": "components/sonos-topology/gunit/snapshot_find_any_matching_gtest.cxx", "hunks": "all" },
+        { "path": "components/sonos-topology/gunit/snapshot_for_each_gtest.cxx", "hunks": "all" },
+        { "path": "components/sonos-topology/gunit/snapshot_has_any_matching_gtest.cxx", "hunks": "all" }
+      ]
+    },
+    {
+      "id": "queries-tests",
+      "title": "queries_gtest tests the new functions, then the ported legacy tests",
+      "covers": "the 1311-line queries test",
+      "body": [
+        "The file comment at lines 3-6 states the rule. A function that only looks up one entry gets a test for its lookup and its unknown-UUID answer. A function that reads several entries gets a full test.",
+        "Lines 82-819 follow the header's groups. Lines 821-1311 are ported from the legacy `topology_datastore_gtest.cxx` and keep their legacy names, such as `findCoordinator`.",
+        "These tests pin the differences from legacy that the previous steps list:",
+        {
+          "list": [
+            "`GetGroupUuid` (lines 300-327): a satellite gets its primary's group, and a stranded satellite gets `nullopt`.",
+            "`findCoordinator` and `findCoordinatorAndGroupUUID` (lines 1016-1115): a satellite resolves to the primary's group.",
+            "`getNumberOfPlayersInGroup` (1117-1138): the port passes a group UUID.",
+            "`...FromZoneMembershipLeavesAPresentPlayerAlone` (1274-1293): any entry for the target suppresses the answer."
+          ]
+        },
+        "The `getHTAP` test checks only that a value is present. It does not check the inverted `!supportsSonosNet()` logic.",
+        "`fake_device_constants.h` gains the UUID, serial number and group ID constants that the legacy tests used, so the ported tests compile unchanged."
+      ],
+      "slices": [
+        { "path": "components/sonos-topology/gunit/queries_gtest.cxx", "hunks": "all", "focus": { "side": "new", "from": 300, "to": 327 }, "note": "GetGroupUuid pins the satellite behaviour" },
+        { "path": "components/sonos-topology/gunit/fake_device_constants.h", "hunks": "all" }
+      ]
+    },
+    {
+      "id": "entry-tests",
+      "title": "The Entry, EntryMutator, Features and bonding-type tests",
+      "covers": "the tests that go with steps 5 and 6",
+      "body": [
+        {
+          "list": [
+            "`entry_gtest` hunk 4 adds six `getBondingType` tests. One is marked as a known limitation: an area zone with a sub classifies as `BONDED_OTHER`. That pins the legacy answer. Check that it is the telemetry outcome you want. `STANDALONE` is tested in `queries_gtest`, not here.",
+            "`entry_mutator_gtest` adds `HasChangesAfterAFlaggedChange` and `ClassSetter`. `ClassSetter` checks that setting the default `Features` is a no-op, and that a real change sets the flag.",
+            "`features_gtest` checks that a copy compares equal and that a change to any one field compares unequal.",
+            "The bonding-type telemetry string test moves from the legacy gunit to `sonos-highlevel-utils`."
+          ]
+        }
+      ],
+      "slices": [
+        { "path": "components/sonos-topology/gunit/entry_gtest.cxx", "hunks": [4], "note": "the getBondingType cases" },
+        { "path": "components/sonos-topology/gunit/entry_mutator_gtest.cxx", "hunks": [1, 2] },
+        { "path": "components/sonos-model-info/gunit/features_gtest.cxx", "hunks": [1, 2] },
+        { "path": "components/sonos-highlevel-utils/gunit/bonding_type_gtest.cxx", "hunks": "all", "note": "moved from the legacy gunit" },
+        { "path": "all/oc/zone/zoneplayer/gunit/topology_datastore_gtest.cxx", "hunks": "all", "note": "the moved test, removed here" },
+        { "path": "components/sonos-topology/gunit/entry_gtest.cxx", "hunks": [0, 1, 2, 3], "note": "comment wording, an include, and #defines moved to fake_device_constants.h" },
+        { "path": "components/sonos-topology/gunit/entry_mutator_gtest.cxx", "hunks": [0], "note": "include" },
+        { "path": "components/sonos-model-info/gunit/features_gtest.cxx", "hunks": [0], "note": "includes" }
+      ]
+    },
+    {
+      "id": "perf",
+      "title": "A Google Benchmark binary times the public API",
+      "covers": "perf/, and how it is built and packaged",
+      "body": [
+        "`sonos_topology_perf` gives the numbers in the PR body. `Household(n)` seeds n players with production-size strings, for n = 1, 8 and 32. Each player is its own group coordinator.",
+        {
+          "list": [
+            "`datastore_perf.cxx` times a publishing update, a no-op update, `snapshot()`, and `snapshot()` from 1 to 4 threads.",
+            "`snapshot_perf.cxx` times each read function, with full scans for the no-match cases.",
+            "`queries_perf.cxx` times one simple query and each query that reads several entries."
+          ]
+        },
+        "Look at the build. The top-level `meson.build` adds `subdir('perf')` with no option and no cross-build guard, and `dependencies/meson.build` makes `benchmark` a hard dependency. So every build of the component, including a gunit build, compiles the binary and needs libbenchmark. `sonos-time` guards its benchmarks with `meson.is_cross_build()`. The recipe adds `googlebenchmark` to `DEPENDS`, installs the binary to `/opt/tools/bin`, and packages it as `sonos-topology-tools`, which no image installs.",
+        "At 1 player the household's first and last UUIDs are the same, so the two-UUID benchmarks compare a player with itself at that size."
+      ],
+      "slices": [
+        { "path": "components/sonos-topology/perf/household.cxx", "hunks": "all" },
+        { "path": "components/sonos-topology/perf/household.h", "hunks": "all" },
+        { "path": "components/sonos-topology/perf/datastore_perf.cxx", "hunks": "all" },
+        { "path": "components/sonos-topology/perf/snapshot_perf.cxx", "hunks": "all" },
+        { "path": "components/sonos-topology/perf/queries_perf.cxx", "hunks": "all" },
+        { "path": "components/sonos-topology/perf/main.cxx", "hunks": "all", "note": "BENCHMARK_MAIN()" },
+        { "path": "components/sonos-topology/perf/meson.build", "hunks": "all", "note": "install_dir /opt/tools/bin" },
+        { "path": "components/sonos-topology/meson.build", "hunks": "all", "note": "subdir('perf'), unguarded" },
+        { "path": "components/sonos-topology/dependencies/meson.build", "hunks": "all", "note": "sonos_concurrency_dep, and benchmark as a hard dependency" },
+        { "path": "platforms/yocto/meta-sonos-prop/recipes-core/sonos-topology/sonos-topology.bb", "hunks": "all", "note": "googlebenchmark in DEPENDS; the -tools package" }
+      ]
+    },
+    {
+      "id": "the-rest",
+      "title": "The rest",
+      "covers": "build lists and documentation",
+      "body": [
+        "Nothing below changes behaviour. It is here so the walkthrough covers the whole diff."
+      ],
+      "slices": [
+        { "path": "components/sonos-topology/src/meson.build", "hunks": "all", "note": "adds the three sources, and sonos_concurrency_dep to the library and to topology_dep" },
+        { "path": "components/sonos-topology/include/sonos/topology/meson.build", "hunks": "all", "note": "installs datastore.h, queries.h and snapshot.h" },
+        { "path": "components/sonos-topology/gunit/meson.build", "hunks": "all", "note": "registers the 8 new gunits" },
+        { "path": "components/sonos-highlevel-utils/gunit/meson.build", "hunks": "all", "note": "registers bonding_type_gtest" },
+        { "path": "components/sonos-highlevel-utils/include/sonos/highlevel-utils/meson.build", "hunks": "all", "note": "installs bonding_type.h" },
+        { "path": "components/sonos-highlevel-utils/src/meson.build", "hunks": "all", "note": "builds bonding_type.cxx" },
+        { "path": "components/sonos-topology/README.md", "hunks": "all", "note": "the layering text describes Datastore, Snapshot and queries; a new Performance section" },
+        { "path": "components/sonos-topology/gunit/README.md", "hunks": "all", "note": "every setter is generated; how to seed and run the datastore gunits, and the TSan command" },
+        { "path": "components/sonos-topology/AGENTS.md", "hunks": "all", "note": "\"Queries\" becomes \"the queries functions\"" }
+      ]
+    }
+  ]
+}

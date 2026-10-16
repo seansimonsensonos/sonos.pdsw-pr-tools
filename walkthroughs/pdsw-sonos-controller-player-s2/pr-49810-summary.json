@@ -1,0 +1,442 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 49810,
+  "title": "SWPBL-275244: Add the topology Datastore, Snapshot and queries",
+  "author": "NicholasManiskassonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/49810",
+  "baseRef": "feature/topology_discovery",
+  "headRef": "SWPBL-275244_topology_datastore_queries",
+  "baseSha": "a54e4b3bf31de6e895ac022c2e58b42d201527c9",
+  "headSha": "7d55e6927be40396ae15d1c4e30e7c11e9aa3e08",
+  "changedFiles": 53,
+  "fetchedFiles": 53,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "all/oc/zone/common/topology/topology_datastore.cxx",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 23,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/topology/topology_datastore.h",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 20,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gunit/topology_datastore_gtest.cxx",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 13,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/zp.cxx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-highlevel-utils/gunit/bonding_type_gtest.cxx",
+      "status": "added",
+      "additions": 18,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-highlevel-utils/gunit/meson.build",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-highlevel-utils/include/sonos/highlevel-utils/bonding_type.h",
+      "status": "added",
+      "additions": 21,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-highlevel-utils/include/sonos/highlevel-utils/meson.build",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-highlevel-utils/src/bonding_type.cxx",
+      "status": "added",
+      "additions": 26,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-highlevel-utils/src/meson.build",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-model-info/gunit/features_gtest.cxx",
+      "status": "modified",
+      "additions": 77,
+      "deletions": 0,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-model-info/include/sonos/model-info/features.h",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-model-info/src/features.cxx",
+      "status": "modified",
+      "additions": 20,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/AGENTS.md",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 3,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/README.md",
+      "status": "modified",
+      "additions": 42,
+      "deletions": 15,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/dependencies/meson.build",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/docs/queries.md",
+      "status": "modified",
+      "additions": 20,
+      "deletions": 28,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/gunit/README.md",
+      "status": "modified",
+      "additions": 20,
+      "deletions": 4,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/gunit/datastore_concurrency_gtest.cxx",
+      "status": "added",
+      "additions": 175,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/gunit/datastore_test_common.h",
+      "status": "added",
+      "additions": 32,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/gunit/datastore_update_gtest.cxx",
+      "status": "added",
+      "additions": 83,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/gunit/entry_gtest.cxx",
+      "status": "modified",
+      "additions": 79,
+      "deletions": 6,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/gunit/entry_mutator_gtest.cxx",
+      "status": "modified",
+      "additions": 42,
+      "deletions": 0,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/gunit/fake_device_constants.h",
+      "status": "modified",
+      "additions": 14,
+      "deletions": 2,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/gunit/meson.build",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/gunit/queries_gtest.cxx",
+      "status": "added",
+      "additions": 1311,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/gunit/snapshot_dual_query_gtest.cxx",
+      "status": "added",
+      "additions": 67,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/gunit/snapshot_find_any_matching_gtest.cxx",
+      "status": "added",
+      "additions": 68,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/gunit/snapshot_for_each_gtest.cxx",
+      "status": "added",
+      "additions": 41,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/gunit/snapshot_has_any_matching_gtest.cxx",
+      "status": "added",
+      "additions": 58,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/gunit/snapshot_single_query_gtest.cxx",
+      "status": "added",
+      "additions": 60,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/include/sonos/topology/datastore.h",
+      "status": "added",
+      "additions": 127,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/include/sonos/topology/entry.h.in",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/include/sonos/topology/meson.build",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/include/sonos/topology/queries.h",
+      "status": "added",
+      "additions": 701,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/include/sonos/topology/snapshot.h",
+      "status": "added",
+      "additions": 265,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/meson.build",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/perf/datastore_perf.cxx",
+      "status": "added",
+      "additions": 80,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/perf/household.cxx",
+      "status": "added",
+      "additions": 117,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/perf/household.h",
+      "status": "added",
+      "additions": 55,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/perf/main.cxx",
+      "status": "added",
+      "additions": 5,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/perf/meson.build",
+      "status": "added",
+      "additions": 18,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/perf/queries_perf.cxx",
+      "status": "added",
+      "additions": 123,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/perf/snapshot_perf.cxx",
+      "status": "added",
+      "additions": 117,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/src/datastore.cxx",
+      "status": "added",
+      "additions": 62,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/src/entry.cxx",
+      "status": "modified",
+      "additions": 24,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/src/entry_mutator.cxx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 14,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/src/meson.build",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/src/queries.cxx",
+      "status": "added",
+      "additions": 635,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/src/snapshot.cxx",
+      "status": "added",
+      "additions": 29,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/src/topology_datastore_codegen.py",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 13,
+      "hunks": 7,
+      "hasPatch": true
+    },
+    {
+      "filename": "components/sonos-topology/src/topology_datastore_fields.toml",
+      "status": "modified",
+      "additions": 11,
+      "deletions": 6,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "platforms/yocto/meta-sonos-prop/recipes-core/sonos-topology/sonos-topology.bb",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    }
+  ]
+}

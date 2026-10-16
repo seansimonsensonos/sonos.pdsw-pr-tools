@@ -1,5 +1,19 @@
 [
   {
+    "pr": 49810,
+    "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+    "title": "SWPBL-275244: Add the topology Datastore, Snapshot and queries",
+    "author": "NicholasManiskassonos",
+    "baseRef": "feature/topology_discovery",
+    "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/49810",
+    "generated": "2026-10-16T12:00:00Z",
+    "steps": 15,
+    "page": "pdsw-sonos-controller-player-s2/pr-49810.html",
+    "files": 53,
+    "additions": 4707,
+    "deletions": 147
+  },
+  {
     "pr": 601,
     "repo": "Sonos-Inc/player-connect-swift",
     "title": "PMA-35069: [CloudControl]: 3/4 Opening cloud connections on the shared socket, with integration seams",

@@ -1,0 +1,1106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>PR Professor</title>
+<style>
+:root {
+  --surface: #fcfcfb;
+  --plane: #f9f9f7;
+  --ink: #0b0b0b;
+  --ink2: #52514e;
+  --muted: #898781;
+  --rule: #e4e3de;
+  --grid: #e1e0d9;
+  --good: #0ca30c;
+  --warning: #fab219;
+  --serious: #ec835a;
+  --critical: #d03b3b;
+  --serious-ink: #a4451c;
+  --critical-ink: #a52a2a;
+  --accent: #2563a8;
+  --add-bg: #e6ffec;
+  --add-gutter: #ccffd8;
+  --add-ink: #0a5c1f;
+  --del-bg: #ffebe9;
+  --del-gutter: #ffd7d5;
+  --del-ink: #82071e;
+  --hunk-bg: #eef3f9;
+  --hunk-ink: #52514e;
+  --focus-bar: #d9a300;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --surface: #1a1a19;
+    --plane: #0d0d0d;
+    --ink: #ffffff;
+    --ink2: #c3c2b7;
+    --muted: #898781;
+    --rule: #302f2c;
+    --grid: #2c2c2a;
+    --serious-ink: #ec835a;
+    --critical-ink: #f07575;
+    --accent: #7fb0e8;
+    --add-bg: #12261c;
+    --add-gutter: #1b4523;
+    --add-ink: #7ee787;
+    --del-bg: #2b1416;
+    --del-gutter: #5a1d21;
+    --del-ink: #ff9b95;
+    --hunk-bg: #1d2430;
+    --hunk-ink: #a9a8a2;
+    --focus-bar: #b08800;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--plane);
+  color: var(--ink);
+  font: 14px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); }
+code, .mono, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.hidden { display: none !important; }
+
+/* ---------------------------------------------------------------- chrome */
+.top {
+  position: sticky; top: 0; z-index: 30;
+  background: var(--surface);
+  border-bottom: 1px solid var(--rule);
+  padding: 10px 20px;
+}
+.topline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; max-width: 1400px; margin: 0 auto; }
+h1 { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+h1 .prno { color: var(--muted); font-weight: 400; }
+/* The ticket key and the PR number are links, but the heading should still read as a
+   heading: they take its colour and only underline on hover or keyboard focus. */
+h1 a { color: inherit; text-decoration: none; }
+h1 a:hover, h1 a:focus-visible { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.sub { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.spacer { flex: 1 1 auto; }
+button, select, input {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 6px; padding: 3px 9px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid var(--rule); border-radius: 999px; padding: 1px 9px;
+  font-size: 12px; color: var(--ink2); background: var(--surface); white-space: nowrap;
+}
+.chip.add { color: var(--add-ink); }
+.chip.del { color: var(--del-ink); }
+.bar { height: 3px; background: var(--grid); border-radius: 2px; overflow: hidden; max-width: 1400px; margin: 8px auto 0; }
+.bar > i { display: block; height: 100%; background: var(--good); width: 0; transition: width 0.2s; }
+
+/* ---------------------------------------------------------------- layout */
+.shell { display: grid; grid-template-columns: 268px minmax(0, 1fr); gap: 28px; max-width: 1400px; margin: 0 auto; padding: 20px; }
+@media (max-width: 900px) { .shell { grid-template-columns: minmax(0, 1fr); gap: 12px; } .rail { position: static !important; max-height: none !important; } .card > .fh { position: static; } }
+
+.rail { position: sticky; top: calc(var(--topH, 62px) + 14px); align-self: start; max-height: calc(100vh - var(--topH, 62px) - 34px); overflow: auto; font-size: 13px; }
+.rail h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+.rail ol { list-style: none; margin: 0 0 16px; padding: 0; counter-reset: step; }
+.rail li { counter-increment: step; }
+.rail a.st {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px;
+  padding: 5px 8px; border-radius: 6px; color: var(--ink2); text-decoration: none; border-left: 2px solid transparent;
+}
+.rail a.st:hover { background: var(--surface); }
+.rail a.st.on { background: var(--surface); border-left-color: var(--accent); color: var(--ink); font-weight: 500; }
+.rail a.st .n { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.rail a.st.done .n::after { content: "✓"; color: var(--good); }
+.rail a.st.done .n i { display: none; }
+.rail .files { color: var(--muted); font-size: 11.5px; margin: 1px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jump { width: 100%; margin-bottom: 14px; }
+
+/* ---------------------------------------------------------------- panels */
+.panel, .card { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
+.panel { padding: 14px 16px; margin-bottom: 14px; }
+.panel h2 { font-size: 14px; margin: 0 0 8px; }
+.note { border-left: 3px solid var(--accent); padding: 8px 12px; background: var(--surface); border-radius: 0 6px 6px 0; color: var(--ink2); margin: 12px 0; }
+.err { border-left-color: var(--critical); color: var(--critical-ink); }
+.warn { border-left-color: var(--warning); }
+.foot { color: var(--muted); font-size: 12px; border-top: 1px solid var(--rule); margin-top: 24px; padding: 12px 0 40px; }
+pre.cmd { position: relative; background: var(--plane); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; margin: 8px 0; overflow-x: auto; }
+pre.cmd button { position: absolute; right: 6px; top: 6px; }
+
+/* ---------------------------------------------------------------- step */
+.stephead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.stepno { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+h2.title { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; margin: 2px 0 0; }
+.covers { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+.prose p, .prose ul, .prose h3, .prose > .note, .prose pre { max-width: 76ch; }
+.prose p { margin: 12px 0; }
+.prose ul { margin: 12px 0; padding-left: 22px; }
+.prose li { margin: 4px 0; }
+.prose h3 { font-size: 14.5px; margin: 20px 0 6px; }
+.prose pre { background: var(--plane); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; overflow-x: auto; font-size: 12.5px; }
+.prose code { background: var(--plane); border: 1px solid var(--rule); border-radius: 4px; padding: 0 3px; font-size: 12.5px; }
+.prose pre code { background: none; border: 0; padding: 0; }
+dl.gloss { margin: 12px 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; max-width: 76ch; }
+dl.gloss dt { font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+dl.gloss dd { margin: 0; color: var(--ink2); }
+.diagram { margin: 16px 0; overflow-x: auto; }
+.diagram svg { max-width: 100%; height: auto; }
+.diagram .d-box { fill: var(--surface); stroke: var(--rule); }
+.diagram .d-add { fill: var(--add-bg); stroke: var(--add-ink); }
+.diagram .d-del { fill: var(--del-bg); stroke: var(--del-ink); }
+.diagram .d-rule { stroke: var(--rule); fill: none; }
+.diagram .d-arrow { stroke: var(--muted); fill: none; }
+.diagram .d-head { fill: var(--ink2); }
+.diagram .d-label { fill: var(--ink); font: 600 12px ui-sans-serif, system-ui, sans-serif; }
+.diagram .d-sub { fill: var(--muted); font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.diagram .d-cap { fill: var(--ink2); font: 600 11px ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.06em; }
+.nav { display: flex; gap: 8px; align-items: center; margin: 18px 0 0; flex-wrap: wrap; }
+table.map { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 12px 0; }
+table.map th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--rule); padding: 4px 8px 4px 0; }
+table.map td { padding: 3px 8px 3px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+table.map td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.map td code { overflow-wrap: anywhere; }
+table.map td.step { min-width: 190px; }
+table.map .sub { white-space: normal; }
+
+/* ---------------------------------------------------------------- diff */
+.card { margin: 18px 0; overflow: hidden; overflow: clip; }
+.card > .fh {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 7px 10px; background: var(--plane); border-bottom: 1px solid var(--rule);
+  position: sticky; top: calc(var(--topH, 62px) + 2px); z-index: 5;
+}
+.fh .path { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; min-width: 0; overflow-wrap: anywhere; }
+.fh .path .dir { color: var(--muted); }
+.fh .path b { font-weight: 600; }
+.fh details { position: relative; }
+.fh summary { list-style: none; cursor: pointer; border: 1px solid var(--rule); border-radius: 6px; padding: 1px 8px; font-size: 13px; background: var(--surface); color: var(--ink2); }
+.fh summary::-webkit-details-marker { display: none; }
+.fh details[open] > .menu { display: block; }
+.fh .menu {
+  display: none; position: absolute; right: 0; top: 26px; z-index: 20; min-width: 232px;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 5px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+.fh .menu a, .fh .menu button {
+  display: block; width: 100%; text-align: left; padding: 5px 8px; font-size: 13px;
+  color: var(--ink); text-decoration: none; border: 0; background: none; border-radius: 5px;
+}
+.fh .menu a:hover, .fh .menu button:hover { background: var(--plane); }
+.fh .menu hr { border: 0; border-top: 1px solid var(--rule); margin: 4px 2px; }
+.slicenote { padding: 8px 10px; color: var(--ink2); font-size: 13px; border-bottom: 1px solid var(--rule); background: var(--surface); }
+
+table.diff { width: 100%; border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; }
+table.diff td { padding: 0; vertical-align: top; }
+td.ln {
+  width: 1%; min-width: 44px; text-align: right; padding: 0 8px; user-select: none;
+  color: var(--muted); background: var(--plane); border-right: 1px solid var(--grid);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+td.ln a { color: inherit; text-decoration: none; display: block; }
+td.ln a:hover { color: var(--accent); text-decoration: underline; }
+td.tx { padding: 0 10px 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid transparent; }
+tr.add td.tx { background: var(--add-bg); }
+tr.add td.ln { background: var(--add-gutter); color: var(--add-ink); }
+tr.del td.tx { background: var(--del-bg); }
+tr.del td.ln { background: var(--del-gutter); color: var(--del-ink); }
+tr.focus td.tx { border-left-color: var(--focus-bar); }
+tr.hunk td { background: var(--hunk-bg); color: var(--hunk-ink); font-size: 11.5px; padding: 2px 10px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+tr.hunk .sect { color: var(--muted); }
+tr.gap td { background: var(--plane); border-top: 1px solid var(--grid); border-bottom: 1px solid var(--grid); }
+tr.gap button { border: 0; background: none; color: var(--accent); font-size: 11.5px; padding: 2px 10px; width: 100%; text-align: left; font-family: inherit; }
+tr.nonl td { color: var(--muted); font-style: italic; font-size: 11px; padding: 1px 10px; }
+tr.omit td { color: var(--muted); font-size: 11.5px; padding: 2px 10px; background: var(--plane); }
+.pane { padding: 14px 12px; color: var(--ink2); font-size: 13px; }
+.pane .why { color: var(--muted); font-size: 12px; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="topline">
+    <h1><span id="hTitle">PR Professor</span> <span class="prno" id="hPr"></span></h1>
+    <div class="spacer"></div>
+    <span class="chip hidden" id="cState"></span>
+    <span class="chip hidden" id="cChurn"></span>
+    <a class="chip hidden" id="cRepo" target="_blank" rel="noopener"></a>
+    <button id="tokenBtn">Token…</button>
+    <a class="chip" href="../index.html">All walkthroughs</a>
+  </div>
+  <div class="bar"><i id="progBar"></i></div>
+</div>
+
+<div class="shell">
+  <nav class="rail" id="rail"></nav>
+
+  <main id="main">
+    <div class="panel hidden" id="drift"></div>
+    <div class="panel hidden" id="err"></div>
+
+    <div class="panel hidden" id="tokenPanel">
+      <h2>One-time setup</h2>
+      <p>
+        This page reads the GitHub API directly from your browser, so it needs a token of
+        your own. Nothing is stored on a server — the token stays in this browser's
+        <code>localStorage</code>, and the page can only ever show you what you can already
+        see on GitHub. It is the same token the PR dashboards use.
+      </p>
+      <p>If you have the <code>gh</code> CLI set up, this is the whole thing — run it, then paste the output below:</p>
+      <pre class="cmd"><code>gh auth token</code><button id="copyCmd">Copy</button></pre>
+      <p class="sub">A classic token needs the <code>repo</code> scope. A fine-grained token needs this repository granted, with Contents and Pull requests set to Read.</p>
+      <div class="nav">
+        <input type="password" id="tokenInput" placeholder="ghp_… / github_pat_…" autocomplete="off" spellcheck="false" style="width:min(340px,100%)">
+        <button id="tokenSave" class="primary">Save</button>
+        <button id="tokenClear">Clear</button>
+        <span class="sub" id="tokenState"></span>
+      </div>
+    </div>
+
+    <div id="step"></div>
+    <div class="foot" id="foot"></div>
+  </main>
+</div>
+
+<script>
+"use strict";
+
+/* The walkthrough is injected at publish time by scripts/inject.py. */
+const WALKTHROUGH = {"schema":1,"repo":"Sonos-Inc/pdsw-sonos-controller-player-s2","pr":49810,"title":"SWPBL-275244: Add the topology Datastore, Snapshot and queries","author":"NicholasManiskassonos","url":"https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/49810","baseRef":"feature/topology_discovery","headRef":"SWPBL-275244_topology_datastore_queries","baseSha":"a54e4b3bf31de6e895ac022c2e58b42d201527c9","headSha":"7d55e6927be40396ae15d1c4e30e7c11e9aa3e08","changedFiles":53,"generated":"2026-10-16T12:00:00Z","steps":[{"id":"overview","title":"A copy-on-write datastore for sonos-topology, and the questions it answers","covers":"what the PR adds on top of #49647, and in what order to read it","body":["PR #49647 added `Entry` and `EntryMutator` to the new `sonos-topology` component. This PR adds the store that holds those entries, and the read API on top of it. Nothing in the image uses the component yet. The recipe builds only with `sober`.","The legacy `TopologyDatastore` guards every read and write with one mutex, `RTopologyImpl::m_mutex`. The new `Datastore` does not lock readers. A writer copies the entry it changes, changes the copy, and publishes a new immutable `Snapshot`. A reader takes the current snapshot with one atomic load, and then reads it with no lock for as long as it holds it.",{"svg":"<svg viewBox=\"0 0 760 300\" role=\"img\" aria-label=\"After update(B): Snapshot 1 still points at entries A, B and C and a reader still holds it. Snapshot 2, now current, shares A and C and points at the new copy B prime.\"><defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path class=\"d-head\" d=\"M0 0 L10 5 L0 10 z\"/><\/marker><\/defs><text class=\"d-cap\" x=\"10\" y=\"16\">AFTER update(B)<\/text><rect class=\"d-box\" x=\"10\" y=\"30\" width=\"180\" height=\"80\" rx=\"5\"/><text class=\"d-label\" x=\"20\" y=\"52\">Datastore<\/text><text class=\"d-sub\" x=\"20\" y=\"74\">m_writeMutex (writers)<\/text><text class=\"d-sub\" x=\"20\" y=\"94\">m_spSnapshot<\/text><rect class=\"d-box\" x=\"10\" y=\"140\" width=\"180\" height=\"44\" rx=\"5\"/><text class=\"d-label\" x=\"20\" y=\"160\">Reader R1<\/text><text class=\"d-sub\" x=\"20\" y=\"176\">took snapshot before<\/text><rect class=\"d-box\" x=\"10\" y=\"210\" width=\"180\" height=\"44\" rx=\"5\"/><text class=\"d-label\" x=\"20\" y=\"230\">Reader R2<\/text><text class=\"d-sub\" x=\"20\" y=\"246\">snapshot() after<\/text><rect class=\"d-box\" x=\"260\" y=\"40\" width=\"200\" height=\"70\" rx=\"5\"/><text class=\"d-label\" x=\"272\" y=\"62\">Snapshot 1<\/text><text class=\"d-sub\" x=\"272\" y=\"82\">index: A, B, C<\/text><text class=\"d-sub\" x=\"272\" y=\"100\">replaced, still held<\/text><rect class=\"d-add\" x=\"260\" y=\"170\" width=\"200\" height=\"70\" rx=\"5\"/><text class=\"d-label\" x=\"272\" y=\"192\">Snapshot 2 (current)<\/text><text class=\"d-sub\" x=\"272\" y=\"212\">index: A, B', C<\/text><text class=\"d-sub\" x=\"272\" y=\"230\">index copied, B replaced<\/text><rect class=\"d-box\" x=\"590\" y=\"30\" width=\"150\" height=\"34\" rx=\"5\"/><text class=\"d-label\" x=\"602\" y=\"52\">Entry A<\/text><rect class=\"d-box\" x=\"590\" y=\"80\" width=\"150\" height=\"34\" rx=\"5\"/><text class=\"d-label\" x=\"602\" y=\"102\">Entry B<\/text><rect class=\"d-box\" x=\"590\" y=\"130\" width=\"150\" height=\"34\" rx=\"5\"/><text class=\"d-label\" x=\"602\" y=\"152\">Entry C<\/text><rect class=\"d-add\" x=\"590\" y=\"200\" width=\"150\" height=\"34\" rx=\"5\"/><text class=\"d-label\" x=\"602\" y=\"222\">Entry B' (copy)<\/text><path class=\"d-arrow\" d=\"M190 94 L256 196\" marker-end=\"url(#ah)\"/><path class=\"d-arrow\" d=\"M190 162 L256 92\" marker-end=\"url(#ah)\"/><path class=\"d-arrow\" d=\"M190 232 L256 222\" marker-end=\"url(#ah)\"/><path class=\"d-arrow\" d=\"M460 58 L586 47\" marker-end=\"url(#ah)\"/><path class=\"d-arrow\" d=\"M460 75 L586 97\" marker-end=\"url(#ah)\"/><path class=\"d-arrow\" d=\"M460 92 L586 147\" marker-end=\"url(#ah)\"/><path class=\"d-arrow\" d=\"M460 182 L586 54\" marker-end=\"url(#ah)\"/><path class=\"d-arrow\" d=\"M460 198 L586 154\" marker-end=\"url(#ah)\"/><path class=\"d-arrow\" d=\"M460 215 L586 217\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"10\" y=\"288\">update(B): copy B, change the copy, copy the index, atomic_store the new snapshot<\/text><\/svg>"},"The PR has four parts:",{"list":["**The store.** `Datastore` with `update()` and `snapshot()`, and `Snapshot` with four generic read functions.","**Change detection.** `EntryMutator::hasChanges()`, a generated `setFeatures()`, and `Features::operator==`, so that `update()` publishes only a real change.","**Bonding type.** `RBondingType` moves to `sonos-highlevel-utils`, and `Entry` gains `getBondingType()`.","**The questions.** 77 free functions in `sonos::topology::queries`, each one over a `const Snapshot&`."]},"The player lifecycle (discovery, vanish, quarantine, timeouts) is not in this PR. The PR body says that work publishes only valid players, so the queries here assume that every entry is a valid player. Keep that in mind where a query differs from legacy.",{"glossary":[{"term":"Entry","def":"One player's state, about 10 KB on apollo. Added in #49647. A published `Entry` never changes."},{"term":"EntryMutator","def":"The only writer of an `Entry`. Each generated setter compares, assigns, and sets a `ChangeFlag` bit when the value changed."},{"term":"Datastore","def":"Owns the current snapshot and the write mutex. `update(uuid, source, fn)` is the only write path."},{"term":"Snapshot","def":"An immutable index from UUID to `shared_ptr<const Entry>`. Readers hold it through `shared_ptr<const Snapshot>`."},{"term":"selector","def":"A lambda that a `Snapshot` read function calls with `const Entry&`. Its return value is copied into a `std::optional`."},{"term":"queries","def":"Free functions that wrap the `Snapshot` read API to answer one common question, for example `isHTPrimary`."},{"term":"RBondingType","def":"The classification of a player: standalone, stereo pair, area zone, HT primary, HT satellite, bonded other or unknown. Its strings are a telemetry schema."},{"term":"HT satellite","def":"A surround or sub in a home theater set. It does not subscribe to GM events, so its group comes from its HT primary."}]},{"steplist":true},{"filemap":true}],"slices":[]},{"id":"datastore-interface","title":"Datastore has one write call and one read call","covers":"the public header a caller sees first","body":["`Datastore` has two public calls. `update(uuid, source, fn)` runs `fn(EntryMutator&)` against a copy of the player's entry, while the write mutex is held. `snapshot()` returns the current `shared_ptr<const Snapshot>`.","`update()` is a template, but its body is three lines. It converts the caller's lambda into a captureless trampoline, `ApplyFn`, and passes the lambda as a `const void*` to the out-of-line `applyUpdate()`. The lock, the copy and the publish then compile once, not once per lambda. Commit `c22cd969a33` made this change.","Read the comment on `m_spSnapshot` at lines 96-109. It is the contract for the whole design. It says that a published snapshot or entry never changes, and that the writer reads the member directly because no other thread stores it.","Two constraints are in the doc comments, and the code does not enforce them:",{"list":["`fn` must not call the write API again. `m_writeMutex` is not recursive, so a nested `update()` deadlocks.","Every UUID must be interned in the `Datastore`'s `StringPool`. `SharedString` equality compares pool addresses, so a UUID from another pool never matches."]},"The pool comment at lines 29-32 requires the pool to outlive the `Datastore`. A `Snapshot` can outlive the `Datastore`, and its entries hold `SharedString`s from the pool. The comment does not say that the pool must also outlive every held snapshot. This is open. It matters when the component gets an owner in anacapa."],"slices":[{"path":"components/sonos-topology/include/sonos/topology/datastore.h","hunks":"all","focus":{"side":"new","from":96,"to":124},"note":"the m_spSnapshot contract, then the update() trampoline"}]},{"id":"snapshot-api","title":"Snapshot reads one moment through four generic functions","covers":"the read API that every query is built on","body":["A `Snapshot` holds `const Index m_index`, an `unordered_map<SharedString, shared_ptr<const Entry>>`. It is not copyable. Its lookup, `findEntry()`, is private, and `Datastore` is a friend so that it can build the next snapshot.","The public read functions are templates in the header (lines 171-262):",{"list":["`query(uuid, selector)` returns `std::optional<T>`, where `T` is the decayed return type of the selector. It is `nullopt` when the UUID has no entry.","`query(uuidA, uuidB, selector)` calls the selector with both entries. It returns `nullopt` unless both entries exist.","`forEach(fn)` calls `fn(uuid, entry)` for every entry, in `unordered_map` order.","`findAnyMatching(predicate, selector)` uses `std::find_if`, so it stops at the first match. Which entry is first is unspecified.","`hasAnyMatching(uuids, predicate)` checks a `std::set` of UUIDs and skips a UUID with no entry."]},"The PR body says that no reference to an entry escapes a read. The guards are `static_assert`s: the selector must not be a member pointer, and its result must not be a raw pointer. `std::decay_t` turns a selector that returns `T&` into a copy of `T`. These guards stop the common mistakes, but not all of them:",{"list":["A selector that returns `std::string_view`, `std::reference_wrapper<const Entry>` or a struct with a pointer still compiles.","`forEach` and every predicate get `const Entry&` with no guard. A lambda can capture a pointer to the entry.","No compile-fail test pins the `static_assert`s."]},"The class comment at lines 34-36 also says: do not keep a snapshot across a wait. A held snapshot keeps every entry it points at alive, and it never sees a later write, including the holder's own."],"slices":[{"path":"components/sonos-topology/include/sonos/topology/snapshot.h","hunks":"all","focus":{"side":"new","from":171,"to":249},"note":"the template bodies and their static_asserts"},{"path":"components/sonos-topology/src/snapshot.cxx","hunks":"all","note":"the constructor moves the index in; findEntry() is one map lookup"}]},{"id":"update-mechanism","title":"update() copies the entry, copies the index, and publishes with atomic_store","covers":"the 35 lines that carry the concurrency design","body":["`applyUpdate()` (lines 27-43) does the whole write under `m_writeMutex`:",{"list":["It finds the stored entry in the current snapshot.","It copies the entry into `next`, or builds a new `Entry(m_pool, uuid)` for a new UUID.","It runs the caller's lambda on an `EntryMutator` over `next`.","It publishes only `if (bIsNew || mutator.hasChanges())`."]},"`publishSnapshotLocked()` (lines 45-54) copies the whole index by value. The copy shares every other entry through its `shared_ptr`. It replaces the one entry with `insert_or_assign`, and stores the new snapshot with `std::atomic_store`. `snapshot()` reads with `std::atomic_load`.","Look closely at three things here.","**The atomics.** `m_spSnapshot` is a plain `std::shared_ptr`, accessed through the C++11 free functions `std::atomic_load` and `std::atomic_store`. C++20 deprecates these functions in favour of `std::atomic<std::shared_ptr>`. libstdc++ implements them with a small pool of internal mutexes (from the libstdc++ source, not from this repo). So a reader never waits on `m_writeMutex`, but it can take a short internal lock. That fits the PR's numbers: 203 ns per `snapshot()` on one thread, and about 400 ns with 2 or 4 threads.","**The plain reads.** The writer reads `m_spSnapshot` directly at lines 33 and 50, while readers call `atomic_load` at the same time. Both are reads, and the only store happens under the same mutex. The comment in the header documents this. The PR reports a clean TSan run of the gunits.","**The cost.** Every update copies the entry, about 10 KB, even when it publishes nothing. The PR measures 3.3 µs for a no-op update. Every publish also copies the index, one node per player, which is why a publishing update grows from 10.9 µs at 1 player to 21.9 µs at 32. SWPBL-276879 moves these allocations into a pool.","A new UUID always publishes, even when the lambda sets nothing. This is intended: `datastore_update` pins it. Nothing in this PR removes an entry."],"slices":[{"path":"components/sonos-topology/src/datastore.cxx","hunks":"all","focus":{"side":"new","from":27,"to":59}}]},{"id":"change-detection","title":"setFeatures() becomes a generated setter, so update() can see a features change","covers":"hasChanges(), the features field in the TOML, and Features::operator==","body":["`update()` decides to publish from `EntryMutator::hasChanges()`, which is `m_changes.any()` (codegen hunks 3 and 6). That only works if every setter sets a `ChangeFlag`. The old hand-written `setFeatures()` assigned the struct with no flag, so a features change alone would never publish.","The fix moves `setFeatures()` into the generator:",{"list":["The TOML gives the features field a `key` and a `label` (fields.toml hunk 2). A field with a `key` gets a setter and a `ChangeFlag`. It has no `json_method`, so it still has no `dump()` line.","`log_values = false` makes the setter log only \"features changed\", not the struct.","`_setter_param_type` takes `sonos::model::Features` by `const&` (codegen hunk 1).","The hand-written setter and its declaration are deleted (entry_mutator.cxx hunk 2, codegen hunk 4)."]},"The generated setter compares with `!=`, so `Features` gets `operator==` and `operator!=`. They compare every field that `copyFrom()` copies, with `strcmp` on the four char arrays. Check that list against `copyFrom()`. Nothing in the build ties the two together. The new `anyFieldDifferenceComparesUnequal` test covers each field only if someone adds a lambda to `makeFieldChanges()` for a new field.","Features is the last field with a `key` in the TOML, so the existing `ChangeFlag` values do not move. `NUM_TOPOLOGY_FIELDS` grows by one."],"slices":[{"path":"components/sonos-topology/src/topology_datastore_codegen.py","hunks":[1,3,4,6],"note":"the const& parameter, hasChanges(), and the deleted hand declaration"},{"path":"components/sonos-topology/src/topology_datastore_fields.toml","hunks":[0,2],"note":"features gains a key; the comment says what a key-only field gets"},{"path":"components/sonos-topology/src/entry_mutator.cxx","hunks":"all","note":"the hand-written setFeatures() and its include go"},{"path":"components/sonos-model-info/include/sonos/model-info/features.h","hunks":"all"},{"path":"components/sonos-model-info/src/features.cxx","hunks":"all","note":"compare this field list with copyFrom()"}]},{"id":"bonding-type","title":"RBondingType moves to sonos-highlevel-utils, and Entry classifies itself","covers":"one enum shared by both datastores","body":["`RBondingType` and `bondingTypeToString()` move verbatim from the legacy `topology_datastore.h` into `sonos-highlevel-utils`. They stay in the global namespace. The legacy header now includes the new one, so legacy callers compile unchanged. `zp.cxx` adds a direct include because it calls `bondingTypeToString()` for `PlayerConfigReport`.","`Entry::getBondingType()` (entry.cxx lines 61-82) uses the same order of checks as the legacy `TopologyDatastore::getBondingType()`: HT primary, HT satellite, standalone, stereo pair, area zone, and otherwise bonded-other.","One difference: the `Entry` version never returns `UNKNOWN`. The wrapper `queries::getBondingType()` returns `UNKNOWN` when the UUID has no entry. Legacy also returned `UNKNOWN` when its validity check failed for a player that is in the list. That case cannot happen here only if the lifecycle PR publishes valid players only, as the PR body says.","The TOML adds `bonding_type.h` to `method_signature_headers`, so the generated `entry.h` can declare the new return type."],"slices":[{"path":"components/sonos-topology/src/entry.cxx","hunks":[1],"focus":{"side":"new","from":61,"to":82}},{"path":"components/sonos-topology/include/sonos/topology/entry.h.in","hunks":"all"},{"path":"components/sonos-topology/src/entry.cxx","hunks":[0],"note":"the include"},{"path":"components/sonos-topology/src/topology_datastore_fields.toml","hunks":[1],"note":"the header for the getBondingType() return type"},{"path":"components/sonos-highlevel-utils/include/sonos/highlevel-utils/bonding_type.h","hunks":"all","note":"moved verbatim"},{"path":"components/sonos-highlevel-utils/src/bonding_type.cxx","hunks":"all","note":"moved verbatim; the switch has no default"},{"path":"all/oc/zone/common/topology/topology_datastore.h","hunks":"all"},{"path":"all/oc/zone/common/topology/topology_datastore.cxx","hunks":"all","note":"only bondingTypeToString() goes; TopologyDatastore::getBondingType() stays"},{"path":"all/oc/zone/zoneplayer/zp.cxx","hunks":"all","note":"include-what-you-use; the legacy header still includes it too"}]},{"id":"queries-shape","title":"The 77 queries are thin, out-of-line wrappers over Snapshot","covers":"how queries.h is laid out, and the pattern most functions follow","body":["Every function is a free function in `sonos::topology::queries`. The first parameter is always `const Snapshot&`. Nothing is inline in the header. All the template work stays in `Snapshot`. The functions are client helpers; the PR body says they move into anacapa when the component is integrated.","The header groups them by subject. Inside each group the order is alphabetical, and `queries.cxx` uses the same order:",{"list":["Membership, capability (20 functions), connectivity and configuration: header lines 59-287.","Grouping and registration: lines 289-350.","Bonded zone and home theater (21 functions): lines 352-512.","Role and state, line-in, battery, voice, headphones and identity: lines 514-696."]},"Most functions have one of two shapes. A predicate is `snapshot.query(uuid, selector).value_or(false)`, for example `isHTPrimary` at cxx lines 440-443. A value getter returns the `std::optional<T>` from `query()` unchanged, for example `getSwVersion`. The namespace comment at header lines 37-52 says that each `bool` predicate documents its answer for an unknown UUID.","There are some exceptions to the `optional` rule:",{"list":["`getBondingType` returns `RBondingType::UNKNOWN`, not `nullopt`.","`getHTPrimary` returns an empty string for a known player that is not in a home theater.","`getHTPrimary` and `getPrimary` return `std::string`, while `getBondedZonePrimary` returns `SharedString`."]},"`queries.cxx` lines 3-8 name the legacy commit that the port follows, so a reviewer can diff a function against its legacy source."],"slices":[{"path":"components/sonos-topology/include/sonos/topology/queries.h","hunks":"all","focus":{"side":"new","from":37,"to":66},"note":"the namespace contract and the first group"},{"path":"components/sonos-topology/src/queries.cxx","hunks":"all","focus":{"side":"new","from":436,"to":446},"note":"isHTPrimary: the common one-lookup shape"}]},{"id":"queries-cross-entry","title":"A few queries read several entries, and some answer differently from legacy","covers":"the grouping and zone-membership queries, and what a migrating caller must check","body":["The interesting queries are the ones that read more than one entry from one snapshot. In legacy, only `RTopologyImpl` could do this, under its mutex.",{"list":["`getGroupUuid` (cxx 272-287) makes two lookups. For an HT satellite it follows `m_HTConfiguration.getPrimaryUDN()` and returns the primary's group.","`getGroupCoordinator` (240-257) calls `getGroupUuid`, then `findAnyMatching` for the member that is coordinator of that group.","`getGroupSize` (259-270) uses `forEach` and leaves out non-audio devices.","`getBondedZonePrimaryFromZoneMembership` (341-386) uses `forEach` with a nested `query`, and breaks a tie on the zone version and then on the lower UUID."]},"These differences from legacy matter when a caller migrates:",{"list":["**getGroupUuid.** An HT satellite gets its primary's group, or `nullopt` when the primary has no entry. Legacy `getZPGroupUUID` returns the satellite's own orphan group. The PR body names `PortableSurroundsManager::isPlayerPlayingAudio` as a caller that would change meaning. Nothing calls `getGroupUuid` yet.","**getGroupSize.** It takes a group UUID. Legacy `getNumberOfPlayersInGroup` takes the coordinator's UUID.","**getGroupCoordinator.** If a group has two coordinators for a moment, `findAnyMatching` returns either one. Legacy returned the first in list order.","**getBondedZonePrimaryFromZoneMembership.** It answers only when the target has no entry. Legacy also answered when the target was in the list but had not yet sent a zone name (`m_bSawZoneName`). Whether the snapshot can hold such a player depends on the lifecycle PR. No test covers that case.","**getPorts, getPrimary, getBondedZonePrimary.** An unknown UUID gives `nullopt`. Legacy gave a default `DevicePorts()` or an empty string."]},"Cost: `getGroupSize` and the zone-membership query are O(n) in the household size. `getGroupCoordinator` and `getNonEphemeralPlayer` are O(n) in the worst case. `queries_perf.cxx` times each of them at 1, 8 and 32 players."],"slices":[{"path":"components/sonos-topology/src/queries.cxx","hunks":"all","focus":{"side":"new","from":240,"to":294},"note":"the grouping queries"},{"path":"components/sonos-topology/src/queries.cxx","hunks":"all","focus":{"side":"new","from":341,"to":392},"note":"zone membership, and the UNKNOWN fallback of getBondingType"},{"path":"components/sonos-topology/include/sonos/topology/queries.h","hunks":"all","focus":{"side":"new","from":289,"to":341},"note":"the grouping doc comments, with the satellite note"}]},{"id":"queries-doc","title":"The naming guide now describes free functions over a Snapshot","covers":"docs/queries.md","body":["The guide used to describe a `Queries` class over the `Datastore` and `nonstd::optional`. It now describes free functions over a `Snapshot` and `std::optional`.",{"list":["Hunk 0 removes the \"grep for an existing helper\" paragraph, with its `nonstd::optional` regex.","Hunk 1 allows the `…FromZoneMembership` source suffix, and allows a reserved value such as `RBondingType::UNKNOWN` in a `get*` result. It drops the reservation of `find*` for `Datastore::findFirst`, which does not exist.","Hunk 2 replaces the example with the real `getGroupUuid` doc, including the satellite note."]}],"slices":[{"path":"components/sonos-topology/docs/queries.md","hunks":"all"}]},{"id":"datastore-tests","title":"Two gunits pin the publish rules and the snapshot isolation","covers":"datastore_update and datastore_concurrency","body":["`datastore_update` pins three rules. A new UUID publishes even when the lambda changes nothing. A change publishes a new snapshot pointer, and the old snapshot keeps its old value. Setting the same value again keeps the same snapshot pointer.","`datastore_concurrency` runs 2 writers and 4 readers. Each writer owns one UUID and makes 2000 updates. Each update sets `m_bootSeq` and `m_nodeProtoVersion` to the same value `n`. Each reader checks four things:",{"list":["No entry has `m_bootSeq != m_nodeProtoVersion`. A torn entry would mean a published entry was changed in place.","No UUID's `m_bootSeq` goes down between two snapshots.","The first snapshot it took still reads the seeded zeros at the end.","The final snapshot reads 2000 for both UUIDs."]},"Commit `84fcb32870f` added a barrier at lines 105-123. The last reader to take its first snapshot opens the gate for the writers. Before that commit, the writers could finish before any reader took a snapshot.","The test does not check that a reader saw more than one distinct snapshot, so on a fast machine it can pass with little interleaving. It checks each entry on its own, not an invariant across two entries. It is strongest under TSan, which the gunit README tells a reviewer to run."],"slices":[{"path":"components/sonos-topology/gunit/datastore_update_gtest.cxx","hunks":"all"},{"path":"components/sonos-topology/gunit/datastore_concurrency_gtest.cxx","hunks":"all","focus":{"side":"new","from":89,"to":148},"note":"writers, the reader barrier, and the reader loop"},{"path":"components/sonos-topology/gunit/datastore_test_common.h","hunks":"all","note":"the shared fixture: a StringPool, a Datastore over it, and two interned UUIDs"}]},{"id":"snapshot-tests","title":"Each Snapshot read function has its own small gunit","covers":"the five snapshot_* tests","body":[{"list":["`snapshot_single_query`: an unknown UUID gives `nullopt` even when other entries exist. A ported legacy test reads several fields in one selector.","`snapshot_dual_query`: both entries arrive in argument order. Either UUID unknown gives `nullopt`. The same UUID twice gives the same entry twice; the caller must reject a self-pair.","`snapshot_find_any_matching`: it returns the match, or `nullopt`, and the predicate runs once when the first entry matches.","`snapshot_for_each`: it visits every entry exactly once.","`snapshot_has_any_matching`: it is true for one match. It is false for no match, for an unknown UUID with an always-true predicate, and for an empty set."]},"None of these files tests the `static_assert`s."],"slices":[{"path":"components/sonos-topology/gunit/snapshot_single_query_gtest.cxx","hunks":"all"},{"path":"components/sonos-topology/gunit/snapshot_dual_query_gtest.cxx","hunks":"all"},{"path":"components/sonos-topology/gunit/snapshot_find_any_matching_gtest.cxx","hunks":"all"},{"path":"components/sonos-topology/gunit/snapshot_for_each_gtest.cxx","hunks":"all"},{"path":"components/sonos-topology/gunit/snapshot_has_any_matching_gtest.cxx","hunks":"all"}]},{"id":"queries-tests","title":"queries_gtest tests the new functions, then the ported legacy tests","covers":"the 1311-line queries test","body":["The file comment at lines 3-6 states the rule. A function that only looks up one entry gets a test for its lookup and its unknown-UUID answer. A function that reads several entries gets a full test.","Lines 82-819 follow the header's groups. Lines 821-1311 are ported from the legacy `topology_datastore_gtest.cxx` and keep their legacy names, such as `findCoordinator`.","These tests pin the differences from legacy that the previous steps list:",{"list":["`GetGroupUuid` (lines 300-327): a satellite gets its primary's group, and a stranded satellite gets `nullopt`.","`findCoordinator` and `findCoordinatorAndGroupUUID` (lines 1016-1115): a satellite resolves to the primary's group.","`getNumberOfPlayersInGroup` (1117-1138): the port passes a group UUID.","`...FromZoneMembershipLeavesAPresentPlayerAlone` (1274-1293): any entry for the target suppresses the answer."]},"The `getHTAP` test checks only that a value is present. It does not check the inverted `!supportsSonosNet()` logic.","`fake_device_constants.h` gains the UUID, serial number and group ID constants that the legacy tests used, so the ported tests compile unchanged."],"slices":[{"path":"components/sonos-topology/gunit/queries_gtest.cxx","hunks":"all","focus":{"side":"new","from":300,"to":327},"note":"GetGroupUuid pins the satellite behaviour"},{"path":"components/sonos-topology/gunit/fake_device_constants.h","hunks":"all"}]},{"id":"entry-tests","title":"The Entry, EntryMutator, Features and bonding-type tests","covers":"the tests that go with steps 5 and 6","body":[{"list":["`entry_gtest` hunk 4 adds six `getBondingType` tests. One is marked as a known limitation: an area zone with a sub classifies as `BONDED_OTHER`. That pins the legacy answer. Check that it is the telemetry outcome you want. `STANDALONE` is tested in `queries_gtest`, not here.","`entry_mutator_gtest` adds `HasChangesAfterAFlaggedChange` and `ClassSetter`. `ClassSetter` checks that setting the default `Features` is a no-op, and that a real change sets the flag.","`features_gtest` checks that a copy compares equal and that a change to any one field compares unequal.","The bonding-type telemetry string test moves from the legacy gunit to `sonos-highlevel-utils`."]}],"slices":[{"path":"components/sonos-topology/gunit/entry_gtest.cxx","hunks":[4],"note":"the getBondingType cases"},{"path":"components/sonos-topology/gunit/entry_mutator_gtest.cxx","hunks":[1,2]},{"path":"components/sonos-model-info/gunit/features_gtest.cxx","hunks":[1,2]},{"path":"components/sonos-highlevel-utils/gunit/bonding_type_gtest.cxx","hunks":"all","note":"moved from the legacy gunit"},{"path":"all/oc/zone/zoneplayer/gunit/topology_datastore_gtest.cxx","hunks":"all","note":"the moved test, removed here"},{"path":"components/sonos-topology/gunit/entry_gtest.cxx","hunks":[0,1,2,3],"note":"comment wording, an include, and #defines moved to fake_device_constants.h"},{"path":"components/sonos-topology/gunit/entry_mutator_gtest.cxx","hunks":[0],"note":"include"},{"path":"components/sonos-model-info/gunit/features_gtest.cxx","hunks":[0],"note":"includes"}]},{"id":"perf","title":"A Google Benchmark binary times the public API","covers":"perf/, and how it is built and packaged","body":["`sonos_topology_perf` gives the numbers in the PR body. `Household(n)` seeds n players with production-size strings, for n = 1, 8 and 32. Each player is its own group coordinator.",{"list":["`datastore_perf.cxx` times a publishing update, a no-op update, `snapshot()`, and `snapshot()` from 1 to 4 threads.","`snapshot_perf.cxx` times each read function, with full scans for the no-match cases.","`queries_perf.cxx` times one simple query and each query that reads several entries."]},"Look at the build. The top-level `meson.build` adds `subdir('perf')` with no option and no cross-build guard, and `dependencies/meson.build` makes `benchmark` a hard dependency. So every build of the component, including a gunit build, compiles the binary and needs libbenchmark. `sonos-time` guards its benchmarks with `meson.is_cross_build()`. The recipe adds `googlebenchmark` to `DEPENDS`, installs the binary to `/opt/tools/bin`, and packages it as `sonos-topology-tools`, which no image installs.","At 1 player the household's first and last UUIDs are the same, so the two-UUID benchmarks compare a player with itself at that size."],"slices":[{"path":"components/sonos-topology/perf/household.cxx","hunks":"all"},{"path":"components/sonos-topology/perf/household.h","hunks":"all"},{"path":"components/sonos-topology/perf/datastore_perf.cxx","hunks":"all"},{"path":"components/sonos-topology/perf/snapshot_perf.cxx","hunks":"all"},{"path":"components/sonos-topology/perf/queries_perf.cxx","hunks":"all"},{"path":"components/sonos-topology/perf/main.cxx","hunks":"all","note":"BENCHMARK_MAIN()"},{"path":"components/sonos-topology/perf/meson.build","hunks":"all","note":"install_dir /opt/tools/bin"},{"path":"components/sonos-topology/meson.build","hunks":"all","note":"subdir('perf'), unguarded"},{"path":"components/sonos-topology/dependencies/meson.build","hunks":"all","note":"sonos_concurrency_dep, and benchmark as a hard dependency"},{"path":"platforms/yocto/meta-sonos-prop/recipes-core/sonos-topology/sonos-topology.bb","hunks":"all","note":"googlebenchmark in DEPENDS; the -tools package"}]},{"id":"the-rest","title":"The rest","covers":"build lists and documentation","body":["Nothing below changes behaviour. It is here so the walkthrough covers the whole diff."],"slices":[{"path":"components/sonos-topology/src/meson.build","hunks":"all","note":"adds the three sources, and sonos_concurrency_dep to the library and to topology_dep"},{"path":"components/sonos-topology/include/sonos/topology/meson.build","hunks":"all","note":"installs datastore.h, queries.h and snapshot.h"},{"path":"components/sonos-topology/gunit/meson.build","hunks":"all","note":"registers the 8 new gunits"},{"path":"components/sonos-highlevel-utils/gunit/meson.build","hunks":"all","note":"registers bonding_type_gtest"},{"path":"components/sonos-highlevel-utils/include/sonos/highlevel-utils/meson.build","hunks":"all","note":"installs bonding_type.h"},{"path":"components/sonos-highlevel-utils/src/meson.build","hunks":"all","note":"builds bonding_type.cxx"},{"path":"components/sonos-topology/README.md","hunks":"all","note":"the layering text describes Datastore, Snapshot and queries; a new Performance section"},{"path":"components/sonos-topology/gunit/README.md","hunks":"all","note":"every setter is generated; how to seed and run the datastore gunits, and the TSan command"},{"path":"components/sonos-topology/AGENTS.md","hunks":"all","note":"\"Queries\" becomes \"the queries functions\""}]}],"files":[{"filename":"all/oc/zone/common/topology/topology_datastore.cxx","status":"modified","additions":0,"deletions":23},{"filename":"all/oc/zone/common/topology/topology_datastore.h","status":"modified","additions":1,"deletions":20},{"filename":"all/oc/zone/zoneplayer/gunit/topology_datastore_gtest.cxx","status":"modified","additions":0,"deletions":13},{"filename":"all/oc/zone/zoneplayer/zp.cxx","status":"modified","additions":1,"deletions":0},{"filename":"components/sonos-highlevel-utils/gunit/bonding_type_gtest.cxx","status":"added","additions":18,"deletions":0},{"filename":"components/sonos-highlevel-utils/gunit/meson.build","status":"modified","additions":1,"deletions":0},{"filename":"components/sonos-highlevel-utils/include/sonos/highlevel-utils/bonding_type.h","status":"added","additions":21,"deletions":0},{"filename":"components/sonos-highlevel-utils/include/sonos/highlevel-utils/meson.build","status":"modified","additions":1,"deletions":0},{"filename":"components/sonos-highlevel-utils/src/bonding_type.cxx","status":"added","additions":26,"deletions":0},{"filename":"components/sonos-highlevel-utils/src/meson.build","status":"modified","additions":1,"deletions":0},{"filename":"components/sonos-model-info/gunit/features_gtest.cxx","status":"modified","additions":77,"deletions":0},{"filename":"components/sonos-model-info/include/sonos/model-info/features.h","status":"modified","additions":12,"deletions":0},{"filename":"components/sonos-model-info/src/features.cxx","status":"modified","additions":20,"deletions":0},{"filename":"components/sonos-topology/AGENTS.md","status":"modified","additions":3,"deletions":3},{"filename":"components/sonos-topology/README.md","status":"modified","additions":42,"deletions":15},{"filename":"components/sonos-topology/dependencies/meson.build","status":"modified","additions":2,"deletions":0},{"filename":"components/sonos-topology/docs/queries.md","status":"modified","additions":20,"deletions":28},{"filename":"components/sonos-topology/gunit/README.md","status":"modified","additions":20,"deletions":4},{"filename":"components/sonos-topology/gunit/datastore_concurrency_gtest.cxx","status":"added","additions":175,"deletions":0},{"filename":"components/sonos-topology/gunit/datastore_test_common.h","status":"added","additions":32,"deletions":0},{"filename":"components/sonos-topology/gunit/datastore_update_gtest.cxx","status":"added","additions":83,"deletions":0},{"filename":"components/sonos-topology/gunit/entry_gtest.cxx","status":"modified","additions":79,"deletions":6},{"filename":"components/sonos-topology/gunit/entry_mutator_gtest.cxx","status":"modified","additions":42,"deletions":0},{"filename":"components/sonos-topology/gunit/fake_device_constants.h","status":"modified","additions":14,"deletions":2},{"filename":"components/sonos-topology/gunit/meson.build","status":"modified","additions":8,"deletions":0},{"filename":"components/sonos-topology/gunit/queries_gtest.cxx","status":"added","additions":1311,"deletions":0},{"filename":"components/sonos-topology/gunit/snapshot_dual_query_gtest.cxx","status":"added","additions":67,"deletions":0},{"filename":"components/sonos-topology/gunit/snapshot_find_any_matching_gtest.cxx","status":"added","additions":68,"deletions":0},{"filename":"components/sonos-topology/gunit/snapshot_for_each_gtest.cxx","status":"added","additions":41,"deletions":0},{"filename":"components/sonos-topology/gunit/snapshot_has_any_matching_gtest.cxx","status":"added","additions":58,"deletions":0},{"filename":"components/sonos-topology/gunit/snapshot_single_query_gtest.cxx","status":"added","additions":60,"deletions":0},{"filename":"components/sonos-topology/include/sonos/topology/datastore.h","status":"added","additions":127,"deletions":0},{"filename":"components/sonos-topology/include/sonos/topology/entry.h.in","status":"modified","additions":6,"deletions":0},{"filename":"components/sonos-topology/include/sonos/topology/meson.build","status":"modified","additions":3,"deletions":0},{"filename":"components/sonos-topology/include/sonos/topology/queries.h","status":"added","additions":701,"deletions":0},{"filename":"components/sonos-topology/include/sonos/topology/snapshot.h","status":"added","additions":265,"deletions":0},{"filename":"components/sonos-topology/meson.build","status":"modified","additions":1,"deletions":0},{"filename":"components/sonos-topology/perf/datastore_perf.cxx","status":"added","additions":80,"deletions":0},{"filename":"components/sonos-topology/perf/household.cxx","status":"added","additions":117,"deletions":0},{"filename":"components/sonos-topology/perf/household.h","status":"added","additions":55,"deletions":0},{"filename":"components/sonos-topology/perf/main.cxx","status":"added","additions":5,"deletions":0},{"filename":"components/sonos-topology/perf/meson.build","status":"added","additions":18,"deletions":0},{"filename":"components/sonos-topology/perf/queries_perf.cxx","status":"added","additions":123,"deletions":0},{"filename":"components/sonos-topology/perf/snapshot_perf.cxx","status":"added","additions":117,"deletions":0},{"filename":"components/sonos-topology/src/datastore.cxx","status":"added","additions":62,"deletions":0},{"filename":"components/sonos-topology/src/entry.cxx","status":"modified","additions":24,"deletions":0},{"filename":"components/sonos-topology/src/entry_mutator.cxx","status":"modified","additions":1,"deletions":14},{"filename":"components/sonos-topology/src/meson.build","status":"modified","additions":5,"deletions":0},{"filename":"components/sonos-topology/src/queries.cxx","status":"added","additions":635,"deletions":0},{"filename":"components/sonos-topology/src/snapshot.cxx","status":"added","additions":29,"deletions":0},{"filename":"components/sonos-topology/src/topology_datastore_codegen.py","status":"modified","additions":13,"deletions":13},{"filename":"components/sonos-topology/src/topology_datastore_fields.toml","status":"modified","additions":11,"deletions":6},{"filename":"platforms/yocto/meta-sonos-prop/recipes-core/sonos-topology/sonos-topology.bb","status":"modified","additions":5,"deletions":0}]};
+
+const TOKEN_KEY = "prdash_token";       /* shared with index.html and open-prs.html */
+const API = "https://api.github.com";
+const GAP_CHUNK = 20;                   /* lines a gap expander reveals per click */
+
+const W = WALKTHROUGH;
+const PROG_KEY = "prprof_done_" + W.repo + "#" + W.pr;
+
+const state = {
+  cmp: null,          /* the pinned compare payload */
+  prLive: null,       /* live PR metadata, for drift detection */
+  stepIdx: 0,
+  files: new Map(),   /* path -> compare file entry */
+  blobs: new Map(),   /* path -> array of whole-file lines */
+  expand: new Map(),  /* "stepId|path|gapIdx" -> lines revealed */
+  whole: new Set(),   /* "stepId|path" showing the whole file */
+  done: new Set(),
+  loading: false,
+};
+
+const $ = (id) => document.getElementById(id);
+const tok = () => localStorage.getItem(TOKEN_KEY);
+
+/* ------------------------------------------------------------------ text */
+function esc(s) {
+  return String(s === null || s === undefined ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/* Inline formatting only: `code`, **bold**, *italic*, [text](url). Escape first, so
+   the walkthrough can never inject markup into the page. */
+function inline(s) {
+  let out = esc(s);
+  out = out.replace(/`([^`]+)`/g, (_m, c) => "<code>" + c + "</code>");
+  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  out = out.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,
+    (_m, t, u) => '<a href="' + u + '" target="_blank" rel="noopener">' + t + "</a>");
+  return out;
+}
+
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+
+/* ------------------------------------------------------------ svg diagrams */
+/* A walkthrough's diagram is authored markup, and a walkthrough is written from
+   pull-request content, which an attacker can influence. So the diagram is never
+   handed to innerHTML. It is parsed, then rebuilt element by element against a
+   fixed allowlist: anything not named here — every event handler, every href,
+   every unknown element — is dropped rather than escaped, and no node from the
+   parsed document is ever adopted into this one. */
+const SVG_NS = "http://www.w3.org/2000/svg";
+const SVG_TAGS = new Set([
+  "svg", "g", "defs", "marker", "title", "desc",
+  "rect", "circle", "ellipse", "line", "polyline", "polygon", "path",
+  "text", "tspan",
+]);
+const SVG_ATTRS = new Set([
+  "viewbox", "width", "height", "x", "y", "dx", "dy", "rx", "ry",
+  "cx", "cy", "r", "d", "points", "x1", "y1", "x2", "y2", "transform",
+  "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-dasharray",
+  "stroke-linecap", "stroke-linejoin", "stroke-opacity", "opacity",
+  "font-family", "font-size", "font-weight", "font-style", "letter-spacing",
+  "text-anchor", "dominant-baseline", "marker-end", "marker-start", "marker-mid",
+  "refx", "refy", "markerwidth", "markerheight", "orient", "markerunits",
+  "preserveaspectratio", "role", "aria-label", "id", "class",
+]);
+const SVG_ATTR_CASE = {
+  viewbox: "viewBox",
+  refx: "refX",
+  refy: "refY",
+  markerwidth: "markerWidth",
+  markerheight: "markerHeight",
+  markerunits: "markerUnits",
+  preserveaspectratio: "preserveAspectRatio",
+};
+/* Only these may carry a url(#id) reference, and only to a local fragment. */
+const SVG_REF_ATTRS = new Set(["marker-end", "marker-start", "marker-mid", "fill", "stroke"]);
+
+function safeAttrValue(name, value) {
+  const v = String(value);
+  if (/[<>]/.test(v)) return null;
+  if (/url\s*\(/i.test(v)) {
+    /* A local fragment reference is the only url() a diagram needs. */
+    if (!SVG_REF_ATTRS.has(name) || !/^url\(#[A-Za-z0-9_:.-]+\)$/.test(v.trim())) return null;
+  }
+  if (/(^|[^a-z])(javascript|vbscript)\s*:/i.test(v)) return null;
+  return v;
+}
+
+function rebuildSvg(src, out) {
+  for (const node of src.childNodes) {
+    if (node.nodeType === 3) { out.appendChild(document.createTextNode(node.nodeValue)); continue; }
+    if (node.nodeType !== 1) continue;                    /* comments, CDATA, PIs */
+    const tag = node.localName ? node.localName.toLowerCase() : "";
+    if (!SVG_TAGS.has(tag)) continue;                     /* script, style, use, image, foreignObject … */
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const attr of node.attributes) {
+      const name = attr.localName ? attr.localName.toLowerCase() : "";
+      if (name.startsWith("on") || !SVG_ATTRS.has(name)) continue;   /* href, xlink:href included */
+      const value = safeAttrValue(name, attr.value);
+      if (value !== null) el.setAttribute(SVG_ATTR_CASE[name] || name, value);
+    }
+    rebuildSvg(node, el);
+    out.appendChild(el);
+  }
+}
+
+function renderDiagrams(root) {
+  for (const holder of root.querySelectorAll(".diagram[data-svg]")) {
+    const markup = holder.dataset.svg;
+    holder.removeAttribute("data-svg");
+    holder.textContent = "";
+    let doc = null;
+    try {
+      doc = new DOMParser().parseFromString(markup, "image/svg+xml");
+    } catch (_e) {
+      doc = null;
+    }
+    const src = doc && doc.documentElement;
+    if (!src || src.localName !== "svg" || doc.getElementsByTagName("parsererror").length) {
+      holder.className = "diagram sub";
+      holder.textContent = "(the diagram could not be parsed)";
+      continue;
+    }
+    const svg = document.createElementNS(SVG_NS, "svg");
+    for (const attr of src.attributes) {
+      const name = attr.localName ? attr.localName.toLowerCase() : "";
+      if (name.startsWith("on") || !SVG_ATTRS.has(name)) continue;
+      const value = safeAttrValue(name, attr.value);
+      if (value !== null) svg.setAttribute(SVG_ATTR_CASE[name] || name, value);
+    }
+    rebuildSvg(src, svg);
+    holder.appendChild(svg);
+  }
+}
+/* ---------------------------------------------------------------- sha256 */
+/* GitHub's per-file diff anchor is "diff-" + hex sha256 of the file path, so the page
+   needs a hash. This is synchronous on purpose: crypto.subtle is async and the anchors
+   are needed while rendering. */
+const SHA_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+const rotr = (x, n) => ((x >>> n) | (x << (32 - n))) >>> 0;
+
+function sha256hex(str) {
+  const msg = new TextEncoder().encode(str);
+  const total = ((msg.length + 9 + 63) >> 6) << 6;   /* 0x80 + zeros + 8-byte length */
+  const buf = new Uint8Array(total);
+  buf.set(msg);
+  buf[msg.length] = 0x80;
+  const dv = new DataView(buf.buffer);
+  const bits = msg.length * 8;
+  dv.setUint32(total - 8, Math.floor(bits / 4294967296));
+  dv.setUint32(total - 4, bits >>> 0);
+
+  const h = new Uint32Array([
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+  ]);
+  const w = new Uint32Array(64);
+
+  for (let off = 0; off < total; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const a15 = w[i - 15], a2 = w[i - 2];
+      const s0 = (rotr(a15, 7) ^ rotr(a15, 18) ^ (a15 >>> 3)) >>> 0;
+      const s1 = (rotr(a2, 17) ^ rotr(a2, 19) ^ (a2 >>> 10)) >>> 0;
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+    for (let i = 0; i < 64; i++) {
+      const S1 = (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) >>> 0;
+      const ch = ((e & f) ^ (~e & g)) >>> 0;
+      const t1 = (hh + S1 + ch + SHA_K[i] + w[i]) >>> 0;
+      const S0 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) >>> 0;
+      const mj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+      const t2 = (S0 + mj) >>> 0;
+      hh = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h[0] = (h[0] + a) >>> 0; h[1] = (h[1] + b) >>> 0; h[2] = (h[2] + c) >>> 0; h[3] = (h[3] + d) >>> 0;
+    h[4] = (h[4] + e) >>> 0; h[5] = (h[5] + f) >>> 0; h[6] = (h[6] + g) >>> 0; h[7] = (h[7] + hh) >>> 0;
+  }
+  let out = "";
+  for (let i = 0; i < 8; i++) out += h[i].toString(16).padStart(8, "0");
+  return out;
+}
+
+const anchorCache = new Map();
+function fileAnchor(path) {
+  if (!anchorCache.has(path)) anchorCache.set(path, "diff-" + sha256hex(path));
+  return anchorCache.get(path);
+}
+
+/* ----------------------------------------------------------------- heading */
+/* A PR title normally opens with its ticket key, so the key becomes a link to the
+   ticket and the PR number becomes a link to the pull request. */
+const JIRA_BROWSE = "https://sonosinc.atlassian.net/browse/";
+const JIRA_KEY_RE = /\b[A-Z][A-Z0-9]+-\d+\b/;
+
+function headingHtml(title) {
+  /* Escape first, then wrap the matched key: the title is walkthrough-controlled text,
+     and a ticket key survives escaping unchanged, so the match still lands. */
+  const safe = esc(title || "PR Professor");
+  return safe.replace(JIRA_KEY_RE, (key) =>
+    '<a href="' + JIRA_BROWSE + encodeURIComponent(key) + '" target="_blank" rel="noopener"' +
+    ' title="Open ' + key + ' in Jira">' + key + "</a>");
+}
+
+/* --------------------------------------------------------------- gh links */
+const ghBase = () => "https://github.com/" + W.repo;
+
+/* The pinned Files-changed view: its line numbers match what this walkthrough
+   describes, whatever commits the PR gains later. */
+function lineUrl(path, side, n) {
+  return ghBase() + "/pull/" + W.pr + "/files/" + W.headSha +
+    "#" + fileAnchor(path) + (side === "old" ? "L" : "R") + n;
+}
+const latestFileUrl = (path) => ghBase() + "/pull/" + W.pr + "/files#" + fileAnchor(path);
+const blobUrl = (path) => ghBase() + "/blob/" + W.headSha + "/" + path;
+const blameUrl = (path) => ghBase() + "/blame/" + W.headSha + "/" + path;
+const historyUrl = (path) => ghBase() + "/commits/" + W.headSha + "/" + path;
+
+/* ------------------------------------------------------------ diff parsing */
+const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: ?(.*))?$/;
+
+/* A GitHub `patch` is hunks only: no `diff --git`, no ---/+++ headers, and no
+   trailing newline.
+
+   Parsing is memoised per file: a step can hold several slices of one file, and
+   navigation and gap expansion re-render, so an un-cached parse would walk the same
+   patch repeatedly. The pinned compare is immutable, so the cache never goes stale. */
+const patchCache = new Map();
+function parsePatchCached(path, patch) {
+  if (!patchCache.has(path)) patchCache.set(path, parsePatch(patch));
+  return patchCache.get(path);
+}
+
+function parsePatch(patch) {
+  const hunks = [];
+  let cur = null;
+  for (const line of String(patch || "").split("\n")) {
+    const m = HUNK_RE.exec(line);
+    if (m) {
+      cur = {
+        oldStart: +m[1], oldCount: m[2] === undefined ? 1 : +m[2],
+        newStart: +m[3], newCount: m[4] === undefined ? 1 : +m[4],
+        heading: m[5] || "", rows: [],
+      };
+      cur.oldNo = cur.oldStart;
+      cur.newNo = cur.newStart;
+      hunks.push(cur);
+      continue;
+    }
+    if (!cur) continue;                       /* nothing before the first @@ */
+    const c = line.charAt(0);
+    if (c === "\\") {                          /* "\ No newline at end of file" */
+      const prev = cur.rows[cur.rows.length - 1];
+      if (prev) prev.noNewline = true;
+      continue;
+    }
+    if (c === "+") cur.rows.push({ kind: "add", old: null, new: cur.newNo++, text: line.slice(1) });
+    else if (c === "-") cur.rows.push({ kind: "del", old: cur.oldNo++, new: null, text: line.slice(1) });
+    else cur.rows.push({ kind: "ctx", old: cur.oldNo++, new: cur.newNo++, text: line.slice(1) });
+  }
+  for (const h of hunks) {
+    h.oldEnd = h.oldStart + h.oldCount - 1;
+    h.newEnd = h.newStart + h.newCount - 1;
+  }
+  return hunks;
+}
+
+function whyNoPatch(f) {
+  if (f.changes === 0 && f.additions === 0 && f.deletions === 0) return "This file is empty — there is nothing to diff.";
+  if (/\.(png|jpe?g|gif|zip|gz|tgz|bin|so|a|o|pdf|ico|woff2?|ttf|mp3|wav|upd)$/i.test(f.filename)) return "GitHub reports no text diff for this file, so it is binary.";
+  return "GitHub returned no patch for this file — it is probably too large to diff in the API.";
+}
+
+/* ------------------------------------------------------------------ fetch */
+async function api(path, accept) {
+  const t = tok();
+  const headers = { Accept: accept || "application/vnd.github+json" };
+  if (t) headers.Authorization = "Bearer " + t;
+  const r = await fetch(API + path, { headers });
+  if (!r.ok) {
+    let msg = "";
+    try { msg = (await r.json()).message || ""; } catch (_e) { msg = ""; }
+    const e = new Error(msg || r.statusText || ("HTTP " + r.status));
+    e.status = r.status;
+    e.remaining = r.headers.get("x-ratelimit-remaining");
+    e.reset = r.headers.get("x-ratelimit-reset");
+    throw e;
+  }
+  return accept === "application/vnd.github.raw" ? r.text() : r.json();
+}
+
+function classify(e) {
+  if (e.status === 401) return "GitHub rejected the token (401 Bad credentials). It may be expired or revoked — open Token… and paste a fresh one.";
+  if (e.status === 403 && e.remaining === "0") {
+    const at = e.reset ? new Date(+e.reset * 1000).toLocaleTimeString() : "shortly";
+    return "GitHub rate limit reached. It resets at " + at + ".";
+  }
+  if (e.status === 403) return "GitHub refused the request (403). Your token may lack the repository grant it needs.";
+  if (e.status === 404) {
+    return "Your token cannot reach " + W.repo + " (404 — GitHub hides repositories a token cannot read). " +
+      "A classic token needs the repo scope; a fine-grained token needs this repository granted, with Contents and Pull requests set to Read.";
+  }
+  return e.message || "The request failed.";
+}
+
+const cacheKey = () => "prprof:" + W.repo + ":" + W.pr + ":" + W.baseSha + "..." + W.headSha;
+
+async function loadCompare() {
+  try {
+    const hit = sessionStorage.getItem(cacheKey());
+    if (hit) return JSON.parse(hit);
+  } catch (_e) { /* private mode, or a full quota — fetch instead */ }
+  const data = await api("/repos/" + W.repo + "/compare/" + W.baseSha + "..." + W.headSha + "?per_page=100");
+  try { sessionStorage.setItem(cacheKey(), JSON.stringify(data)); } catch (_e) { /* fine */ }
+  return data;
+}
+
+async function load() {
+  if (!tok() || state.loading) return;
+  state.loading = true;
+  $("err").classList.add("hidden");
+  try {
+    /* The PR call is the auth canary and the drift check; the compare call is the
+       diff, and it is immutable so it is cached for the session. They do not depend
+       on each other, so they go out together rather than one after the other. */
+    const [prLive, cmp] = await Promise.all([
+      api("/repos/" + W.repo + "/pulls/" + W.pr),
+      loadCompare(),
+    ]);
+    state.prLive = prLive;
+    state.cmp = cmp;
+    state.files = new Map((state.cmp.files || []).map((f) => [f.filename, f]));
+  } catch (e) {
+    const extra = e.status === 404 && state.prLive
+      ? " The commit this walkthrough was written against (" + W.headSha.slice(0, 7) +
+        ") may no longer exist — the branch was force-pushed or rebased. The text below " +
+        "still describes that commit; the code shown on GitHub may have moved."
+      : "";
+    $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + esc(extra) + "</div>";
+    $("err").classList.remove("hidden");
+  } finally {
+    state.loading = false;
+    render();
+  }
+}
+
+async function loadBlob(path) {
+  if (state.blobs.has(path)) return state.blobs.get(path);
+  const f = state.files.get(path);
+  if (!f || !f.sha) throw new Error("no blob id for " + path);
+  /* By blob id, not by path: no path escaping, and it is immune to renames. */
+  const text = await api("/repos/" + W.repo + "/git/blobs/" + f.sha, "application/vnd.github.raw");
+  const lines = text.split("\n");
+  if (lines.length && lines[lines.length - 1] === "") lines.pop();
+  state.blobs.set(path, lines);
+  return lines;
+}
+
+/* ------------------------------------------------------------------ render */
+function stepFiles(step) {
+  const out = [];
+  for (const s of step.slices || []) if (!out.includes(s.path)) out.push(s.path);
+  return out;
+}
+
+function renderRail() {
+  const rail = [];
+  rail.push('<input class="jump" id="jump" list="paths" placeholder="Jump to a file…" spellcheck="false">');
+  rail.push('<datalist id="paths">');
+  for (const p of coveredPaths()) rail.push("<option>" + esc(p) + "</option>");
+  rail.push("</datalist>");
+  rail.push("<h2>Steps</h2><ol>");
+  W.steps.forEach((s, i) => {
+    const files = stepFiles(s);
+    const cls = "st" + (i === state.stepIdx ? " on" : "") + (state.done.has(s.id) ? " done" : "");
+    rail.push(
+      '<li><a class="' + cls + '" href="#' + esc(s.id) + '">' +
+      '<span class="n"><i>' + (i + 1) + "</i></span><span><span>" + esc(s.title) + "</span>" +
+      (files.length ? '<div class="files">' + esc(files.length === 1 ? files[0].split("/").pop() : plural(files.length, "file", "files")) + "</div>" : "") +
+      "</span></a></li>"
+    );
+  });
+  rail.push("</ol>");
+  rail.push('<h2>The pull request</h2><div class="sub">');
+  rail.push('<a href="' + esc(W.url || (ghBase() + "/pull/" + W.pr)) + '" target="_blank" rel="noopener">Open PR #' + W.pr + " on GitHub</a><br>");
+  rail.push('<a href="' + esc(ghBase() + "/pull/" + W.pr + "/files/" + W.headSha) + '" target="_blank" rel="noopener">Files changed, pinned to ' + esc(W.headSha.slice(0, 7)) + "</a><br>");
+  if (W.baseRef) rail.push("base <code>" + esc(W.baseRef) + "</code><br>");
+  rail.push("</div>");
+  $("rail").innerHTML = rail.join("");
+
+  const jump = $("jump");
+  jump.onchange = () => {
+    const p = jump.value.trim();
+    const idx = W.steps.findIndex((s) => stepFiles(s).includes(p));
+    if (idx >= 0) go(idx);
+    jump.value = "";
+  };
+}
+
+function coveredPaths() {
+  const set = [];
+  for (const s of W.steps) for (const p of stepFiles(s)) if (!set.includes(p)) set.push(p);
+  return set.sort();
+}
+
+function blocks(list) {
+  const out = [];
+  for (const b of list || []) {
+    if (typeof b === "string") { out.push("<p>" + inline(b) + "</p>"); continue; }
+    if (b.heading) { out.push("<h3>" + inline(b.heading) + "</h3>"); continue; }
+    if (b.list) { out.push("<ul>" + b.list.map((x) => "<li>" + inline(x) + "</li>").join("") + "</ul>"); continue; }
+    if (b.note) { out.push('<div class="note">' + inline(b.note) + "</div>"); continue; }
+    if (b.code) { out.push("<pre><code>" + esc(b.code) + "</code></pre>"); continue; }
+    if (b.glossary) {
+      out.push('<dl class="gloss">' + b.glossary.map((g) =>
+        "<dt>" + esc(g.term) + "</dt><dd>" + inline(g.def) + "</dd>").join("") + "</dl>");
+      continue;
+    }
+    if (b.svg) { out.push('<div class="diagram" data-svg="' + esc(b.svg) + '"></div>'); continue; }
+    if (b.steplist) { out.push(stepListHtml()); continue; }
+    if (b.filemap) { out.push(fileMapHtml()); continue; }
+  }
+  return out.join("");
+}
+
+function stepListHtml() {
+  const rows = W.steps.slice(1).map((s, i) =>
+    '<tr><td class="n">' + (i + 2) + '</td><td><a href="#' + esc(s.id) + '">' + esc(s.title) + "</a>" +
+    (s.covers ? '<div class="sub">' + esc(s.covers) + "</div>" : "") + "</td></tr>"
+  );
+  return '<table class="map"><thead><tr><th></th><th>Step</th></tr></thead><tbody>' + rows.join("") + "</tbody></table>";
+}
+
+function fileMapHtml() {
+  /* Prefers the live compare payload, and falls back to the file list baked in at
+     publish time. Filenames and churn counts are not code, and every path is already
+     on the page as a slice, so baking them costs nothing and lets the overview render
+     in full without a token. */
+  const files = (state.cmp && state.cmp.files) || W.files || [];
+  if (!files.length) {
+    return '<div class="note">The file map is not available for this walkthrough.</div>';
+  }
+  const owner = new Map();
+  W.steps.forEach((s, i) => { for (const p of stepFiles(s)) if (!owner.has(p)) owner.set(p, i); });
+  const rows = files.map((f) => {
+    const i = owner.get(f.filename);
+    const step = i === undefined ? '<span class="sub">not covered</span>'
+      : '<a href="#' + esc(W.steps[i].id) + '">' + (i + 1) + ". " + esc(W.steps[i].title) + "</a>";
+    return "<tr><td><code>" + esc(f.filename) + "</code></td>" +
+      '<td class="n"><span class="chip add">+' + f.additions + '</span> <span class="chip del">−' + f.deletions + "</span></td>" +
+      '<td class="step">' + step + "</td></tr>";
+  });
+  return '<table class="map"><thead><tr><th>File</th><th class="n">Churn</th><th>Step</th></tr></thead><tbody>' +
+    rows.join("") + "</tbody></table>";
+}
+
+/* ------------------------------------------------------------- diff cards */
+function menuHtml(path) {
+  return '<details><summary>⋯</summary><div class="menu">' +
+    '<a href="' + esc(lineUrl(path, "new", 1)) + '" target="_blank" rel="noopener">Open in the PR (pinned)</a>' +
+    '<a href="' + esc(latestFileUrl(path)) + '" target="_blank" rel="noopener">Open in the PR (latest)</a>' +
+    '<a href="' + esc(blobUrl(path)) + '" target="_blank" rel="noopener">View whole file on GitHub</a>' +
+    '<a href="' + esc(historyUrl(path)) + '" target="_blank" rel="noopener">View file history</a>' +
+    '<a href="' + esc(blameUrl(path)) + '" target="_blank" rel="noopener">View blame</a><hr>' +
+    '<button data-act="whole" data-path="' + esc(path) + '">Show whole file here</button>' +
+    '<button data-act="copypath" data-path="' + esc(path) + '">Copy path</button>' +
+    '<button data-act="copyperma" data-path="' + esc(path) + '">Copy permalink</button>' +
+    "</div></details>";
+}
+
+function pathHtml(path) {
+  const i = path.lastIndexOf("/");
+  return i < 0 ? "<b>" + esc(path) + "</b>"
+    : '<span class="dir">' + esc(path.slice(0, i + 1)) + "</span><b>" + esc(path.slice(i + 1)) + "</b>";
+}
+
+function rowHtml(path, r, focus) {
+  /* focus.side selects which gutter the range is measured against, so a
+     deletions-only region can be highlighted too. */
+  const fLine = focus && focus.side === "old" ? r.old : r.new;
+  const foc = focus && fLine !== null && fLine >= focus.from && fLine <= focus.to ? " focus" : "";
+  const oldCell = r.old === null ? '<td class="ln"></td>'
+    : '<td class="ln"><a href="' + esc(lineUrl(path, "old", r.old)) + '" target="_blank" rel="noopener" title="Comment on this line in the PR">' + r.old + "</a></td>";
+  const newCell = r.new === null ? '<td class="ln"></td>'
+    : '<td class="ln"><a href="' + esc(lineUrl(path, "new", r.new)) + '" target="_blank" rel="noopener" title="Comment on this line in the PR">' + r.new + "</a></td>";
+  const sign = r.kind === "add" ? "+" : r.kind === "del" ? "-" : " ";
+  return '<tr class="' + r.kind + foc + '">' + oldCell + newCell +
+    '<td class="tx">' + esc(sign + r.text) + "</td></tr>" +
+    (r.noNewline ? '<tr class="nonl"><td></td><td></td><td>\\ No newline at end of file</td></tr>' : "");
+}
+
+function gapRow(key, from, to, lines) {
+  const n = to - from + 1;
+  if (n <= 0) return "";
+  if (!lines) {
+    return '<tr class="gap"><td colspan="3"><button data-act="gap" data-key="' + esc(key) +
+      '">Expand ' + plural(n, "line", "lines") + "</button></td></tr>";
+  }
+  return '<tr class="gap"><td colspan="3"><button data-act="gap" data-key="' + esc(key) +
+    '">Expand ' + plural(Math.min(GAP_CHUNK, n), "line", "lines") + " of " + n + "</button></td></tr>";
+}
+
+function contextRows(path, from, to, lines) {
+  /* Whole-file lines are new-side content, so both gutters cannot be known here.
+     Only the new-side number is real; the old gutter stays blank. */
+  const out = [];
+  for (let n = from; n <= to; n++) {
+    const text = lines[n - 1];
+    if (text === undefined) break;
+    out.push(rowHtml(path, { kind: "ctx", old: null, new: n, text: text }, null));
+  }
+  return out.join("");
+}
+
+function diffCard(step, slice) {
+  const path = slice.path;
+  const f = state.files.get(path);
+  const head = [];
+  head.push('<div class="card" data-path="' + esc(path) + '">');
+  head.push('<div class="fh"><span class="path">' + pathHtml(path) + "</span>");
+  if (f) {
+    head.push('<span class="chip">' + esc(f.status) + "</span>");
+    head.push('<span class="chip add">+' + f.additions + "</span>");
+    head.push('<span class="chip del">−' + f.deletions + "</span>");
+  }
+  head.push('<span class="spacer"></span>' + menuHtml(path) + "</div>");
+  if (slice.note) head.push('<div class="slicenote">' + inline(slice.note) + "</div>");
+
+  if (!tok()) {
+    head.push('<div class="pane">The diff loads from the GitHub API in your browser. ' +
+      '<button data-act="token">Add a token</button> to show it, or ' +
+      '<a href="' + esc(lineUrl(path, "new", 1)) + '" target="_blank" rel="noopener">read this file in the PR</a>.' +
+      '<div class="why">Everything else on this page — the explanation, the steps, every link — works without one.</div></div>');
+    return head.join("") + "</div>";
+  }
+  if (!state.cmp) {
+    head.push('<div class="pane">Loading the diff…</div>');
+    return head.join("") + "</div>";
+  }
+  if (!f) {
+    head.push('<div class="pane">This file is not in the pinned diff. ' +
+      '<a href="' + esc(latestFileUrl(path)) + '" target="_blank" rel="noopener">Open it in the PR</a>.</div>');
+    return head.join("") + "</div>";
+  }
+  if (!f.patch) {
+    head.push('<div class="pane">' + esc(whyNoPatch(f)) +
+      ' <a href="' + esc(blobUrl(path)) + '" target="_blank" rel="noopener">View it at ' + esc(W.headSha.slice(0, 7)) + "</a>.</div>");
+    return head.join("") + "</div>";
+  }
+
+  const wholeKey = step.id + "|" + path;
+  if (state.whole.has(wholeKey)) {
+    const lines = state.blobs.get(path);
+    if (!lines) {
+      head.push('<div class="pane">Loading the whole file…</div>');
+      return head.join("") + "</div>";
+    }
+    const added = new Set();
+    for (const h of parsePatchCached(path, f.patch)) for (const r of h.rows) if (r.kind === "add") added.add(r.new);
+    const rows = lines.map((text, i) => rowHtml(path, { kind: added.has(i + 1) ? "add" : "ctx", old: null, new: i + 1, text: text }, slice.focus));
+    head.push('<table class="diff"><tbody>');
+    head.push('<tr class="hunk"><td colspan="3">whole file at ' + esc(W.headSha.slice(0, 7)) +
+      " — " + plural(lines.length, "line", "lines") + ", " + plural(added.size, "added line", "added lines") + " highlighted" +
+      ' <button data-act="unwhole" data-path="' + esc(path) + '" data-step="' + esc(step.id) + '">back to the diff</button></td></tr>');
+    head.push(rows.join(""));
+    head.push("</tbody></table>");
+    return head.join("") + "</div>";
+  }
+
+  const hunks = parsePatchCached(path, f.patch);
+  const want = slice.hunks === undefined || slice.hunks === "all"
+    ? hunks.map((_h, i) => i)
+    : slice.hunks.filter((i) => i >= 0 && i < hunks.length);
+  const lines = state.blobs.get(path);
+  const body = [];
+
+  if (slice.hunks !== undefined && slice.hunks !== "all" && want.length < hunks.length) {
+    body.push('<tr class="omit"><td colspan="3">' +
+      plural(hunks.length - want.length, "other hunk", "other hunks") + " in this file " +
+      (hunks.length - want.length === 1 ? "is" : "are") + " shown in another step. " +
+      '<button data-act="allhunks" data-path="' + esc(path) + '" data-step="' + esc(step.id) + '">Show them all here</button></td></tr>');
+  }
+
+  want.forEach((hi, n) => {
+    const h = hunks[hi];
+    const prev = n === 0 ? null : hunks[want[n - 1]];
+    const gapKey = step.id + "|" + path + "|" + hi;
+    const revealed = state.expand.get(gapKey) || 0;
+    const gapFrom = prev ? prev.newEnd + 1 : 1;
+    const gapTo = h.newStart - 1;
+    if (gapTo >= gapFrom) {
+      const shownFrom = Math.max(gapFrom, gapTo - revealed + 1);
+      if (revealed && lines) body.push(contextRows(path, shownFrom, gapTo, lines));
+      if (shownFrom > gapFrom) body.push(gapRow(gapKey, gapFrom, shownFrom - 1, lines));
+    }
+    body.push('<tr class="hunk"><td colspan="3">@@ -' + h.oldStart + "," + h.oldCount +
+      " +" + h.newStart + "," + h.newCount + " @@" +
+      (h.heading ? ' <span class="sect">' + esc(h.heading) + "</span>" : "") + "</td></tr>");
+    for (const r of h.rows) body.push(rowHtml(path, r, slice.focus));
+  });
+
+  head.push('<table class="diff"><tbody>' + body.join("") + "</tbody></table>");
+  return head.join("") + "</div>";
+}
+
+/* ------------------------------------------------------------------- step */
+function renderStep() {
+  const step = W.steps[state.stepIdx];
+  const out = [];
+  out.push('<div class="stephead"><div>');
+  out.push('<div class="stepno">Step ' + (state.stepIdx + 1) + " of " + W.steps.length + "</div>");
+  out.push('<h2 class="title">' + esc(step.title) + "</h2>");
+  if (step.covers) out.push('<p class="covers">' + inline(step.covers) + "</p>");
+  out.push("</div></div>");
+  out.push('<div class="prose">' + blocks(step.body) + "</div>");
+  for (const slice of step.slices || []) out.push(diffCard(step, slice));
+  out.push('<div class="nav">');
+  out.push('<button id="prev"' + (state.stepIdx === 0 ? " disabled" : "") + ">← Previous</button>");
+  out.push('<button id="next"' + (state.stepIdx === W.steps.length - 1 ? " disabled" : "") + ">Next →</button>");
+  out.push('<button id="mark">' + (state.done.has(step.id) ? "✓ Reviewed" : "Mark reviewed") + "</button>");
+  out.push('<span class="spacer"></span><span class="sub">' + plural(state.done.size, "step", "steps") + " of " + W.steps.length + " reviewed</span>");
+  out.push("</div>");
+  out.push('<span class="hidden" id="PROBE">steps=' + W.steps.length +
+    ";slices=" + (step.slices || []).length +
+    ";files=" + (state.cmp ? (state.cmp.files || []).length : 0) +
+    ";covered=" + coveredPaths().length +
+    ";token=" + (tok() ? "1" : "0") + "</span>");
+  $("step").innerHTML = out.join("");
+  renderDiagrams($("step"));
+
+  $("prev").onclick = () => go(state.stepIdx - 1);
+  $("next").onclick = () => go(state.stepIdx + 1);
+  $("mark").onclick = () => {
+    if (state.done.has(step.id)) state.done.delete(step.id); else state.done.add(step.id);
+    try { localStorage.setItem(PROG_KEY, JSON.stringify([...state.done])); } catch (_e) { /* fine */ }
+    render();
+  };
+}
+
+function renderChrome() {
+  $("hTitle").innerHTML = headingHtml(W.title);
+  const prUrl = W.url || (ghBase() + "/pull/" + W.pr);
+  $("hPr").innerHTML = '<a href="' + esc(prUrl) + '" target="_blank" rel="noopener"' +
+    ' title="Open pull request #' + W.pr + ' on GitHub">#' + esc(W.pr) + "</a>";
+  document.title = "PR #" + W.pr + " — " + (W.title || "walkthrough");
+
+  const repo = $("cRepo");
+  repo.textContent = W.repo.split("/")[1] || W.repo;
+  repo.href = W.url || (ghBase() + "/pull/" + W.pr);
+  repo.classList.remove("hidden");
+
+  if (state.cmp) {
+    const files = state.cmp.files || [];
+    let a = 0, d = 0;
+    for (const f of files) { a += f.additions || 0; d += f.deletions || 0; }
+    $("cChurn").innerHTML = plural(files.length, "file", "files") +
+      ' <span class="add">+' + a + '</span> <span class="del">−' + d + "</span>";
+    $("cChurn").classList.remove("hidden");
+  }
+  if (state.prLive) {
+    const s = state.prLive.merged_at ? "merged" : state.prLive.state;
+    $("cState").textContent = s;
+    $("cState").classList.remove("hidden");
+  }
+  $("progBar").style.width = (W.steps.length ? (state.done.size / W.steps.length) * 100 : 0) + "%";
+  $("tokenState").textContent = tok() ? "saved in this browser" : "not set";
+
+  /* Drift: the text describes the pinned commit, so say so plainly rather than
+     quietly rendering a diff the words no longer match. */
+  const live = state.prLive && state.prLive.head && state.prLive.head.sha;
+  if (live && live !== W.headSha) {
+    $("drift").innerHTML = '<div class="note warn">This walkthrough describes commit <code>' +
+      esc(W.headSha.slice(0, 7)) + "</code>. The PR now points at <code>" + esc(live.slice(0, 7)) +
+      "</code>. The diff below is the pinned one, so it still matches the text. " +
+      '<a href="' + esc(ghBase() + "/pull/" + W.pr + "/files/" + W.headSha + ".." + live) +
+      '" target="_blank" rel="noopener">See what changed since</a>.</div>';
+    $("drift").classList.remove("hidden");
+  } else {
+    $("drift").classList.add("hidden");
+  }
+
+  const when = W.generated ? new Date(W.generated).toLocaleString() : "";
+  $("foot").innerHTML = "Written for " + esc(W.repo) + " PR #" + W.pr +
+    (W.author ? ", by " + esc(W.author) : "") + (when ? ", on " + esc(when) : "") +
+    ". Pinned to <code>" + esc(W.baseSha.slice(0, 7)) + "…" + esc(W.headSha.slice(0, 7)) +
+    "</code>. The diff is fetched in your browser with your own token; this page stores nothing on a server.";
+}
+
+function syncTopHeight() {
+  const h = document.querySelector(".top").getBoundingClientRect().height;
+  document.documentElement.style.setProperty("--topH", Math.round(h) + "px");
+}
+
+function render() {
+  renderChrome();
+  renderRail();
+  renderStep();
+  syncTopHeight();
+  $("tokenPanel").classList.toggle("hidden", !!tok() && !$("tokenPanel").dataset.pinned);
+}
+
+function go(i) {
+  if (i < 0 || i >= W.steps.length) return;
+  state.stepIdx = i;
+  history.replaceState(null, "", "#" + W.steps[i].id);
+  render();
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function fromHash() {
+  const id = decodeURIComponent(location.hash.replace(/^#/, ""));
+  const i = W.steps.findIndex((s) => s.id === id);
+  state.stepIdx = i >= 0 ? i : 0;
+}
+
+/* ----------------------------------------------------------------- wiring */
+document.addEventListener("click", async (ev) => {
+  const el = ev.target.closest("[data-act]");
+  if (!el) return;
+  const act = el.dataset.act;
+  const path = el.dataset.path;
+
+  if (act === "token") {
+    $("tokenPanel").dataset.pinned = "1";
+    $("tokenPanel").classList.remove("hidden");
+    $("tokenInput").focus();
+    return;
+  }
+  if (act === "copypath" || act === "copyperma") {
+    const text = act === "copypath" ? path : blobUrl(path);
+    try { await navigator.clipboard.writeText(text); el.textContent = "Copied"; }
+    catch (_e) { el.textContent = "Copy failed"; }
+    setTimeout(() => { el.textContent = act === "copypath" ? "Copy path" : "Copy permalink"; }, 1400);
+    return;
+  }
+  if (act === "whole") {
+    const step = W.steps[state.stepIdx];
+    state.whole.add(step.id + "|" + path);
+    render();
+    try { await loadBlob(path); } catch (e) { $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + "</div>"; $("err").classList.remove("hidden"); }
+    render();
+    return;
+  }
+  if (act === "unwhole") {
+    state.whole.delete(el.dataset.step + "|" + path);
+    render();
+    return;
+  }
+  if (act === "allhunks") {
+    const step = W.steps.find((s) => s.id === el.dataset.step);
+    for (const s of step.slices || []) if (s.path === path) s.hunks = "all";
+    render();
+    return;
+  }
+  if (act === "gap") {
+    const key = el.dataset.key;
+    const p = key.split("|")[1];
+    state.expand.set(key, (state.expand.get(key) || 0) + GAP_CHUNK);
+    if (!state.blobs.has(p)) {
+      el.textContent = "Loading…";
+      try { await loadBlob(p); }
+      catch (e) {
+        state.expand.delete(key);
+        $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + "</div>";
+        $("err").classList.remove("hidden");
+      }
+    }
+    render();
+  }
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  const t = ev.target.tagName;
+  if (t === "INPUT" || t === "TEXTAREA" || t === "SELECT") return;
+  if (ev.key === "j" || ev.key === "ArrowRight") go(state.stepIdx + 1);
+  else if (ev.key === "k" || ev.key === "ArrowLeft") go(state.stepIdx - 1);
+});
+
+window.addEventListener("hashchange", () => { fromHash(); render(); });
+window.addEventListener("resize", syncTopHeight);
+
+$("tokenBtn").onclick = () => {
+  const p = $("tokenPanel");
+  const show = p.classList.contains("hidden");
+  p.classList.toggle("hidden", !show);
+  if (show) p.dataset.pinned = "1"; else delete p.dataset.pinned;
+  $("tokenState").textContent = tok() ? "saved in this browser" : "not set";
+};
+$("tokenSave").onclick = () => {
+  const v = $("tokenInput").value.trim();
+  $("tokenInput").value = "";
+  if (!v) return;
+  localStorage.setItem(TOKEN_KEY, v);
+  delete $("tokenPanel").dataset.pinned;
+  $("tokenPanel").classList.add("hidden");
+  load();
+};
+$("tokenClear").onclick = () => {
+  localStorage.removeItem(TOKEN_KEY);
+  state.cmp = null; state.prLive = null; state.files = new Map(); state.blobs = new Map();
+  try { sessionStorage.removeItem(cacheKey()); } catch (_e) { /* fine */ }
+  render();
+};
+$("tokenInput").onkeydown = (e) => { if (e.key === "Enter") $("tokenSave").click(); };
+$("copyCmd").onclick = async (e) => {
+  try { await navigator.clipboard.writeText("gh auth token"); e.target.textContent = "Copied"; }
+  catch (_e) { e.target.textContent = "Copy failed"; }
+  setTimeout(() => { e.target.textContent = "Copy"; }, 1500);
+};
+
+try {
+  const saved = JSON.parse(localStorage.getItem(PROG_KEY) || "[]");
+  if (Array.isArray(saved)) state.done = new Set(saved.filter((id) => W.steps.some((s) => s.id === id)));
+} catch (_e) { /* fine */ }
+
+fromHash();
+render();
+load();
+</script>
+</body>
+</html>
