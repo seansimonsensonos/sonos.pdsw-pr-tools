@@ -203,7 +203,7 @@ query($q: String!) {
     issueCount
     nodes {
       ... on PullRequest {
-        number title url isDraft createdAt updatedAt
+        id number title url isDraft createdAt updatedAt
         reviewDecision mergeable mergeStateStatus
         additions deletions changedFiles baseRefName headRefName
         repository { nameWithOwner }
@@ -212,7 +212,9 @@ query($q: String!) {
         reviewRequests(first: 20) {
           nodes { requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Team { name } } }
         }
-        reviewThreads(first: 100) {
+        # 50, not 100: the busiest PR here has 21 threads, and halving this
+        # halves the query's point cost (52 -> 27) for no loss.
+        reviewThreads(first: 50) {
           nodes {
             isResolved isOutdated path line
             comments(first: 1) { nodes { author { login } bodyText url } }
@@ -222,26 +224,46 @@ query($q: String!) {
           nodes {
             commit {
               oid
-              # Read the checks from statusCheckRollup, not from checkSuites.
-              # checkRuns(first: 40) truncates PER SUITE, and the pr-build-test
-              # matrix suite has 74 runs on a normal s2 PR — so the failures sat
-              # past the cap and the page reported "All checks passed" while
-              # GitHub reported FAILURE. contexts is one flat list, so a big
-              # suite cannot hide behind a small one, and it also includes
-              # legacy commit statuses (StatusContext) which checkRuns omits.
-              statusCheckRollup {
-                state
-                contexts(first: 100) {
-                  totalCount
-                  nodes {
-                    __typename
-                    ... on CheckRun {
-                      name status conclusion detailsUrl permalink title summary
-                      startedAt completedAt
-                    }
-                    ... on StatusContext {
-                      context state targetUrl description createdAt
-                    }
+              # Only the rollup STATE here. The individual contexts are fetched
+              # per PR by DETAIL_GQL afterwards, because asking for them in this
+              # query made the whole request time out: at 27 open PRs there are
+              # ~1150 contexts (295 on one PR), and GitHub returned 502/504 every
+              # time. The state alone is what every badge needs, so the page is
+              # correct as soon as this query lands and gains detail after.
+              statusCheckRollup { state }
+            }
+          }
+        }
+      }
+    }
+  }
+}`;
+
+// Second pass: the check contexts for a handful of PRs at a time. Keeping this
+// out of the list query is what stopped the 502/504s — see the comment on
+// statusCheckRollup above. contexts is one flat list, so a big suite cannot hide
+// behind a small one, and it includes legacy commit statuses (StatusContext)
+// that checkRuns omits entirely.
+const DETAIL_GQL = `
+query($ids: [ID!]!) {
+  nodes(ids: $ids) {
+    ... on PullRequest {
+      id
+      commits(last: 1) {
+        nodes {
+          commit {
+            statusCheckRollup {
+              state
+              contexts(first: 100) {
+                totalCount
+                nodes {
+                  __typename
+                  ... on CheckRun {
+                    name status conclusion detailsUrl permalink title summary
+                    startedAt completedAt
+                  }
+                  ... on StatusContext {
+                    context state targetUrl description createdAt
                   }
                 }
               }
@@ -253,8 +275,57 @@ query($q: String!) {
   }
 }`;
 
+const DETAIL_BATCH = 10;     // measured reliable at ~1-2s per batch
+
 let state = { nodes: [], issueCount: 0, viewer: null, fetchedAt: null, who: "@me" };
 let activeFilter = "all";
+// Bumped per load so a detail batch from an abandoned load cannot overwrite a
+// newer one (switching user, or the visibility refetch firing mid-load).
+let loadGen = 0;
+
+// GitHub returns intermittent 502/504 on these queries, and a 5xx from its edge
+// carries no CORS headers, so the browser rejects fetch() with a TypeError and
+// logs a misleading CORS error. Both paths must retry; without this one bad
+// response left the page blank.
+const RETRYABLE = new Set([403, 429, 500, 502, 503, 504]);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function gql(query, variables) {
+  const tok = localStorage.getItem(TOKEN_KEY);
+  for (let a = 0; ; a++) {
+    const backoff = Math.min(800 * 2 ** a, 8000) * (0.7 + 0.4 * Math.random());
+    let r;
+    try {
+      r = await fetch("https://api.github.com/graphql", {
+        method: "POST",
+        headers: { Authorization: "bearer " + tok, "Content-Type": "application/json" },
+        body: JSON.stringify({ query, variables }),
+      });
+    } catch (e) {
+      if (a >= 4) throw new Error("GitHub is not responding (network or 5xx). Try Refresh.");
+      await sleep(backoff); continue;
+    }
+    if (r.status === 401) throw new Error("token rejected (401) — it may be expired or revoked. Open “Token…” and paste a fresh one.");
+    if (RETRYABLE.has(r.status)) {
+      if (a >= 4) throw new Error(`GitHub returned HTTP ${r.status} repeatedly. Try Refresh.`);
+      await sleep(backoff); continue;
+    }
+    const j = await r.json().catch(() => null);
+    if (!j) {
+      if (a >= 4) throw new Error("unreadable response from GitHub");
+      await sleep(backoff); continue;
+    }
+    if (!r.ok) throw new Error(j.message || `HTTP ${r.status}`);
+    if (j.errors) {
+      const msg = j.errors.map((e) => e.message).join("; ");
+      if (a < 4 && /timeout|something went wrong|internal|rate limit/i.test(msg)) {
+        await sleep(backoff); continue;
+      }
+      throw new Error(msg);
+    }
+    return j.data;
+  }
+}
 
 /* ---------- derive (unchanged, covered by tests) ---------- */
 const FAIL = new Set(["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"]);
@@ -499,25 +570,57 @@ async function load() {
   if (!tok) { render(); return; }
   const btn = $("refresh");
   btn.disabled = true; btn.textContent = "Loading…"; $("err").textContent = "";
+  const myGen = ++loadGen;
   try {
-    const r = await fetch("https://api.github.com/graphql", {
-      method: "POST",
-      headers: { Authorization: "bearer " + tok, "Content-Type": "application/json" },
-      body: JSON.stringify({ query: GQL, variables: { q: `org:${ORG} is:pr is:open author:${state.who}` } }),
-    });
-    const j = await r.json();
-    if (r.status === 401) throw new Error("token rejected (401) — it may be expired or revoked. Open “Token…” and paste a fresh one.");
-    if (!r.ok) throw new Error(j.message || `HTTP ${r.status}`);
-    if (j.errors) throw new Error(j.errors.map((e) => e.message).join("; "));
-    state.nodes = j.data.search.nodes || [];
-    state.issueCount = j.data.search.issueCount || 0;
-    state.viewer = j.data.viewer?.login || null;
+    const data = await gql(GQL, { q: `org:${ORG} is:pr is:open author:${state.who}` });
+    if (myGen !== loadGen) return;
+    state.nodes = data.search.nodes || [];
+    state.issueCount = data.search.issueCount || 0;
+    state.viewer = data.viewer?.login || null;
     state.fetchedAt = new Date().toISOString();
+    // Render now: every badge is already correct from the rollup state, so the
+    // page is usable before the per-check detail arrives.
     render();
+    await loadDetails(myGen);
   } catch (e) {
     $("err").textContent = "Could not load pull requests: " + e.message;
   } finally {
-    btn.disabled = false; btn.textContent = "Refresh";
+    if (myGen === loadGen) { btn.disabled = false; btn.textContent = "Refresh"; }
+  }
+}
+
+// Fetch check contexts only for the PRs whose rollup is not SUCCESS — those are
+// the only ones with a failing or running check worth listing. At 27 open PRs
+// that is ~14 PRs, so two batches.
+async function loadDetails(myGen) {
+  const need = state.nodes.filter((p) => {
+    const s = p?.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state;
+    return p && s && s !== "SUCCESS";
+  });
+  if (!need.length) return;
+  const byId = new Map(need.map((p) => [p.id, p]));
+  for (let i = 0; i < need.length; i += DETAIL_BATCH) {
+    const ids = need.slice(i, i + DETAIL_BATCH).map((p) => p.id);
+    let data;
+    try {
+      data = await gql(DETAIL_GQL, { ids });
+    } catch (e) {
+      // A detail batch is an enhancement, not the page. Keep the rollup badges
+      // and say the list is incomplete rather than blanking everything.
+      if (myGen === loadGen) {
+        $("err").textContent = "Check details are incomplete: " + e.message;
+      }
+      return;
+    }
+    if (myGen !== loadGen) return;
+    for (const n of data.nodes || []) {
+      const pr = n && n.id && byId.get(n.id);
+      const roll = n?.commits?.nodes?.[0]?.commit?.statusCheckRollup;
+      if (!pr || !roll) continue;
+      const commit = pr.commits?.nodes?.[0]?.commit;
+      if (commit) commit.statusCheckRollup = roll;
+    }
+    render();
   }
 }
 
