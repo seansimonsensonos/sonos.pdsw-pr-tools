@@ -279,6 +279,9 @@ const DETAIL_BATCH = 10;     // measured reliable at ~1-2s per batch
 
 let state = { nodes: [], issueCount: 0, viewer: null, fetchedAt: null, who: "@me" };
 let activeFilter = "all";
+// PRs whose details the viewer expanded. render() rebuilds every card, so
+// without this an expanded list collapses on each refresh.
+const openDetails = new Set();
 // Bumped per load so a detail batch from an abandoned load cannot overwrite a
 // newer one (switching user, or the visibility refetch firing mid-load).
 let loadGen = 0;
@@ -483,7 +486,7 @@ function cardHTML(pr, d) {
   }
 
   const det = secs.length
-    ? `<details${d.failed.length + d.unresolved.length ? " open" : ""}><summary>${
+    ? `<details data-id="${esc(pr.id)}"${openDetails.has(pr.id) ? " open" : ""}><summary>${
         [d.failed.length ? `${d.failed.length} failing` : "", d.unresolved.length ? `${d.unresolved.length} unresolved` : "", d.running.length ? `${d.running.length} running` : ""]
           .filter(Boolean).join(" · ") || "details"
       }</summary><div class="dbody">${secs.join("")}</div></details>`
@@ -668,6 +671,11 @@ $("copyCmd").onclick = async (e) => {
 
 setWho(new URLSearchParams(location.search).get("user") || "@me", false);
 syncTokenState();
+// toggle does not bubble, so listen in the capture phase.
+$("list").addEventListener("toggle", (e) => {
+  const id = e.target.dataset?.id;
+  if (id) e.target.open ? openDetails.add(id) : openDetails.delete(id);
+}, true);
 // Keep an open tab current.
 setInterval(() => { if (localStorage.getItem(TOKEN_KEY)) load(); }, 5 * 60 * 1000);
 
