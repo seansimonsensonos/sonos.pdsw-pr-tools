@@ -1,0 +1,356 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/player-connect-swift",
+  "pr": 638,
+  "title": "PMA-35612: Add refresh() to content observables and fix their leak",
+  "author": "joshruoffsonos",
+  "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/638",
+  "baseRef": "main",
+  "headRef": "feature/PMA-35612",
+  "baseSha": "2b9efa2e34af964d9d7a63842f6a68b6aa076b2c",
+  "headSha": "477b7156a66771bbfca6afd3165e1b780443c60f",
+  "changedFiles": 2,
+  "generated": "2026-10-26T12:00:00Z",
+  "steps": [
+    {
+      "id": "overview",
+      "title": "Content observables get refresh(), a state lock, and weak captures",
+      "covers": "the problem, the shape of the change, and the terms the rest of the page uses",
+      "body": [
+        "Content observables (`Favorites`, `SonosPlaylists`, `RecentlyPlayed`, `AvailableServices`) share one base class, `ObservableContentBase`, and one protocol extension in `ObservableContent.swift`. The PR changes only that file and its test file.",
+        "The change does three things:",
+        {
+          "list": [
+            "It adds a public `refresh()`. A caller can now fetch again after an `.error`. Before this PR, the only way to fetch again was a new version event or a `resume()`.",
+            "It fixes a retain cycle. The Combine subscription is stored on `self`, and its closures captured `self` strongly. An observable released without `terminate()` never deallocated, so `WeakObjectCache` returned the same instance for the life of the process.",
+            "It moves all mutable state behind one `OSAllocatedUnfairLock`. The observe task, the event handlers, and public calls such as `pause()` read and wrote that state from any thread."
+          ]
+        },
+        "The public API keeps its shape. `lastVersion` changes from a stored property to a computed one, but its access level stays `public internal(set)`. The PR body marks it as a minor release.",
+        {
+          "svg": "<svg viewBox=\"0 0 720 250\" xmlns=\"http://www.w3.org/2000/svg\"><defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path class=\"d-head\" d=\"M0,0 L10,5 L0,10 z\"/></marker></defs><text class=\"d-cap\" x=\"10\" y=\"18\">REFRESH() CALL PATH</text><rect class=\"d-add\" x=\"10\" y=\"35\" width=\"140\" height=\"50\" rx=\"6\"/><text class=\"d-label\" x=\"80\" y=\"57\" text-anchor=\"middle\">refresh()</text><text class=\"d-sub\" x=\"80\" y=\"74\" text-anchor=\"middle\">any thread</text><rect class=\"d-add\" x=\"200\" y=\"35\" width=\"150\" height=\"50\" rx=\"6\"/><text class=\"d-label\" x=\"275\" y=\"57\" text-anchor=\"middle\">refreshAction</text><text class=\"d-sub\" x=\"275\" y=\"74\" text-anchor=\"middle\">set by observe()</text><rect class=\"d-add\" x=\"400\" y=\"35\" width=\"150\" height=\"50\" rx=\"6\"/><text class=\"d-label\" x=\"475\" y=\"57\" text-anchor=\"middle\">refetch</text><text class=\"d-sub\" x=\"475\" y=\"74\" text-anchor=\"middle\">@MainActor</text><line class=\"d-arrow\" x1=\"150\" y1=\"60\" x2=\"198\" y2=\"60\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"350\" y1=\"60\" x2=\"398\" y2=\"60\" marker-end=\"url(#ah)\"/><rect class=\"d-box\" x=\"590\" y=\"10\" width=\"120\" height=\"40\" rx=\"6\"/><text class=\"d-label\" x=\"650\" y=\"35\" text-anchor=\"middle\">.skip</text><rect class=\"d-box\" x=\"590\" y=\"60\" width=\"120\" height=\"40\" rx=\"6\"/><text class=\"d-label\" x=\"650\" y=\"85\" text-anchor=\"middle\">.resubscribe</text><rect class=\"d-box\" x=\"590\" y=\"110\" width=\"120\" height=\"40\" rx=\"6\"/><text class=\"d-label\" x=\"650\" y=\"135\" text-anchor=\"middle\">.fetch</text><line class=\"d-arrow\" x1=\"550\" y1=\"55\" x2=\"588\" y2=\"30\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"550\" y1=\"65\" x2=\"588\" y2=\"80\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"550\" y1=\"75\" x2=\"588\" y2=\"128\" marker-end=\"url(#ah)\"/><rect class=\"d-box\" x=\"200\" y=\"175\" width=\"510\" height=\"55\" rx=\"6\"/><text class=\"d-label\" x=\"455\" y=\"198\" text-anchor=\"middle\">completion task, stored as refreshTask</text><text class=\"d-sub\" x=\"455\" y=\"217\" text-anchor=\"middle\">awaits the work, then clears the slot</text><line class=\"d-arrow\" x1=\"650\" y1=\"150\" x2=\"650\" y2=\"173\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"640\" y=\"167\" text-anchor=\"end\">both plans</text><text class=\"d-sub\" x=\"20\" y=\"130\">terminate() clears refreshAction</text><text class=\"d-sub\" x=\"20\" y=\"148\">and cancels refreshTask</text></svg>"
+        },
+        {
+          "glossary": [
+            {
+              "term": "observable",
+              "def": "A subclass of `ObservableContentBase` that conforms to `ObservableContentProtocol`. It publishes `resources` as an `ObserveState`."
+            },
+            {
+              "term": "ObserveState",
+              "def": "The published value: `.idle`, `.loading`, `.loaded`, `.refreshing`, or `.error`. `.refreshing` and `.error` carry the current items."
+            },
+            {
+              "term": "observe task",
+              "def": "The `Task` that `observe(on:to:)` returns. Subclasses store it in `binding`. It resolves the household target, publishes the cache, and installs the subscription."
+            },
+            {
+              "term": "subscription",
+              "def": "The `AnyCancellable` from the merged publisher of version events and `stateController` (pause and resume)."
+            },
+            {
+              "term": "subscriptionState",
+              "def": "`.initializing`, `.running`, or `.paused`. Version events fetch only when it is `.running`."
+            },
+            {
+              "term": "refreshAction",
+              "def": "New. A main-actor closure that `observe` stores. It captures the transport and household ID, so `refresh()` can fetch or subscribe again."
+            },
+            {
+              "term": "refreshTask",
+              "def": "New. The task of the refresh in flight. A second `refresh()` sees it and does nothing."
+            },
+            {
+              "term": "withState",
+              "def": "New. Runs a closure on `ObservableContentState` while it holds the lock."
+            },
+            {
+              "term": "WeakObjectCache",
+              "def": "The per-type cache of observable instances, keyed by household. It holds instances weakly."
+            }
+          ]
+        },
+        {
+          "steplist": true
+        },
+        {
+          "filemap": true
+        }
+      ],
+      "slices": []
+    },
+    {
+      "id": "refresh-and-terminate",
+      "title": "refresh() hops to the main actor; terminate() tears down under the lock",
+      "covers": "the public surface a caller sees",
+      "body": [
+        "`refresh()` does one thing. It starts a main-actor task that calls `refreshAction`. All the decisions are in `refetch`, which step 5 shows.",
+        "The doc comment states the contract:",
+        {
+          "list": [
+            "It publishes `.refreshing` with the current items, then `.loaded` or `.error`.",
+            "A call while a refresh is in flight joins it. In the code, \"join\" means the second call does nothing; the first refresh publishes the result.",
+            "It does not change the pause state.",
+            "It does nothing after `terminate()`, or on an observable that never calls `observe`. `ConfiguredServices` is one such type: it builds its own `binding` task and never calls `observe`, so `refresh()` is a no-op on it."
+          ]
+        },
+        "`terminate()` now sets `isTerminated` and clears `refreshAction` in the same lock section in which it takes the subscription, the binding, and the refresh task. It cancels them after it releases the lock. The comment gives the reason: a cancel can run handlers that read the state, and the lock is not recursive.",
+        "`deinit` still calls `terminate()`. With the leak fixed (step 7), that path now runs."
+      ],
+      "slices": [
+        {
+          "path": "Sources/SonosContent/Models/Content/Observables/ObservableContent.swift",
+          "hunks": [
+            11
+          ],
+          "focus": {
+            "side": "new",
+            "from": 483,
+            "to": 510
+          }
+        }
+      ]
+    },
+    {
+      "id": "state-lock",
+      "title": "All mutable state moves into one struct behind one lock",
+      "covers": "ObservableContentState, withState, and the computed accessors on the base class",
+      "body": [
+        "`ObservableContentState` holds every field that more than one thread touches: `subscription`, `subscriptionState`, `lastVersion`, `target`, `binding`, and the three new fields `refreshAction`, `refreshTask`, and `isTerminated`.",
+        "The base class keeps the old property names as computed properties. Each getter and setter takes the lock for one read or one write. Existing callers, such as `self.binding = observe(...)` in `Favorites`, compile unchanged.",
+        "`withState` is a protocol requirement, so the protocol extension can do a read and its dependent write in one lock section. The doc comment says the closure must not await, block, or call back into the observable. `OSAllocatedUnfairLock` is not recursive, so a closure that reads a computed property such as `self.lastVersion` would deadlock. Check each `withState` call in later steps for that.",
+        "`withLockUnchecked` is used because the closure and `ObservableContentState` are not `Sendable`. `resources` stays outside the lock. A new comment says only `update(_:)` writes it, on the main actor.",
+        "`binding` in the protocol changes from `{ get }` to `{ get set }`. The `.resubscribe` path writes `binding` through `withState`, and subclasses assign it through the base class. No code in the diff uses the new protocol setter, so it is open whether the protocol needs it.",
+        "`RefreshPlan` is a private three-case enum for the decision in `refetch`."
+      ],
+      "slices": [
+        {
+          "path": "Sources/SonosContent/Models/Content/Observables/ObservableContent.swift",
+          "hunks": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "path": "Sources/SonosContent/Models/Content/Observables/ObservableContent.swift",
+          "hunks": [
+            9,
+            10
+          ],
+          "focus": {
+            "side": "new",
+            "from": 414,
+            "to": 452
+          },
+          "note": "hunk 9 also holds the event-handler change from step 8; the focus bar marks the base-class part"
+        }
+      ]
+    },
+    {
+      "id": "observe",
+      "title": "observe() stores the refresh action and can skip .loading",
+      "covers": "the changes to the observe task that refresh depends on",
+      "body": [
+        "Before the task starts, `observe` stores `refreshAction` unless the observable is terminated. The closure captures `self` weakly and captures the transport, the household ID, and `refreshOnCacheMiss`. That is the information `refetch` needs to call `observe` again.",
+        "A new parameter, `refreshOnSubscribe`, has two effects:",
+        {
+          "list": [
+            "The task does not publish `.loading`, because `refetch` has already published `.refreshing` with the current items.",
+            "After it installs the subscription, the task fetches once."
+          ]
+        },
+        "`target` is now a local constant that the task also writes to `self.target`. Before, the `guard let target` read the property back. With a lock-backed property, a local read avoids a second lock section and a possible change in between.",
+        "Two lock sections now guard the end of the task. The first sets `.running` only if the observable is not terminated and the task is not cancelled. The second stores the subscription under the same condition, or cancels the new subscription. Both exist for the `.resubscribe` path: that path cancels the old observe task, and the comment says the new task's subscription must win.",
+        "Note the early returns. If the target is missing, the task publishes `.error([], …)` and returns. If `events(target)` returns nil, it returns without a subscription and without the `refreshOnSubscribe` fetch. Step 5 explains what this means for a refresh."
+      ],
+      "slices": [
+        {
+          "path": "Sources/SonosContent/Models/Content/Observables/ObservableContent.swift",
+          "hunks": [
+            5
+          ]
+        },
+        {
+          "path": "Sources/SonosContent/Models/Content/Observables/ObservableContent.swift",
+          "hunks": [
+            6,
+            8
+          ],
+          "focus": {
+            "side": "new",
+            "from": 245,
+            "to": 301
+          },
+          "note": "the guarded install; the weak captures between them are step 7"
+        }
+      ]
+    },
+    {
+      "id": "refetch",
+      "title": "refetch picks skip, resubscribe, or fetch, and tracks the work",
+      "covers": "the main-actor method behind refreshAction",
+      "body": [
+        "`refetch` runs on the main actor. It reads the state in one lock section and picks a plan:",
+        {
+          "list": [
+            "`.skip` when the observable is terminated or a `refreshTask` exists.",
+            "`.resubscribe` when `subscription` is nil.",
+            "`.fetch` otherwise."
+          ]
+        },
+        "`.fetch` publishes `.refreshing(resources.value)` and starts a task that calls `refresh(hhid:version:)` with the current `lastVersion`. It ignores `subscriptionState`, so a paused observable fetches and publishes the result. That is the documented contract, but it differs from the `pause()` doc comment, which says no new data is published until resume.",
+        "`.resubscribe` publishes `.refreshing`, calls `observe` with `refreshOnSubscribe: true`, swaps the new task into `binding`, and cancels the old one. What the reader sees depends on the observable:",
+        {
+          "list": [
+            "With events available, the new task publishes the cache if there is one, subscribes, then fetches. The test in step 9 covers this case.",
+            "With `events(target)` returning nil, the task never reaches the fetch. `AvailableServices.events` always returns nil, so every `refresh()` on it is a resubscribe. With a cache hit it publishes the cached items and does not fetch. With a cache miss, `refreshOnCacheMiss: true` makes it fetch. The doc comment's phrase \"publishes the cached resources when there are any instead of fetching\" describes this case.",
+            "With no cache, `refreshOnCacheMiss: false`, and `events(target)` returning nil, the task publishes nothing after `.refreshing`, so the observable stays in `.refreshing`. `Favorites`, `SonosPlaylists`, and `RecentlyPlayed` use `refreshOnCacheMiss: false`. Whether their `events(target)` can return nil in practice is not answered by this diff."
+          ]
+        },
+        "Both plans then build a `completion` task on the main actor. It awaits the work, and its cancellation handler cancels the work. It clears `refreshTask` when the work ends. Because `refetch` and `completion` both run on the main actor, `completion` cannot clear the slot before `refetch` fills it. If `terminate()` ran in between, the last lock section sees `isTerminated` and cancels both tasks.",
+        "Check the window between the plan decision and the store of `refreshTask`. Both happen in one synchronous main-actor call, so a second `refetch` cannot run in between. A `terminate()` from another thread can, and the `isTracked` check handles it."
+      ],
+      "slices": [
+        {
+          "path": "Sources/SonosContent/Models/Content/Observables/ObservableContent.swift",
+          "hunks": [
+            8
+          ],
+          "focus": {
+            "side": "new",
+            "from": 305,
+            "to": 355
+          }
+        },
+        {
+          "path": "Sources/SonosContent/Models/Content/Observables/ObservableContent.swift",
+          "hunks": [
+            1
+          ],
+          "focus": {
+            "side": "new",
+            "from": 60,
+            "to": 64
+          },
+          "note": "the plan enum"
+        }
+      ]
+    },
+    {
+      "id": "cancellation",
+      "title": "A cancelled refresh does not publish what it fetched",
+      "covers": "the two Task.isCancelled guards in refresh(hhid:version:)",
+      "body": [
+        "`terminate()` cancels `refreshTask`, which cancels the work. A network fetch can still complete after that. The last commit adds two guards in `refresh(hhid:version:)`:",
+        {
+          "list": [
+            "After a successful fetch, before the cache write and before `.loaded`.",
+            "After a `ContentMuseError`, before `.error`."
+          ]
+        },
+        "The guards act only in a cancelled task. Three tasks can be cancelled: the refresh work, through `refreshTask`; the observe task, through `binding`, for example during its `refreshOnCacheMiss` fetch; and an old observe task that `.resubscribe` replaces. The event handlers start their fetches in unstructured `Task`s inside a `Future`, and nothing cancels those. A version-event fetch in flight at `terminate()` still publishes its result. The generic `catch` only logs, so it needs no guard.",
+        "A cancelled successful fetch now also skips the cache write. Before this PR, that write happened. The effect is that a fetch that completes after `terminate()` does not warm the cache for the next instance."
+      ],
+      "slices": [
+        {
+          "path": "Sources/SonosContent/Models/Content/Observables/ObservableContent.swift",
+          "hunks": [
+            3,
+            4
+          ]
+        }
+      ]
+    },
+    {
+      "id": "leak",
+      "title": "The subscription closures capture self weakly",
+      "covers": "the retain-cycle fix",
+      "body": [
+        "The cycle was: `self` owns `subscription`, and the `flatMap` and both `sink` closures held `self` strongly. Nothing broke it except `terminate()`. `WeakObjectCache` holds instances weakly, so a leaked instance stayed in the cache and `make` returned it again.",
+        "All three closures now use `[weak self]`. `flatMap` returns `Empty` when `self` is gone. The sink closures return.",
+        "`handleResourceEvent` and `handleStateEvent` still capture `self` strongly inside their `Future` and `Task`. Those references last only for one event, so they do not form a cycle.",
+        "The observe task also holds `self` strongly after `guard let self`, until it ends. The `refreshAction` closure captures `self` weakly. Neither keeps the instance alive past one fetch."
+      ],
+      "slices": [
+        {
+          "path": "Sources/SonosContent/Models/Content/Observables/ObservableContent.swift",
+          "hunks": [
+            6,
+            7
+          ],
+          "focus": {
+            "side": "new",
+            "from": 253,
+            "to": 276
+          }
+        }
+      ]
+    },
+    {
+      "id": "event-handlers",
+      "title": "Version and state events read and write the state in one lock section",
+      "covers": "applyResourceEvent and refreshIfRunning",
+      "body": [
+        "Before, `handleResourceEvent` compared `newVersion` with `lastVersion`, read `subscriptionState`, and wrote `lastVersion` as three separate accesses. Two events on different threads could both see the old version and both fetch.",
+        "`applyResourceEvent` does the compare, the read, and the write in one `withState` call. It returns the previous version and the running flag, logs outside the lock, and fetches if the state is running. It returns false for a repeated version.",
+        "When it returns false, the `Future` never fulfils its promise. The old code had the same behaviour for a repeated version, so this is not new.",
+        "`handleStateEvent` writes `subscriptionState` under the lock. `refreshIfRunning` reads the running flag and `lastVersion` in one lock section, then fetches. The state can change between that read and the fetch. That matches the old behaviour, which had no lock at all."
+      ],
+      "slices": [
+        {
+          "path": "Sources/SonosContent/Models/Content/Observables/ObservableContent.swift",
+          "hunks": [
+            9
+          ],
+          "focus": {
+            "side": "new",
+            "from": 368,
+            "to": 411
+          }
+        }
+      ]
+    },
+    {
+      "id": "tests",
+      "title": "Tests pin the leak, each refresh path, teardown, and thread safety",
+      "covers": "mock changes and eight new tests",
+      "body": [
+        "The mock changes first. `subscriberCount` moves into an `OSAllocatedUnfairLock`, because the stress test touches it from many threads. `hasEvents` lets a test make `events(target)` return nil. `everyFetchReturns` answers every fetch, so the stress test does not run out of queued mock returns.",
+        "The new tests:",
+        {
+          "list": [
+            "`testObserve_WhenEveryReferenceIsReleased_DeallocatesWithoutTerminate` loads an observer from a `WeakObjectCache`, releases it, and checks that it deallocates and that the cache makes a new instance.",
+            "`testRefresh_AfterAFailedFetch_PublishesRefreshingThenTheNewResult` checks the exact sequence `.refreshing([\"old\"])`, `.loaded([\"new\"])` after an `.error`.",
+            "`testRefresh_WhilePaused_FetchesAndStaysPaused` checks that a paused observable publishes the fetch and stays `.paused`.",
+            "`testRefresh_WhenObserveNeverSubscribed_SubscribesAgainAndFetches` covers `.resubscribe` with events available on the second try. It does not cover the case where events stay unavailable (step 5).",
+            "`testRefresh_WhenCalledAgainDuringAFetch_FetchesOnce` holds the first fetch on an `AsyncStream` gate and checks that a second call does not fetch.",
+            "`testTerminate_DuringARefresh_DoesNotPublishTheFetchedResources` holds the fetch, terminates, releases it, and checks that `.loaded` never appears. It waits for the full `meets` timeout to prove a negative, so it is slower than the others.",
+            "`testPublicControls_CalledFromManyThreadsAtOnce_LeaveTheObservableTerminated` calls six public operations 500 times from `concurrentPerform`. Its assertions are light. Its value is under the thread sanitizer, as its doc comment says.",
+            "`testTerminate_StopsRefreshFromSubscribingAgain` checks that `terminate()` clears `refreshAction` and `subscription`."
+          ]
+        },
+        "The `.resubscribe` test does not set `binding`, because the mock's `start` returns the task without storing it. So the cancel of the replaced binding is not exercised in tests."
+      ],
+      "slices": [
+        {
+          "path": "Tests/SonosContentTests/Models/Content/Observables/ContentObservableTests.swift",
+          "hunks": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "note": "mock changes"
+        },
+        {
+          "path": "Tests/SonosContentTests/Models/Content/Observables/ContentObservableTests.swift",
+          "hunks": [
+            4
+          ],
+          "note": "new tests"
+        }
+      ]
+    }
+  ]
+}

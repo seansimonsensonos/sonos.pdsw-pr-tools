@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/player-connect-swift",
+  "pr": 638,
+  "title": "PMA-35612: Add refresh() to content observables and fix their leak",
+  "author": "joshruoffsonos",
+  "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/638",
+  "baseRef": "main",
+  "headRef": "feature/PMA-35612",
+  "baseSha": "2b9efa2e34af964d9d7a63842f6a68b6aa076b2c",
+  "headSha": "477b7156a66771bbfca6afd3165e1b780443c60f",
+  "changedFiles": 2,
+  "fetchedFiles": 2,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "Sources/SonosContent/Models/Content/Observables/ObservableContent.swift",
+      "status": "modified",
+      "additions": 220,
+      "deletions": 42,
+      "hunks": 12,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/SonosContentTests/Models/Content/Observables/ContentObservableTests.swift",
+      "status": "modified",
+      "additions": 161,
+      "deletions": 4,
+      "hunks": 5,
+      "hasPatch": true
+    }
+  ]
+}

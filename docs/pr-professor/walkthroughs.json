@@ -1,5 +1,19 @@
 [
   {
+    "pr": 638,
+    "repo": "Sonos-Inc/player-connect-swift",
+    "title": "PMA-35612: Add refresh() to content observables and fix their leak",
+    "author": "joshruoffsonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/638",
+    "generated": "2026-10-26T12:00:00Z",
+    "steps": 9,
+    "page": "player-connect-swift/pr-638.html",
+    "files": 2,
+    "additions": 381,
+    "deletions": 46
+  },
+  {
     "pr": 49810,
     "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
     "title": "SWPBL-275244: Add the topology Datastore, Snapshot and queries",
