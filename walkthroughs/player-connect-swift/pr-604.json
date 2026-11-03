@@ -1,0 +1,389 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/player-connect-swift",
+  "pr": 604,
+  "title": "PMA-32975: 4/4 Aggregate topology for cloud-control via devicesExtended",
+  "author": "PeterVacekSonos",
+  "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/604",
+  "baseRef": "main",
+  "headRef": "topic/PMA-32975-cloud-7-topology-on-stack",
+  "baseSha": "8fc1a9533e7aa5441e21e71bc7658915b9967cc5",
+  "headSha": "3a96d050aa0f0815b4589869a1af4e153e5469fb",
+  "changedFiles": 14,
+  "generated": "2026-11-02T12:00:00Z",
+  "steps": [
+    {
+      "id": "overview",
+      "title": "Topology comes from one aggregate event when cloud control is on",
+      "covers": "the problem, the two halves of the change, and the terms the rest of the page uses",
+      "body": [
+        "Before this PR, a cloud connection forwarded every event untouched. SonosCore built rooms and groups from the `devices` and `groups` subscriptions, which the cloud socket does not serve as a pair. A cloud-only household therefore had no rooms.",
+        "This PR is the fourth slice of the cloud websocket stack (#598, #599, #601 are merged). With the `.cloudControl` flag on, SonosCore subscribes to `devicesExtended` instead. One `devicesExtended` event carries both the device list and the groups. The switch applies to LAN and cloud households alike. With the flag off, every household keeps the `devices` + `groups` path from main.",
+        "The change has three parts:",
+        {
+          "list": [
+            "**SonosCore** picks the aggregate path in `monitorTopology` and feeds each aggregate to the existing `updateTopologyFromEvents`.",
+            "**MuseTransport** preprocesses the aggregate. On LAN it runs the existing `players`, `groups` and `localDevices` preprocessors. On cloud it runs only `groups`, because the device lists carry LAN addresses.",
+            "**The cloud device-list poll** changes when it force-connects a group, because cloud events now also write the LAN coordinator map."
+          ]
+        },
+        {
+          "svg": "<svg viewBox=\"0 0 760 330\" xmlns=\"http://www.w3.org/2000/svg\"><defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path class=\"d-head\" d=\"M0,0 L10,5 L0,10 z\"/></marker></defs><text class=\"d-cap\" x=\"20\" y=\"22\">SONOSCORE</text><rect class=\"d-box\" x=\"20\" y=\"34\" width=\"200\" height=\"56\" rx=\"6\"/><text class=\"d-label\" x=\"34\" y=\"58\">monitorTopology</text><text class=\"d-sub\" x=\"34\" y=\"78\">flag on and Muse 1.37?</text><rect class=\"d-add\" x=\"280\" y=\"20\" width=\"220\" height=\"40\" rx=\"6\"/><text class=\"d-label\" x=\"292\" y=\"45\">devicesExtended + zones</text><rect class=\"d-box\" x=\"280\" y=\"72\" width=\"220\" height=\"40\" rx=\"6\"/><text class=\"d-label\" x=\"292\" y=\"97\">devices + groups + zones</text><line class=\"d-arrow\" x1=\"220\" y1=\"55\" x2=\"278\" y2=\"40\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"232\" y=\"38\">yes</text><line class=\"d-arrow\" x1=\"220\" y1=\"70\" x2=\"278\" y2=\"90\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"236\" y=\"98\">no</text><rect class=\"d-add\" x=\"540\" y=\"20\" width=\"200\" height=\"40\" rx=\"6\"/><text class=\"d-label\" x=\"552\" y=\"45\">updateTopologyFromEvents</text><line class=\"d-arrow\" x1=\"500\" y1=\"40\" x2=\"538\" y2=\"40\" marker-end=\"url(#ah)\"/><line class=\"d-rule\" x1=\"20\" y1=\"140\" x2=\"740\" y2=\"140\"/><text class=\"d-cap\" x=\"20\" y=\"166\">MUSETRANSPORT, ONE devicesExtended EVENT</text><rect class=\"d-box\" x=\"20\" y=\"180\" width=\"200\" height=\"56\" rx=\"6\"/><text class=\"d-label\" x=\"34\" y=\"204\">Monitor</text><text class=\"d-sub\" x=\"34\" y=\"224\">connection.isCloud?</text><rect class=\"d-add\" x=\"280\" y=\"176\" width=\"220\" height=\"46\" rx=\"6\"/><text class=\"d-label\" x=\"292\" y=\"196\">LAN: players, groups,</text><text class=\"d-label\" x=\"292\" y=\"214\">localDevices</text><rect class=\"d-add\" x=\"280\" y=\"250\" width=\"220\" height=\"40\" rx=\"6\"/><text class=\"d-label\" x=\"292\" y=\"275\">cloud: groups only</text><line class=\"d-arrow\" x1=\"220\" y1=\"200\" x2=\"278\" y2=\"199\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"220\" y1=\"222\" x2=\"278\" y2=\"266\" marker-end=\"url(#ah)\"/><rect class=\"d-box\" x=\"540\" y=\"176\" width=\"200\" height=\"46\" rx=\"6\"/><text class=\"d-label\" x=\"552\" y=\"196\">service table +</text><text class=\"d-label\" x=\"552\" y=\"214\">LAN coordinator map</text><rect class=\"d-box\" x=\"540\" y=\"250\" width=\"200\" height=\"40\" rx=\"6\"/><text class=\"d-label\" x=\"552\" y=\"275\">LAN coordinator map</text><line class=\"d-arrow\" x1=\"500\" y1=\"199\" x2=\"538\" y2=\"199\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"500\" y1=\"270\" x2=\"538\" y2=\"270\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"20\" y=\"318\">Cloud services stay owned by setCloudSystems (the device-list poll).</text></svg>"
+        },
+        {
+          "glossary": [
+            {
+              "term": "devicesExtended",
+              "def": "Muse namespace (1.37.0 or later). Its `ExtendedDeviceStatus` event carries `localDevices` and `groups` in one payload. Either half can be absent."
+            },
+            {
+              "term": "split path",
+              "def": "The `devices` + `groups` + `zones` subscriptions that `monitorTopology` uses on main. It stays the path when the flag is off."
+            },
+            {
+              "term": "isCloud",
+              "def": "Per-connection bit, set when the connection opens over the shared MFE socket (from #601)."
+            },
+            {
+              "term": "MFE",
+              "def": "Muse Frontend. The cloud endpoint that the shared websocket connects to."
+            },
+            {
+              "term": "LAN coordinator map",
+              "def": "`groupServiceIds` in `ServiceTable`. Group id to coordinator player id, written by `preprocess(groups:)`. Resolution tries it first."
+            },
+            {
+              "term": "cloud coordinator map",
+              "def": "`cloudGroupCoordinators` in `ServiceTable`. Written only by `setCloudGroupCoordinators` from the device-list poll. Resolution uses it only when the LAN map does not resolve to a service."
+            },
+            {
+              "term": "device-list poll",
+              "def": "`setCloudSystems`, driven by `CloudSystemsMonitor` (300 s). It owns the `.cloud` service entries and their MFE URLs."
+            },
+            {
+              "term": "pauseCount stamp",
+              "def": "Each topology event is tagged with the pause counter at arrival, so `isStale` clears only on events received after the last pause."
+            },
+            {
+              "term": "[cloud-control seam]",
+              "def": "Marker on the lines this stack adds to shared, non-cloud files."
+            }
+          ]
+        },
+        {
+          "steplist": true
+        },
+        {
+          "filemap": true
+        }
+      ],
+      "slices": []
+    },
+    {
+      "id": "flag-and-capability",
+      "title": "monitorTopology branches on the flag and on Muse 1.37",
+      "covers": "where the aggregate path is chosen, and where the flag is read from",
+      "body": [
+        "`usesExtendedDeviceTopology(from:)` returns true when two conditions hold. The `.cloudControl` flag is on, and the household target reports `isGetExtendedDeviceStatusSupported`. Below 1.37 it logs and falls back to the split path. The PR body notes that 1.37 is older than the SDK floor, so the fallback is a guard.",
+        "`monitorTopology` calls it first and returns early into `monitorExtendedDeviceTopology`. The split-path body below is unchanged.",
+        "`featureProvider` changes from a private constant (`PlayerConnectFeatureManager.shared`) to an init parameter with the same default. `Client` passes its own `featureFlags` at both `System` construction sites. The client and its systems therefore read the flag from one source, and tests can stub it. Check that no other construction site needs the client's provider; the default keeps the old behaviour for any that remain.",
+        {
+          "note": "The choice is made once, when `monitorTopology` runs. The diff does not re-evaluate it while the system stays bound, so a flag flip takes effect on the next binding."
+        }
+      ],
+      "slices": [
+        {
+          "path": "Sources/SonosCore/Models/System+ExtendedDeviceTopology.swift",
+          "hunks": [
+            0
+          ],
+          "focus": {
+            "side": "new",
+            "from": 24,
+            "to": 33
+          },
+          "note": "only the flag-and-capability check is in scope here; the monitor is the next step"
+        },
+        {
+          "path": "Sources/SonosCore/Models/System.swift",
+          "hunks": [
+            5
+          ],
+          "focus": {
+            "side": "new",
+            "from": 2292,
+            "to": 2296
+          },
+          "note": "the early branch; the removed lines are monitorLowPriorityEvents, moved in the next step"
+        },
+        {
+          "path": "Sources/SonosCore/Models/System.swift",
+          "hunks": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "note": "featureProvider becomes an init parameter, default unchanged"
+        },
+        {
+          "path": "Sources/SonosCore/Client.swift",
+          "hunks": "all",
+          "note": "both System construction sites pass featureFlags"
+        }
+      ]
+    },
+    {
+      "id": "sonoscore-aggregate-monitor",
+      "title": "One aggregate stream replaces the devices and groups pair in SonosCore",
+      "covers": "monitorExtendedDeviceTopology and how it keeps the split path's rules",
+      "body": [
+        "The new monitor mirrors the split path's rules with one stream instead of two:",
+        {
+          "list": [
+            "Each event gets one pauseCount stamp, shared by both halves.",
+            "A `scan` keeps the last devices half and the last groups half, each with its own stamp. An event that omits a half keeps the earlier value.",
+            "`zones` stays its own subscription with a prepended `nil`, as on the split path. It only feeds vanished rooms.",
+            "`CombineLatest(aggregate, zones)` goes through the same `buffer(size: 1, whenFull: .dropOldest)`.",
+            "Nothing is applied until a devices half exists. This matches the split path, where `CombineLatest3` waits for `devices`.",
+            "Low-priority subscriptions start after the first value that carries groups, as on the split path."
+          ]
+        },
+        "The order matters. The `scan` runs **before** the buffer. If the buffer drops an older value, the merged state still holds the newest half from every event. A merge after the buffer would lose a half that only the dropped event carried. The test `devicesExtended keeps the newest groups when a buffered aggregate is dropped` pins this.",
+        "Staleness reuses `updateIsStale` unchanged. A missing groups half passes `-1` as its stamp, so staleness stays set until groups arrive after the pause.",
+        "Two visibility changes support the new file. `pauseCount` loses `private`. `monitorLowPriorityEvents` moves unchanged from the private extension to a plain extension at the end of `System.swift`. Check that the moved body matches the removed one; the diff shows them as separate hunks.",
+        "A Boost-only household behaves as on the split path. `updateTopologyFromEvents` forces empty groups, and low-priority subscriptions never start. The PR body lists as unverified whether Boost serves `devicesExtended` at all. If it does not, such a household shows no rooms with the flag on.",
+        "`Package.swift` adds `MuseV1DevicesExtended` to the SonosCore target for the `ExtendedDeviceStatus` type."
+      ],
+      "slices": [
+        {
+          "path": "Sources/SonosCore/Models/System+ExtendedDeviceTopology.swift",
+          "hunks": [
+            0
+          ],
+          "focus": {
+            "side": "new",
+            "from": 49,
+            "to": 56
+          },
+          "note": "the scan before the buffer is the line to read closely"
+        },
+        {
+          "path": "Sources/SonosCore/Models/System.swift",
+          "hunks": [
+            0,
+            6
+          ],
+          "note": "pauseCount visibility, and monitorLowPriorityEvents at its new location"
+        },
+        {
+          "path": "Package.swift",
+          "hunks": "all",
+          "note": "SonosCore gains the MuseV1DevicesExtended dependency"
+        }
+      ]
+    },
+    {
+      "id": "transport-gate",
+      "title": "Cloud connections now let devicesExtended through to preprocessing",
+      "covers": "the monitor gate that #601 left as a TODO, and subscribe priority",
+      "body": [
+        "In #601 every event on a cloud connection returned `.forward` before the preprocessing switch. That line now returns `.forward` for every cloud event **except** `ExtendedDeviceStatus`. The switch gains one case that routes the aggregate to the new preprocessor and passes `connection.isCloud`.",
+        "Every other cloud event stays untouched. That includes `groups`, `groupCoordinatorChanged` and `sessions`. The PR body lists the consequences under known limitations: headphone groups on a cloud-only household, and a retry after a coordinator-changed error that can still target the old coordinator.",
+        "`CommandPrioritizer` puts `devicesExtended.subscribe` and `unsubscribe` in the high-priority set with `groups` and `devices`. This affects queue order only, on either transport."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/Client+Connections.swift",
+          "hunks": [
+            0,
+            1,
+            2
+          ],
+          "focus": {
+            "side": "new",
+            "from": 263,
+            "to": 263
+          },
+          "note": "the one-line gate is the behaviour change; the rest is the doc comment and the new case"
+        },
+        {
+          "path": "Sources/MuseTransport/CommandPrioritizer.swift",
+          "hunks": "all"
+        }
+      ]
+    },
+    {
+      "id": "transport-preprocessor",
+      "title": "The aggregate reuses the existing preprocessors, groups only on cloud",
+      "covers": "preprocess(extendedDeviceStatusMessage:isCloud:) and the three preprocessors it shares",
+      "body": [
+        "The new preprocessor decodes the event and needs a household id. A missing id or a malformed body drops the event, as the `localDevices` path does.",
+        "It then applies the halves:",
+        {
+          "list": [
+            "**Groups, when non-empty.** On LAN it first runs `preprocess(players:)`, then `preprocess(groups:)`. On cloud it runs only `preprocess(groups:)`. An empty group list is skipped, the same rule as the `groups` event (SWPBL-236744).",
+            "**localDevices, LAN only.** It runs `preprocess(localDevices:householdId:)` and returns its action.",
+            "**Otherwise** it returns `.forward`."
+          ]
+        },
+        "Cloud skips `players` and `localDevices` because both carry LAN addresses. Turning them into services would replace a `.cloud` entry's MFE URL with an unreachable LAN URL. On cloud, `preprocess(groups:)` still writes the LAN coordinator map. Group targets therefore follow a regroup at once, not at the next 300 s poll.",
+        "To share the code, `preprocess(groups:)` and `preprocess(players:)` lose `private`. The body of the `localDevices` message handler splits into `preprocess(localDevices:householdId:)`. The split moves lines only; the logic is unchanged.",
+        {
+          "note": "On LAN the return value comes from `preprocess(localDevices:)`, which returns `.drop` when the device list is empty or maps to no service. A dropped aggregate also hides its groups from SonosCore, although the transport has already applied them. On the split path the `groups` event is independent and still reaches SonosCore. A code comment states this. Whether an aggregate with groups but no usable devices can occur on LAN is open."
+        }
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/ExtendedDeviceTopology.swift",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 36,
+            "to": 47
+          }
+        },
+        {
+          "path": "Sources/MuseTransport/Client+Connections.swift",
+          "hunks": [
+            3,
+            4,
+            5
+          ],
+          "note": "access changes and the localDevices split"
+        }
+      ]
+    },
+    {
+      "id": "poll-force-connect",
+      "title": "The device-list poll force-connects on a change of the resolved coordinator",
+      "covers": "Client+CloudSystemsUpdating, and why it changes now that cloud events write the LAN map",
+      "body": [
+        "A plain connect leaves an active group subscription on the old coordinator, so the poll forces a reconnect when a group moves. The question is what counts as a move.",
+        "**Before:** the poll forced a group when its value in the cloud coordinator map changed, and only when the LAN map had no entry for it. That rule assumed cloud never wrote the LAN map. After the previous step, cloud events do write it.",
+        "The failure case is in the PR body and in a new test:",
+        {
+          "list": [
+            "A cloud `devicesExtended` event moves `g1` to `p2` in the LAN map.",
+            "The poll has not listed `p2` yet, so `p2` has no service. `g1` still resolves to `p1` through the cloud map.",
+            "The next poll lists `p2`. `g1` now resolves to `p2`. The old rule skipped it because the LAN map has an entry, so the subscription stayed on `p1`."
+          ]
+        },
+        "**After:** the poll records the resolved coordinator of each listed group before it writes the tables (`resolvedBefore`). It compares that with the resolved coordinator after. It forces a group when all of these hold:",
+        {
+          "list": [
+            "The targets are not paused.",
+            "The group resolves to a player now, and that player differs from `resolvedBefore`.",
+            "The LAN map has no entry for the group, or the group resolved to some player before.",
+            "A group target exists for it."
+          ]
+        },
+        "The third condition excludes one case: a group in the LAN map that resolved to nothing before. The comment calls this \"only when it moves from one player to another\". The diff does not say why that case is left out. One reading is that the LAN groups path already connects it when the service appears; this page does not verify that.",
+        "The loop now iterates `coordinators.keys` only, so it still considers just the groups this poll lists. The two `ServiceTable` files change comments only, to state that cloud `devicesExtended` events also write the LAN map."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/CloudControl/Client+CloudSystemsUpdating.swift",
+          "hunks": "all",
+          "focus": {
+            "side": "new",
+            "from": 57,
+            "to": 74
+          }
+        },
+        {
+          "path": "Sources/MuseTransport/CloudControl/ServiceTable+CloudControl.swift",
+          "hunks": "all",
+          "note": "comment only"
+        },
+        {
+          "path": "Sources/MuseTransport/ServiceTable.swift",
+          "hunks": "all",
+          "note": "comment only"
+        }
+      ]
+    },
+    {
+      "id": "transport-tests",
+      "title": "MuseTransport tests pin the LAN and cloud preprocessing and the poll fix",
+      "covers": "ExtendedDeviceTopologyTests and the additions to CloudSystemsTests",
+      "body": [
+        "`ExtendedDeviceTopologyTests` covers the aggregate on LAN. One test checks that both devices become `.topology` services and that the group resolves to its coordinator. The other sends an aggregate with empty groups and checks that the group binding stays. A third device in the second event marks that the event has been processed.",
+        "`CloudSystemsTests` changes in four places:",
+        {
+          "list": [
+            "`AnsweringFactory` and a `PlaybackSubscription` helper move from a local type to file scope, so several tests can share them.",
+            "The existing coordinator-change test now uses the shared helpers; its expectations are unchanged. A new test, `a poll that adds the coordinator a cloud event mapped moves the active group subscription to it`, reproduces the case from the previous step. It stands in for the cloud event by calling `services.assign(groupCoordinatorId:to:)` directly.",
+            "The forward-untouched test is renamed to exclude `devicesExtended`.",
+            "Three new tests cover cloud `devicesExtended` and a plain cloud `groups` event. They put LAN addresses on both halves and check that no service appears, that cloud entries keep their MFE URL, and that a group target moves to the new coordinator."
+          ]
+        },
+        "The test that puts LAN addresses on both halves catches a missing `isCloud` guard on either one. Check that the cloud tests assert `serviceSources == [.cloud]`; they do, for `p1` and `p2`."
+      ],
+      "slices": [
+        {
+          "path": "Tests/MuseTransportTests/ExtendedDeviceTopologyTests.swift",
+          "hunks": "all"
+        },
+        {
+          "path": "Tests/MuseTransportTests/CloudSystemsTests.swift",
+          "hunks": [
+            1,
+            3
+          ],
+          "note": "the poll fix test and the three new cloud devicesExtended tests"
+        },
+        {
+          "path": "Tests/MuseTransportTests/CloudSystemsTests.swift",
+          "hunks": [
+            0,
+            2
+          ],
+          "note": "shared helpers moved to file scope, and one test renamed"
+        }
+      ]
+    },
+    {
+      "id": "sonoscore-tests",
+      "title": "SonosCore tests pin staleness, buffering and the fallback on the aggregate path",
+      "covers": "the six new SystemStalenessTests cases",
+      "body": [
+        "Each test builds a `System` with a stub feature provider that has `.cloudControl` on. The six cases:",
+        {
+          "list": [
+            "`isStale is cleared by one devicesExtended event when cloud control is on`",
+            "`pausing marks the system stale until a devicesExtended event is received again`: an aggregate with only groups after the pause does not clear staleness, because the devices half is from before the pause.",
+            "`isStale is cleared by devicesExtended events that each carry one half`, in both orders.",
+            "`devicesExtended keeps the newest groups when a buffered aggregate is dropped`: three events back to back, only the dropped middle one carries the new grouping.",
+            "`low-priority subscriptions start only once a devicesExtended event carries groups`",
+            "`with cloud control on, a household target below Muse 1.37 uses devices and groups`"
+          ]
+        },
+        "A helper wraps the events handler to record which namespaces the system subscribed to. The last two tests use it.",
+        "`StubFeatureFlags` in `ClientCloudMergeTests` loses `private` so these tests can reuse it."
+      ],
+      "slices": [
+        {
+          "path": "Tests/SonosCoreUnitTests/System/SystemStalenessTests.swift",
+          "hunks": [
+            3
+          ]
+        },
+        {
+          "path": "Tests/SonosCoreUnitTests/System/SystemStalenessTests.swift",
+          "hunks": [
+            0,
+            1,
+            2
+          ],
+          "note": "imports, and the devicesExtended subject routed by the mock target"
+        },
+        {
+          "path": "Tests/SonosCoreUnitTests/ClientCloudMergeTests.swift",
+          "hunks": "all",
+          "note": "stub made reusable"
+        }
+      ]
+    }
+  ]
+}

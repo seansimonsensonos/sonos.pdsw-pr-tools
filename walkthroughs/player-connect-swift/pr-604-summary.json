@@ -1,0 +1,130 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/player-connect-swift",
+  "pr": 604,
+  "title": "PMA-32975: 4/4 Aggregate topology for cloud-control via devicesExtended",
+  "author": "PeterVacekSonos",
+  "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/604",
+  "baseRef": "main",
+  "headRef": "topic/PMA-32975-cloud-7-topology-on-stack",
+  "baseSha": "8fc1a9533e7aa5441e21e71bc7658915b9967cc5",
+  "headSha": "3a96d050aa0f0815b4589869a1af4e153e5469fb",
+  "changedFiles": 14,
+  "fetchedFiles": 14,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "Package.swift",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/Client+Connections.swift",
+      "status": "modified",
+      "additions": 15,
+      "deletions": 5,
+      "hunks": 6,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/CloudControl/Client+CloudSystemsUpdating.swift",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 6,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/CloudControl/ServiceTable+CloudControl.swift",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 3,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/CommandPrioritizer.swift",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/ExtendedDeviceTopology.swift",
+      "status": "added",
+      "additions": 49,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/ServiceTable.swift",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/SonosCore/Client.swift",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/SonosCore/Models/System+ExtendedDeviceTopology.swift",
+      "status": "added",
+      "additions": 94,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/SonosCore/Models/System.swift",
+      "status": "modified",
+      "additions": 33,
+      "deletions": 22,
+      "hunks": 7,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/MuseTransportTests/CloudSystemsTests.swift",
+      "status": "modified",
+      "additions": 129,
+      "deletions": 24,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/MuseTransportTests/ExtendedDeviceTopologyTests.swift",
+      "status": "added",
+      "additions": 98,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/SonosCoreUnitTests/ClientCloudMergeTests.swift",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/SonosCoreUnitTests/System/SystemStalenessTests.swift",
+      "status": "modified",
+      "additions": 222,
+      "deletions": 0,
+      "hunks": 4,
+      "hasPatch": true
+    }
+  ]
+}

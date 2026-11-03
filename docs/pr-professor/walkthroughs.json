@@ -1,5 +1,19 @@
 [
   {
+    "pr": 604,
+    "repo": "Sonos-Inc/player-connect-swift",
+    "title": "PMA-32975: 4/4 Aggregate topology for cloud-control via devicesExtended",
+    "author": "PeterVacekSonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/604",
+    "generated": "2026-11-02T12:00:00Z",
+    "steps": 8,
+    "page": "player-connect-swift/pr-604.html",
+    "files": 14,
+    "additions": 662,
+    "deletions": 64
+  },
+  {
     "pr": 638,
     "repo": "Sonos-Inc/player-connect-swift",
     "title": "PMA-35612: Add refresh() to content observables and fix their leak",
