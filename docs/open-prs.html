@@ -235,7 +235,20 @@ pre.cmd button { flex: none; font-size: 11.5px; padding: 2px 8px; }
 }
 .dhead strong { color: var(--ink); font-variant-numeric: tabular-nums; }
 .dhead .dclose { margin-left: auto; font-size: 11.5px; padding: 3px 9px; }
-.drill .tscroll { max-height: 340px; }
+.drill .tscroll { max-height: 340px; border-bottom: 1px solid var(--rule); }
+.drill .tscroll.more { box-shadow: inset 0 -14px 10px -10px var(--rule); }
+.dmore { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+.drill td.act { white-space: nowrap; text-align: right; }
+.drill td.act button { font-size: 11.5px; padding: 2px 8px; }
+.drill td.act a, .drill td.act .cerr { font-size: 11.5px; }
+.cerr { color: var(--critical-ink); }
+.drill tr.compose td { background: var(--plane); }
+.drill tr.compose textarea {
+  width: 100%; box-sizing: border-box; min-height: 64px; font: inherit; font-size: 12.5px;
+  padding: 6px 8px; border: 1px solid var(--rule); border-radius: 6px;
+  background: var(--surface); color: var(--ink); resize: vertical;
+}
+.drill tr.compose .cbtns { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
 
 /* table twin */
 table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
@@ -304,7 +317,8 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space:
       No <code>gh</code>? Create one at
       <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Settings → Developer settings → Fine-grained tokens</a>
       with <strong>Pull requests: read-only</strong> on the repos you care about — or a classic
-      token with <code>repo</code>. Fine-grained tokens against an org may need owner approval
+      token with <code>repo</code>. To post comments from a drill-down list, the fine-grained
+      token needs <strong>Pull requests: read and write</strong>. Fine-grained tokens against an org may need owner approval
       before they work. You'll need to do this once per browser.
     </p>
   </div>
@@ -657,20 +671,116 @@ function drillHTML(key) {
     ? `${c.m.noun} ${plainLabel(c.bands[sel.i].label)}`
     : `${c.m.cumNoun} ${c.rows[sel.i].label}`;
   if (!items.length) return "";
+  drillPRs = new Map(items.map((p) => [p.id, p]));
   const rows = items.slice().sort((a, b) => c.m.days(b) - c.m.days(a)).map((p) =>
     `<tr><td class="n"><a href="${esc(p.url)}" target="_blank" rel="noopener">#${p.number}</a></td>`
     + `<td>${esc(p.title)}${p.isDraft ? ' <span class="sub">· draft</span>' : ""}</td>`
     + `<td>${esc(p.author)}${p.viaCopilot ? ' <span class="sub">via Copilot</span>' : ""}</td>`
     + `<td>${esc(REVIEW[p.reviewDecision] || "—")}</td>`
     + `<td class="n">${dur(daysAgo(p.createdAt))}</td>`
-    + `<td class="n">${dur(daysAgo(p.updatedAt || p.createdAt))}</td></tr>`).join("");
+    + `<td class="n">${dur(daysAgo(p.updatedAt || p.createdAt))}</td>`
+    + `<td class="act">${actHTML(p)}</td></tr>`
+    + composeHTML(p)).join("");
   return `<div class="drill">
     <div class="dhead"><strong>${items.length}</strong> ${esc(label)}
       <button class="dclose" id="drillClose">Clear</button></div>
     <div class="tscroll"><table><thead><tr><th class="n">PR</th><th>Title</th><th>Author</th>
-      <th>Review</th><th class="n">Opened</th><th class="n">Modified</th></tr></thead>
+      <th>Review</th><th class="n">Opened</th><th class="n">Modified</th><th></th></tr></thead>
       <tbody>${rows}</tbody></table></div>
+    <div class="dmore hidden">Scroll the list to see all ${items.length} PRs.</div>
   </div>`;
+}
+
+/* ------------------------------------------------------ nudge comments */
+// Per-PR compose state, keyed by node id, so a re-render (filter click, the
+// 10-minute refresh) keeps the draft text and the "posted" link.
+const notes = new Map();   // id -> { open, body, posting, url, err }
+let drillPRs = new Map();  // id -> PR, for the rows in the open drill-down
+let drillSel = "";         // the selection the last render drew
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const nudgeText = (p) =>
+  `@${p.author} this pull request was opened ${plural(Math.floor(daysAgo(p.createdAt)), "day")} ago`
+  + ` and was last modified ${plural(Math.floor(daysAgo(p.updatedAt || p.createdAt)), "day")} ago.`
+  + ` If it is obsolete or abandoned, please close it.`;
+
+function actHTML(p) {
+  const n = notes.get(p.id) || {};
+  if (n.url) return `<a href="${esc(n.url)}" target="_blank" rel="noopener">Commented ✓</a>`;
+  if (isBot(p)) return `<button disabled title="Bot author: no person to tag">Comment</button>`;
+  return `<button data-cmt="${esc(p.id)}" aria-expanded="${!!n.open}">Comment</button>`;
+}
+
+function composeHTML(p) {
+  const n = notes.get(p.id);
+  if (!n || !n.open || n.url) return "";
+  return `<tr class="compose"><td colspan="7">
+    <textarea data-body="${esc(p.id)}" aria-label="Comment on #${p.number}">${esc(n.body)}</textarea>
+    <div class="cbtns">
+      <button class="primary" data-post="${esc(p.id)}"${n.posting ? " disabled" : ""}>${n.posting ? "Posting…" : "Post comment"}</button>
+      <button data-cancel="${esc(p.id)}"${n.posting ? " disabled" : ""}>Cancel</button>
+      <span class="sub">Posts to #${p.number} on GitHub as you.</span>
+      ${n.err ? `<span class="cerr">${esc(n.err)}</span>` : ""}
+    </div></td></tr>`;
+}
+
+const ADD_COMMENT = `
+mutation($id: ID!, $body: String!) {
+  addComment(input: { subjectId: $id, body: $body }) { commentEdge { node { url } } }
+}`;
+
+async function postComment(id) {
+  const n = notes.get(id);
+  if (!n || n.posting || !n.body.trim()) return;
+  n.posting = true; n.err = "";
+  render();
+  try {
+    const r = await fetch("https://api.github.com/graphql", {
+      method: "POST",
+      headers: { Authorization: "bearer " + localStorage.getItem(TOKEN_KEY), "Content-Type": "application/json" },
+      body: JSON.stringify({ query: ADD_COMMENT, variables: { id, body: n.body } }),
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.message || `HTTP ${r.status}`);
+    if (j.errors) throw new Error(j.errors.map((e) => e.message).join("; "));
+    n.url = j.data.addComment.commentEdge.node.url;
+    n.open = false;
+  } catch (e) {
+    n.err = /not accessible/i.test(e.message)
+      ? "Your token cannot write comments. Use a token with Pull requests: read and write."
+      : "Could not post: " + e.message;
+  } finally {
+    n.posting = false;
+    render();
+  }
+}
+
+function wireDrill() {
+  const box = document.querySelector(".drill .tscroll");
+  if (!box) return;
+  const more = box.parentNode.querySelector(".dmore");
+  const sync = () => {
+    const over = box.scrollHeight > box.clientHeight + 1;
+    const atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 2;
+    box.classList.toggle("more", over && !atEnd);
+    more.classList.toggle("hidden", !over);
+  };
+  box.onscroll = sync;
+  sync();
+  for (const b of box.querySelectorAll("[data-cmt]")) b.onclick = () => {
+    const id = b.dataset.cmt;
+    const n = notes.get(id) || { body: nudgeText(drillPRs.get(id)) };
+    n.open = !n.open;
+    notes.set(id, n);
+    render();
+    if (n.open) document.querySelector(`.drill textarea[data-body="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+  };
+  for (const t of box.querySelectorAll("textarea[data-body]"))
+    t.oninput = () => { notes.get(t.dataset.body).body = t.value; };
+  for (const b of box.querySelectorAll("[data-post]")) b.onclick = () => postComment(b.dataset.post);
+  for (const b of box.querySelectorAll("[data-cancel]")) b.onclick = () => {
+    notes.get(b.dataset.cancel).open = false;
+    render();
+  };
 }
 
 // The table is where the dot colour stops being the only carrier of review state.
@@ -808,12 +918,20 @@ function render() {
     + bandCard(METRICS.modified) + cumCard(METRICS.modified);
   const c3 = "";
 
+  // Keep the drill-down list's scroll position when the same list re-renders.
+  const selNow = sel ? sel.key + ":" + sel.i : "";
+  const keep = selNow === drillSel ? document.querySelector(".drill .tscroll")?.scrollTop : 0;
+  drillSel = selNow;
+
   $("body").innerHTML = tiles
     ? `<div class="tiles">${tiles}</div>${c1}${c2}${c3}${ui.table ? tableHTML(prs) : ""}`
     : "";
 
   wireHovers(prs);
   if ($("drillClose")) $("drillClose").onclick = () => { sel = null; render(); };
+  const box = document.querySelector(".drill .tscroll");
+  if (box && keep) box.scrollTop = keep;
+  wireDrill();
 
   $("stamp").textContent = `${prs.length} shown of ${state.issueCount} open · fetched ${ago(state.fetchedAt)}`;
   const via = state.prs.filter((p) => p.viaCopilot).length;
@@ -1045,7 +1163,9 @@ $("sort").onchange = () => { ui.sort = $("sort").value; render(); };
 
 setScope(new URLSearchParams(location.search).get("scope") || DEFAULT_SCOPE, false);
 syncTokenState();
-setInterval(() => { if (localStorage.getItem(TOKEN_KEY)) load(); }, 10 * 60 * 1000);
+// Skip the auto-refresh while a comment is open, so it never steals focus mid-edit.
+const composing = () => [...notes.values()].some((n) => n.open || n.posting);
+setInterval(() => { if (localStorage.getItem(TOKEN_KEY) && !composing()) load(); }, 10 * 60 * 1000);
 </script>
 </body>
 </html>
