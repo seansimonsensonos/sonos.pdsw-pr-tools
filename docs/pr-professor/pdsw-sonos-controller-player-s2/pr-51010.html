@@ -1,0 +1,1106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>PR Professor</title>
+<style>
+:root {
+  --surface: #fcfcfb;
+  --plane: #f9f9f7;
+  --ink: #0b0b0b;
+  --ink2: #52514e;
+  --muted: #898781;
+  --rule: #e4e3de;
+  --grid: #e1e0d9;
+  --good: #0ca30c;
+  --warning: #fab219;
+  --serious: #ec835a;
+  --critical: #d03b3b;
+  --serious-ink: #a4451c;
+  --critical-ink: #a52a2a;
+  --accent: #2563a8;
+  --add-bg: #e6ffec;
+  --add-gutter: #ccffd8;
+  --add-ink: #0a5c1f;
+  --del-bg: #ffebe9;
+  --del-gutter: #ffd7d5;
+  --del-ink: #82071e;
+  --hunk-bg: #eef3f9;
+  --hunk-ink: #52514e;
+  --focus-bar: #d9a300;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --surface: #1a1a19;
+    --plane: #0d0d0d;
+    --ink: #ffffff;
+    --ink2: #c3c2b7;
+    --muted: #898781;
+    --rule: #302f2c;
+    --grid: #2c2c2a;
+    --serious-ink: #ec835a;
+    --critical-ink: #f07575;
+    --accent: #7fb0e8;
+    --add-bg: #12261c;
+    --add-gutter: #1b4523;
+    --add-ink: #7ee787;
+    --del-bg: #2b1416;
+    --del-gutter: #5a1d21;
+    --del-ink: #ff9b95;
+    --hunk-bg: #1d2430;
+    --hunk-ink: #a9a8a2;
+    --focus-bar: #b08800;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--plane);
+  color: var(--ink);
+  font: 14px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); }
+code, .mono, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.hidden { display: none !important; }
+
+/* ---------------------------------------------------------------- chrome */
+.top {
+  position: sticky; top: 0; z-index: 30;
+  background: var(--surface);
+  border-bottom: 1px solid var(--rule);
+  padding: 10px 20px;
+}
+.topline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; max-width: 1400px; margin: 0 auto; }
+h1 { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+h1 .prno { color: var(--muted); font-weight: 400; }
+/* The ticket key and the PR number are links, but the heading should still read as a
+   heading: they take its colour and only underline on hover or keyboard focus. */
+h1 a { color: inherit; text-decoration: none; }
+h1 a:hover, h1 a:focus-visible { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.sub { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.spacer { flex: 1 1 auto; }
+button, select, input {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 6px; padding: 3px 9px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid var(--rule); border-radius: 999px; padding: 1px 9px;
+  font-size: 12px; color: var(--ink2); background: var(--surface); white-space: nowrap;
+}
+.chip.add { color: var(--add-ink); }
+.chip.del { color: var(--del-ink); }
+.bar { height: 3px; background: var(--grid); border-radius: 2px; overflow: hidden; max-width: 1400px; margin: 8px auto 0; }
+.bar > i { display: block; height: 100%; background: var(--good); width: 0; transition: width 0.2s; }
+
+/* ---------------------------------------------------------------- layout */
+.shell { display: grid; grid-template-columns: 268px minmax(0, 1fr); gap: 28px; max-width: 1400px; margin: 0 auto; padding: 20px; }
+@media (max-width: 900px) { .shell { grid-template-columns: minmax(0, 1fr); gap: 12px; } .rail { position: static !important; max-height: none !important; } .card > .fh { position: static; } }
+
+.rail { position: sticky; top: calc(var(--topH, 62px) + 14px); align-self: start; max-height: calc(100vh - var(--topH, 62px) - 34px); overflow: auto; font-size: 13px; }
+.rail h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+.rail ol { list-style: none; margin: 0 0 16px; padding: 0; counter-reset: step; }
+.rail li { counter-increment: step; }
+.rail a.st {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px;
+  padding: 5px 8px; border-radius: 6px; color: var(--ink2); text-decoration: none; border-left: 2px solid transparent;
+}
+.rail a.st:hover { background: var(--surface); }
+.rail a.st.on { background: var(--surface); border-left-color: var(--accent); color: var(--ink); font-weight: 500; }
+.rail a.st .n { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.rail a.st.done .n::after { content: "✓"; color: var(--good); }
+.rail a.st.done .n i { display: none; }
+.rail .files { color: var(--muted); font-size: 11.5px; margin: 1px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jump { width: 100%; margin-bottom: 14px; }
+
+/* ---------------------------------------------------------------- panels */
+.panel, .card { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
+.panel { padding: 14px 16px; margin-bottom: 14px; }
+.panel h2 { font-size: 14px; margin: 0 0 8px; }
+.note { border-left: 3px solid var(--accent); padding: 8px 12px; background: var(--surface); border-radius: 0 6px 6px 0; color: var(--ink2); margin: 12px 0; }
+.err { border-left-color: var(--critical); color: var(--critical-ink); }
+.warn { border-left-color: var(--warning); }
+.foot { color: var(--muted); font-size: 12px; border-top: 1px solid var(--rule); margin-top: 24px; padding: 12px 0 40px; }
+pre.cmd { position: relative; background: var(--plane); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; margin: 8px 0; overflow-x: auto; }
+pre.cmd button { position: absolute; right: 6px; top: 6px; }
+
+/* ---------------------------------------------------------------- step */
+.stephead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.stepno { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+h2.title { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; margin: 2px 0 0; }
+.covers { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+.prose p, .prose ul, .prose h3, .prose > .note, .prose pre { max-width: 76ch; }
+.prose p { margin: 12px 0; }
+.prose ul { margin: 12px 0; padding-left: 22px; }
+.prose li { margin: 4px 0; }
+.prose h3 { font-size: 14.5px; margin: 20px 0 6px; }
+.prose pre { background: var(--plane); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; overflow-x: auto; font-size: 12.5px; }
+.prose code { background: var(--plane); border: 1px solid var(--rule); border-radius: 4px; padding: 0 3px; font-size: 12.5px; }
+.prose pre code { background: none; border: 0; padding: 0; }
+dl.gloss { margin: 12px 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; max-width: 76ch; }
+dl.gloss dt { font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+dl.gloss dd { margin: 0; color: var(--ink2); }
+.diagram { margin: 16px 0; overflow-x: auto; }
+.diagram svg { max-width: 100%; height: auto; }
+.diagram .d-box { fill: var(--surface); stroke: var(--rule); }
+.diagram .d-add { fill: var(--add-bg); stroke: var(--add-ink); }
+.diagram .d-del { fill: var(--del-bg); stroke: var(--del-ink); }
+.diagram .d-rule { stroke: var(--rule); fill: none; }
+.diagram .d-arrow { stroke: var(--muted); fill: none; }
+.diagram .d-head { fill: var(--ink2); }
+.diagram .d-label { fill: var(--ink); font: 600 12px ui-sans-serif, system-ui, sans-serif; }
+.diagram .d-sub { fill: var(--muted); font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.diagram .d-cap { fill: var(--ink2); font: 600 11px ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.06em; }
+.nav { display: flex; gap: 8px; align-items: center; margin: 18px 0 0; flex-wrap: wrap; }
+table.map { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 12px 0; }
+table.map th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--rule); padding: 4px 8px 4px 0; }
+table.map td { padding: 3px 8px 3px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+table.map td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.map td code { overflow-wrap: anywhere; }
+table.map td.step { min-width: 190px; }
+table.map .sub { white-space: normal; }
+
+/* ---------------------------------------------------------------- diff */
+.card { margin: 18px 0; overflow: hidden; overflow: clip; }
+.card > .fh {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 7px 10px; background: var(--plane); border-bottom: 1px solid var(--rule);
+  position: sticky; top: calc(var(--topH, 62px) + 2px); z-index: 5;
+}
+.fh .path { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; min-width: 0; overflow-wrap: anywhere; }
+.fh .path .dir { color: var(--muted); }
+.fh .path b { font-weight: 600; }
+.fh details { position: relative; }
+.fh summary { list-style: none; cursor: pointer; border: 1px solid var(--rule); border-radius: 6px; padding: 1px 8px; font-size: 13px; background: var(--surface); color: var(--ink2); }
+.fh summary::-webkit-details-marker { display: none; }
+.fh details[open] > .menu { display: block; }
+.fh .menu {
+  display: none; position: absolute; right: 0; top: 26px; z-index: 20; min-width: 232px;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 5px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+.fh .menu a, .fh .menu button {
+  display: block; width: 100%; text-align: left; padding: 5px 8px; font-size: 13px;
+  color: var(--ink); text-decoration: none; border: 0; background: none; border-radius: 5px;
+}
+.fh .menu a:hover, .fh .menu button:hover { background: var(--plane); }
+.fh .menu hr { border: 0; border-top: 1px solid var(--rule); margin: 4px 2px; }
+.slicenote { padding: 8px 10px; color: var(--ink2); font-size: 13px; border-bottom: 1px solid var(--rule); background: var(--surface); }
+
+table.diff { width: 100%; border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; }
+table.diff td { padding: 0; vertical-align: top; }
+td.ln {
+  width: 1%; min-width: 44px; text-align: right; padding: 0 8px; user-select: none;
+  color: var(--muted); background: var(--plane); border-right: 1px solid var(--grid);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+td.ln a { color: inherit; text-decoration: none; display: block; }
+td.ln a:hover { color: var(--accent); text-decoration: underline; }
+td.tx { padding: 0 10px 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid transparent; }
+tr.add td.tx { background: var(--add-bg); }
+tr.add td.ln { background: var(--add-gutter); color: var(--add-ink); }
+tr.del td.tx { background: var(--del-bg); }
+tr.del td.ln { background: var(--del-gutter); color: var(--del-ink); }
+tr.focus td.tx { border-left-color: var(--focus-bar); }
+tr.hunk td { background: var(--hunk-bg); color: var(--hunk-ink); font-size: 11.5px; padding: 2px 10px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+tr.hunk .sect { color: var(--muted); }
+tr.gap td { background: var(--plane); border-top: 1px solid var(--grid); border-bottom: 1px solid var(--grid); }
+tr.gap button { border: 0; background: none; color: var(--accent); font-size: 11.5px; padding: 2px 10px; width: 100%; text-align: left; font-family: inherit; }
+tr.nonl td { color: var(--muted); font-style: italic; font-size: 11px; padding: 1px 10px; }
+tr.omit td { color: var(--muted); font-size: 11.5px; padding: 2px 10px; background: var(--plane); }
+.pane { padding: 14px 12px; color: var(--ink2); font-size: 13px; }
+.pane .why { color: var(--muted); font-size: 12px; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="topline">
+    <h1><span id="hTitle">PR Professor</span> <span class="prno" id="hPr"></span></h1>
+    <div class="spacer"></div>
+    <span class="chip hidden" id="cState"></span>
+    <span class="chip hidden" id="cChurn"></span>
+    <a class="chip hidden" id="cRepo" target="_blank" rel="noopener"></a>
+    <button id="tokenBtn">Token…</button>
+    <a class="chip" href="../index.html">All walkthroughs</a>
+  </div>
+  <div class="bar"><i id="progBar"></i></div>
+</div>
+
+<div class="shell">
+  <nav class="rail" id="rail"></nav>
+
+  <main id="main">
+    <div class="panel hidden" id="drift"></div>
+    <div class="panel hidden" id="err"></div>
+
+    <div class="panel hidden" id="tokenPanel">
+      <h2>One-time setup</h2>
+      <p>
+        This page reads the GitHub API directly from your browser, so it needs a token of
+        your own. Nothing is stored on a server — the token stays in this browser's
+        <code>localStorage</code>, and the page can only ever show you what you can already
+        see on GitHub. It is the same token the PR dashboards use.
+      </p>
+      <p>If you have the <code>gh</code> CLI set up, this is the whole thing — run it, then paste the output below:</p>
+      <pre class="cmd"><code>gh auth token</code><button id="copyCmd">Copy</button></pre>
+      <p class="sub">A classic token needs the <code>repo</code> scope. A fine-grained token needs this repository granted, with Contents and Pull requests set to Read.</p>
+      <div class="nav">
+        <input type="password" id="tokenInput" placeholder="ghp_… / github_pat_…" autocomplete="off" spellcheck="false" style="width:min(340px,100%)">
+        <button id="tokenSave" class="primary">Save</button>
+        <button id="tokenClear">Clear</button>
+        <span class="sub" id="tokenState"></span>
+      </div>
+    </div>
+
+    <div id="step"></div>
+    <div class="foot" id="foot"></div>
+  </main>
+</div>
+
+<script>
+"use strict";
+
+/* The walkthrough is injected at publish time by scripts/inject.py. */
+const WALKTHROUGH = {"schema":1,"repo":"Sonos-Inc/pdsw-sonos-controller-player-s2","pr":51010,"title":"SWPBL-279597: Check the Wi-Fi idle peers from the Datastore","author":"NicholasManiskassonos","url":"https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/51010","baseRef":"feature/topology_discovery","headRef":"SWPBL-279597_side_logic_writers","baseSha":"835c4131eeb76efb24a8b440b37696d496e04921","headSha":"373b51f093d640edb76b1d7d275706e564c62e63","changedFiles":15,"generated":"2026-11-12T15:54:58Z","steps":[{"id":"overview","title":"The Wi-Fi idle manager reads its peers from the Datastore","covers":"the problem, the shape of the change, and the terms the other steps use","body":["Before this change, device properties passed each change to the network interface state to legacy topology. `RTopologyImpl::informLocalPlayersWifiChange()` copied the state into each local player's legacy entry and sent the ZoneGroupTopology event. Then `handleWirelessModeLocked()` walked the player list and set three busy states of `RZPWifiIdleMgr`.","This change removes that path. Device properties writes six Wi-Fi fields of the local player to the Datastore. `RZPWifiIdleMgr` subscribes to every player in the Datastore and does the peer check itself, in `checkSonosNetPeersLocked()`.",{"svg":"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 720 306' role='img' aria-label='The path from the network interface event to the idle manager, before and after this change'><defs><marker id='ah' markerWidth='8' markerHeight='8' refX='7' refY='4' orient='auto'><path class='d-head' d='M0,0 L8,4 L0,8 z'/><\/marker><\/defs><text class='d-cap' x='20' y='16'>BEFORE<\/text><rect class='d-box' x='20' y='28' width='320' height='48' rx='6'/><text class='d-label' x='32' y='48'>RDPZoneImpl::onEvent()<\/text><text class='d-sub' x='32' y='66'>DeviceNetInterfaceStateEvent<\/text><line class='d-arrow' x1='180' y1='76' x2='180' y2='98' marker-end='url(#ah)'/><rect class='d-del' x='20' y='100' width='320' height='48' rx='6'/><text class='d-label' x='32' y='120'>informLocalPlayersWifiChange()<\/text><text class='d-sub' x='32' y='138'>writes the legacy entry, sends the event<\/text><line class='d-arrow' x1='180' y1='148' x2='180' y2='170' marker-end='url(#ah)'/><rect class='d-del' x='20' y='172' width='320' height='48' rx='6'/><text class='d-label' x='32' y='192'>handleWirelessModeLocked()<\/text><text class='d-sub' x='32' y='210'>walks m_zpList under the topology mutex<\/text><line class='d-arrow' x1='180' y1='220' x2='180' y2='242' marker-end='url(#ah)'/><rect class='d-box' x='20' y='244' width='320' height='48' rx='6'/><text class='d-label' x='32' y='264'>RZPWifiIdleMgr::setBusy()<\/text><text class='d-sub' x='32' y='282'>busy states set the idle scan<\/text><line class='d-rule' x1='360' y1='8' x2='360' y2='298'/><text class='d-cap' x='380' y='16'>AFTER<\/text><rect class='d-box' x='380' y='28' width='320' height='48' rx='6'/><text class='d-label' x='392' y='48'>RDPZoneImpl::onEvent()<\/text><text class='d-sub' x='392' y='66'>DeviceNetInterfaceStateEvent<\/text><line class='d-arrow' x1='540' y1='76' x2='540' y2='98' marker-end='url(#ah)'/><rect class='d-add' x='380' y='100' width='320' height='48' rx='6'/><text class='d-label' x='392' y='120'>Datastore::update()<\/text><text class='d-sub' x='392' y='138'>six Wi-Fi fields of the local entry<\/text><line class='d-arrow' x1='540' y1='148' x2='540' y2='170' marker-end='url(#ah)'/><rect class='d-add' x='380' y='172' width='320' height='48' rx='6'/><text class='d-label' x='392' y='192'>EveryPlayerFieldSubscription<\/text><text class='d-sub' x='392' y='210'>arrival, change, departure, on a pool thread<\/text><line class='d-arrow' x1='540' y1='220' x2='540' y2='242' marker-end='url(#ah)'/><rect class='d-add' x='380' y='244' width='320' height='48' rx='6'/><text class='d-label' x='392' y='264'>checkSonosNetPeersLocked()<\/text><text class='d-sub' x='392' y='282'>reads a Snapshot, sets the busy states<\/text><\/svg>"},"The peer check is a port of `handleWirelessModeLocked()`, and most of its lines are the same. Three things change with the move, and each one has a step:",{"list":["The peer check runs on fewer triggers. Legacy topology ran it on each notify from a remote player.","The gate for a remote player changes from `m_bSawZoneName` to Datastore validity.","The local player's legacy entry no longer receives the Wi-Fi state."]},{"note":"The PR description states that no production code makes a remote player valid in the Datastore until SWPBL-279599. Until then the peer check finds no peers on a real device. The gunit tests add valid peers with a test utility."},{"glossary":[{"term":"Datastore","def":"`sonos::topology::Datastore`, the store of per-player topology state that replaces the legacy topology lists. Writers call `update()`. Subscribers receive changes on the threads of a pool, never inside the write."},{"term":"Snapshot","def":"An immutable view of each valid player's entry. A reader gets it from `Datastore::snapshot()` and takes no lock."},{"term":"valid player","def":"A player whose entry is in the Snapshot. A local player is valid from `setupLocal()`. A remote player becomes valid when it has discovery, device description, device properties and group management data."},{"term":"legacy entry","def":"The `m_datastoreEntry` of an `RDiscoveredZP` in legacy topology's `m_zpList`. Readers that have not moved to the Datastore still read it."},{"term":"idle scan","def":"The Wi-Fi driver scans that `setIdleScan()` enables. The call passes a bitmask of scan kinds (`R_WF_IDLE_SCAN_AP`, `_PEER`, `_PRIMARY`, `_ACS`) for `ath0` and for `ath1`."},{"term":"busy client","def":"A `ClientId` of `RZPWifiIdleMgr`. Each busy client clears some idle scan bits. `ID_NO_SONOSNET_PEERS` clears the peer scan. `ID_NO_PRIMARY` clears the primary scan. `ID_LOCAL_SONOSNET` clears the AP, peer and primary scans."},{"term":"SonosNet peer","def":"In the peer check, a remote player that is `CONNTYPE_SONOSNET_WIRED` or `CONNTYPE_SATELLITE_WIRED`, and that reports channel 0 or a channel other than the local player's."},{"term":"forced idle scan","def":"A `setIdleScan()` call with `R_WF_IDLE_FORCE` set. `SetIdleScanHelper` sends a forced call even when its values equal the values of the last successful call."},{"term":"HT primary, HT satellite","def":"The home theater player, and a player bonded to it, for example as a rear channel. `Entry::isHTSatelliteOf()` reads the bond from the HT channel map."},{"term":"EveryPlayerFieldSubscription","def":"A helper that is already on the base branch. It holds one lifecycle subscription and one field subscription for each followed player. It calls back on arrival, change and departure."}]},{"steplist":true},{"filemap":true}],"slices":[]},{"id":"dp-writes-wifi-fields","title":"Device properties writes six Wi-Fi fields to the Datastore","covers":"the one production writer in this change","body":["`RDPZoneImpl::onEvent()` already compared the event with `m_netIfState` and acted only on a difference. The action was one call to legacy topology. Now it is one `Datastore::update()` with the source `DataSource::DEVICE_PROPERTIES`.","All six setters run in one `update()`, so a subscriber sees one change and not six. The six fields are the same six that `informLocalPlayersWifiChangeLocked()` copied to the legacy entry.","The write names `m_targetKey.m_uuid` only. The removed function wrote each entry in `m_localZpPtrsArray`. The peer check reads the connection type and channel from the first local entry that `findAnyMatching()` returns. On a device with more than one local player, the result is correct only if each local entry receives this write. The diff does not show how many `RDPZoneImpl` instances receive the event, so that question is open.","The `if` condition also compares `m_bSonosNetDisabledOnBootOrAfter`. No setter writes that field, and the legacy copy did not write it.","The removed function explained in a comment why it was a direct call and not an event subscription: the direct call kept a fixed order between device properties and topology. The Datastore write is also a direct call. The idle manager's reaction is not: it runs later, on a Datastore pool thread."],"slices":[{"path":"all/oc/zone/common/dp_impl.cxx","hunks":[0],"focus":{"side":"new","from":1468,"to":1478}}]},{"id":"idle-mgr-interface","title":"RZPWifiIdleMgr takes the Datastore, and setBusy() loses two parameters","covers":"the header a reader needs before the mechanism","body":["`createInstance()` and the constructor take a `Datastore&`. The Doxygen comment says that the Datastore must outlive the instance. `RZonePlayer` passes its `m_datastore`.","The public `setBusy()` loses `bForce` and `ulPrimaryChan`. Only `handleWirelessModeLocked()` passed them. At the head revision, each remaining caller of `setBusy()` passes two arguments. The peer check now calls `setBusyLocked()` directly, and that function still takes both.","Four private functions are new: `onPlayerDiscovered()`, `onPlayerDisappeared()`, `onPlayerChanged()` and `checkSonosNetPeersLocked()`. `isHTPrimaryOfLocalPlayer()` is a free function, and the tests call it directly.","Three data members are new:",{"list":["`m_followedFields` names the three fields whose changes reach `onPlayerChanged()`.","`m_channelFreqLastChecked` replaces `RDiscoveredZP::m_uChannelFreqLastChecked`.","`m_playerSubscription` is last in the class. Its destructor therefore runs before the destructors of the members that its callables use."]}],"slices":[{"path":"all/oc/zone/common/wifi_idle_mgr.h","hunks":[1,2,3,4,5,6],"focus":{"side":"new","from":196,"to":209},"note":"the focus bar marks the new data members"},{"path":"all/oc/zone/common/wifi_idle_mgr.cxx","hunks":[1,3,4],"note":"the signature changes only; the subscription and the peer check are in the next steps"},{"path":"all/oc/zone/zoneplayer/zp.cxx","hunks":"all"}]},{"id":"idle-mgr-subscription","title":"The idle manager follows three fields of every player","covers":"where the callbacks come from, and on which thread","body":["`createInstance()` builds an `EveryPlayerFieldSubscription` after the instance exists. The filter accepts every player, local and remote. The fields are `CONNECTION_TYPE`, `CHANNEL_FREQ` and `HT_CONFIGURATION`.","The three callables capture a raw `pThis`. `destroyInstance()` resets the subscription before it does anything else. The helper's destructor waits for a running callable, so no callable runs on a destroyed instance.","The Datastore calls its subscribers on pool threads, one call at a time. Its contract says that a callable must not block. Each callable here takes the idle manager's `m_mutex`. In a production build, `setBusyLocked()` only queues a request, and the worker thread releases the mutex while it makes the driver calls. In a gunit build there is no worker thread, and the driver mock runs inside the callable.","The helper follows a player that is valid at construction without a call to `onDiscovered`. The one exception is a player whose discovery the Datastore has not yet delivered. So the idle manager does no peer check when it starts. The first peer check runs on the first arrival, change or departure.","The diff does not show whether `setupLocal()` for the local player runs before `createInstance()` in `RZonePlayer`. It is therefore open whether the local player's arrival reaches the idle manager on a real device. If it does not, the local busy states wait for the first write from device properties."],"slices":[{"path":"all/oc/zone/common/wifi_idle_mgr.cxx","hunks":[2],"focus":{"side":"new","from":167,"to":177}}]},{"id":"local-busy-states","title":"A local connection or channel change sets two busy states","covers":"the part of informLocalPlayersWifiChange() that moved","body":["`onPlayerChanged()` does the work that the end of `informLocalPlayersWifiChange()` did. For a local entry, it makes `ID_LOCAL_SONOSNET` busy when the connection type is one of the four SonosNet and satellite types. It also makes `ID_NO_PRIMARY` busy. Then it runs the peer check. The four types are the same four as before.","The trigger is narrower in one way. The old code ran on each change to the network interface state. That state includes the wireless mode, the Wi-Fi enabled flag, the Ethernet link and the extender flag. The new code runs for a local entry only when `CONNECTION_TYPE` or `CHANNEL_FREQ` is in the change set. A change to one of the other four fields alone does not reach the idle manager, because the idle manager does not follow them.","The trigger is wider in another way. `onPlayerDiscovered()` passes all three followed fields, so the arrival of a local player sets both states from the entry it arrives with. The test `LocalPlayerSetUpOnSonosNetMakesTheLocalSonosNetClientBusy` covers that case.","For a remote entry, and for a local `HT_CONFIGURATION` change, the function skips the two `setBusyLocked()` calls and only runs the peer check.","In the code that this diff shows, only the `#if` block in the peer check makes `ID_NO_PRIMARY` idle again. The old code had the same shape."],"slices":[{"path":"all/oc/zone/common/wifi_idle_mgr.cxx","hunks":[5],"focus":{"side":"new","from":438,"to":468},"note":"the three callbacks; the peer check below them is the next step"},{"path":"all/oc/zone/common/topology/topology_base.cxx","hunks":[0],"focus":{"side":"old","from":661,"to":670},"note":"the old code, for comparison"}]},{"id":"peer-check","title":"checkSonosNetPeersLocked() is handleWirelessModeLocked() over a Snapshot","covers":"the ported loop, and the six places where it differs","body":["Read the new function next to the removed one. The conditions and the comments are the same. The differences are these:",{"list":["**Local state.** The old code read `m_netIfState`, which was topology's copy of the event. The new code reads the connection type and channel from a local entry in the Snapshot. With no local entry, it uses `CONNTYPE_UNKNOWN` and channel 0.","**Control flow.** An `if`/`else` replaces `goto setidle`.","**Remote gate.** The old loop used a remote player only when `m_bSawZoneName` was set, and a comment said that it skipped the group management check. The new loop uses each non-local entry in the Snapshot, and the Snapshot holds only valid players. Datastore validity includes group management data, so the new gate is stricter in that respect.","**Last-checked channel.** `m_channelFreqLastChecked` is a map keyed by UUID. `operator[]` gives a new peer the value 0, which is the value that `RDiscoveredZP::int_reset()` gave the old member. So a peer that reports channel 0 still does not count as new. `onPlayerDisappeared()` erases the key, so a peer that returns on the same channel forces the idle scan again.","**HT primary.** `isHTPrimaryOfLocalPlayer()` replaces `isZpHtPrimaryForLocalPlayerLocked()`. It stops at the first local satellite of the primary. The old function continued, and logged an error when it found a second one. That log is gone.","**Locks.** The old function ran under topology's `m_mutex` and reached the idle manager through `getInstance()`. The new function runs under the idle manager's `m_mutex`, reads the Snapshot with no lock, and calls `setBusyLocked()` directly."]},"On an arch with `SONOS_ARCH_ATTR_IS_HT_WIRELESS_CAPABLE_SAT`, the loop calls `isHTPrimaryOfLocalPlayer()` for each remote entry on another channel. That call searches the Snapshot again. The old function searched `m_localZpPtrsArray` only.","`bFoundNew` is the force argument of the `ID_NO_SONOSNET_PEERS` call. The worker drops the force when the resulting idle bitmask is 0, as it did before."],"slices":[{"path":"all/oc/zone/common/wifi_idle_mgr.cxx","hunks":[5],"focus":{"side":"new","from":518,"to":533},"note":"the function starts at line 470; the focus bar marks the peer rule and the last-checked channel"},{"path":"all/oc/zone/common/wifi_idle_mgr.cxx","hunks":[0],"focus":{"side":"new","from":38,"to":47},"note":"the HT primary test, now a free function"},{"path":"all/oc/zone/common/topology/topology_base.cxx","hunks":[2,3],"note":"the removed function and its HT primary helper"},{"path":"all/oc/zone/common/topology/topology_objects.h","hunks":"all","note":"the last-checked channel leaves RDiscoveredZP"},{"path":"all/oc/zone/common/topology/topology_objects.cxx","hunks":"all","note":"the reset to 0 that operator[] now supplies"}]},{"id":"fewer-triggers","title":"The peer check no longer runs on each remote notify","covers":"the removed call sites, and a bug on main that the old rate hid","body":["Four call sites of `handleWirelessModeLocked()` go away with the function:",{"list":["`RTopologyImpl::handleNotify()`, on each notify from a remote player","`RDeviceTopology::handleNotifyForZpEvent()`, when it found the player","`TopologyDiscoveryAdapter::handleDefunctZP()`","`TopologyDiscoveryAdapter::expireOneActiveDevice()`"]},"The new triggers are the arrival of a player, the departure of a player, and a change to a followed field of a followed player. The peer check reads those same fields. So a notify that changed none of them gave the same result before.","The rate matters for one reason, and the PR description names it: SWPBL-279686. `idleStateChangeLocked()` discards the result of the `ath0` call. Only a failed `ath1` call schedules the retry job, and only `IS_HT_WIRELESS_PRIMARY` arches make the `ath1` call.","`SetIdleScanHelper` records the values of a call only when the call succeeds, so the next request after a failed call sends again. At the old rate, the next remote notify queued that request. Now a failed `ath0` call stays failed until a client next queues a request.",{"note":"`idleStateChangeLocked()` is not in this diff. The bug is on main, and this change does not fix it. The PR description says that SWPBL-279686 is filed with the networking team."}],"slices":[{"path":"all/oc/zone/common/topology/topology_base.cxx","hunks":[1]},{"path":"all/oc/zone/zoneplayer/topology.cxx","hunks":"all"},{"path":"all/oc/zone/common/topology/topology_discovery_adapter.cxx","hunks":"all"}]},{"id":"legacy-entry-stale","title":"Legacy topology stops receiving the local Wi-Fi state","covers":"what the removal leaves stale until the readers move","body":["`informLocalPlayersWifiChangeLocked()` copied six fields into each local player's legacy entry. Nothing replaces that copy. `informLocalPlayersWifiChange()` also marked `m_zpList` as changed and called `notifyClients()`. So a change to the local Wi-Fi state no longer sends the ZoneGroupTopology event from this path.","`m_netIfState` leaves `RTopologyImpl`. Device properties keeps its own `m_netIfState` for its own event.","The PR description lists the readers that see the default Wi-Fi state of the local legacy entry until SWPBL-275245:",{"list":["ZoneGroupState's wireless fields and `TopologyDatastore::getConnectionType()`","the `/status` topology dump","the TopologyEventsReport change detector","the station-mode receiver count in `topology_base.cxx`","`RDeviceTopology::informLocalHTSatChange()`, where `isEthernetConnected()` now reads false"]},"The last item changes timing on a wired player. The PR description says that the MP-mode boot sequence bump waits for an address or for the 5 s fallback. SWPBL-279692 reads the link from device properties instead.","None of these readers is in the diff, and this walkthrough did not read them. The list is from the PR description."],"slices":[{"path":"all/oc/zone/common/topology/topology_base.cxx","hunks":[0],"focus":{"side":"old","from":677,"to":690},"note":"the copy to the legacy entry that nothing replaces"},{"path":"all/oc/zone/common/topology/topology_base.h","hunks":"all"}]},{"id":"idle-mgr-tests","title":"WifiIdleMgrTest becomes a fixture over a real Datastore","covers":"how the tests wait for the idle manager, and what the 16 new tests pin down","body":["The fixture derives from `DatastoreTestBase`, which owns a Datastore on a pool of one thread. The constructor sets up the local player, waits for its discovery, and then creates the idle manager. So the idle manager does not receive that discovery, and each test starts with no busy client.","Each helper writes to the Datastore and then waits on a `Gate`. A test subscription that the helper makes signals the gate. The fixture comment gives the reason that this is sufficient: the Datastore delivers a change to its subscriptions in the order they were made, and the test subscription is newer than the idle manager's. Each assertion that follows a helper depends on that order.","`setWireless()` waits for a field change. A call that changes neither the connection type nor the channel does not return, and the Doxygen comment says so.","The old tests change mechanically. `TEST` becomes `TEST_F`, the three suite names become `WifiIdleMgrTest`, and the create and destroy calls in each test go away. The mock is a `NiceMock` for every test. The two initial `setIdleScan()` expectations move into one new test, `CreateInstanceSetsTheInitialIdleState`.",{"heading":"The new tests"},{"list":["**Local states.** Four tests for `ID_LOCAL_SONOSNET` and `ID_NO_PRIMARY`, on a change and on arrival.","**Peer rule.** Five tests for `ID_NO_SONOSNET_PEERS`: a wired peer on another channel, a wired peer with channel 0, a wired peer on the local channel, a wireless peer, and a local connection that needs no peer.","**Force.** Four tests. A new peer, a peer's channel change and a returning peer force the idle scan. A local channel change with an unchanged peer does not.","**HT primary.** Three tests that call `isHTPrimaryOfLocalPlayer()` directly."]},"Two paths have no test in this file. No test makes `ID_NO_PRIMARY` idle through the `#if` block of the peer check, and no test asserts the primary channel. No test sends an `HT_CONFIGURATION` change through the subscription: `setHTChannelMap()` writes and does not wait."],"slices":[{"path":"all/oc/zone/common/gunit/wifi_idle_gtest.cxx","hunks":[0],"focus":{"side":"new","from":72,"to":187},"note":"the fixture and its four wait helpers; the remainder of this hunk is the mechanical conversion"},{"path":"all/oc/zone/common/gunit/wifi_idle_gtest.cxx","hunks":[1],"focus":{"side":"new","from":491,"to":682},"note":"the 16 new tests are inside the focus bar"}]},{"id":"dp-test","title":"A new gunit pins the six-field write","covers":"the test for the device properties writer","body":["`DPZoneImplNetInterfaceTest` builds a `MockDeviceProperties`, sets up the local player in its Datastore, and sends one `DeviceNetInterfaceStateEvent`. It asserts the six fields before and after. The event gives each field a value other than its default, so a missing setter fails the test.","The test reads the Snapshot immediately after `onEvent()` returns. That is safe because a write publishes its Snapshot before it queues the changes for delivery. Only the calls to subscribers happen later.","`MockDeviceProperties` gains a `using` declaration that makes `TestDatastore::datastore()` public. The test file defines its own `g_timedJobManager` and `g_pTimedJobManager` globals."],"slices":[{"path":"all/oc/zone/common/gunit/dp_impl_net_interface_gtest.cxx","hunks":"all","focus":{"side":"new","from":66,"to":97}},{"path":"all/oc/zone/common/gunit/mock_deviceproperties.h","hunks":"all"}]},{"id":"the-rest","title":"The rest","covers":"the files that need no discussion","body":["Nothing below changes behaviour. It is here so that the walkthrough covers the whole diff."],"slices":[{"path":"all/oc/zone/common/gunit/meson.build","hunks":"all","note":"adds dp_impl_net_interface to the gunit list"},{"path":"all/oc/zone/zoneplayer/gunit/mock_zp.h","hunks":"all","note":"passes the test Datastore to the new createInstance() signature"},{"path":"all/oc/zone/common/wifi_idle_mgr.h","hunks":[0],"note":"the includes for the new members"}]}],"files":[{"filename":"all/oc/zone/common/dp_impl.cxx","status":"modified","additions":12,"deletions":1},{"filename":"all/oc/zone/common/gunit/dp_impl_net_interface_gtest.cxx","status":"added","additions":97,"deletions":0},{"filename":"all/oc/zone/common/gunit/meson.build","status":"modified","additions":1,"deletions":0},{"filename":"all/oc/zone/common/gunit/mock_deviceproperties.h","status":"modified","additions":2,"deletions":0},{"filename":"all/oc/zone/common/gunit/wifi_idle_gtest.cxx","status":"modified","additions":490,"deletions":217},{"filename":"all/oc/zone/common/topology/topology_base.cxx","status":"modified","additions":0,"deletions":159},{"filename":"all/oc/zone/common/topology/topology_base.h","status":"modified","additions":0,"deletions":13},{"filename":"all/oc/zone/common/topology/topology_discovery_adapter.cxx","status":"modified","additions":0,"deletions":4},{"filename":"all/oc/zone/common/topology/topology_objects.cxx","status":"modified","additions":0,"deletions":1},{"filename":"all/oc/zone/common/topology/topology_objects.h","status":"modified","additions":0,"deletions":2},{"filename":"all/oc/zone/common/wifi_idle_mgr.cxx","status":"modified","additions":163,"deletions":8},{"filename":"all/oc/zone/common/wifi_idle_mgr.h","status":"modified","additions":49,"deletions":3},{"filename":"all/oc/zone/zoneplayer/gunit/mock_zp.h","status":"modified","additions":1,"deletions":1},{"filename":"all/oc/zone/zoneplayer/topology.cxx","status":"modified","additions":0,"deletions":2},{"filename":"all/oc/zone/zoneplayer/zp.cxx","status":"modified","additions":1,"deletions":1}]};
+
+const TOKEN_KEY = "prdash_token";       /* shared with index.html and open-prs.html */
+const API = "https://api.github.com";
+const GAP_CHUNK = 20;                   /* lines a gap expander reveals per click */
+
+const W = WALKTHROUGH;
+const PROG_KEY = "prprof_done_" + W.repo + "#" + W.pr;
+
+const state = {
+  cmp: null,          /* the pinned compare payload */
+  prLive: null,       /* live PR metadata, for drift detection */
+  stepIdx: 0,
+  files: new Map(),   /* path -> compare file entry */
+  blobs: new Map(),   /* path -> array of whole-file lines */
+  expand: new Map(),  /* "stepId|path|gapIdx" -> lines revealed */
+  whole: new Set(),   /* "stepId|path" showing the whole file */
+  done: new Set(),
+  loading: false,
+};
+
+const $ = (id) => document.getElementById(id);
+const tok = () => localStorage.getItem(TOKEN_KEY);
+
+/* ------------------------------------------------------------------ text */
+function esc(s) {
+  return String(s === null || s === undefined ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/* Inline formatting only: `code`, **bold**, *italic*, [text](url). Escape first, so
+   the walkthrough can never inject markup into the page. */
+function inline(s) {
+  let out = esc(s);
+  out = out.replace(/`([^`]+)`/g, (_m, c) => "<code>" + c + "</code>");
+  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  out = out.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,
+    (_m, t, u) => '<a href="' + u + '" target="_blank" rel="noopener">' + t + "</a>");
+  return out;
+}
+
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+
+/* ------------------------------------------------------------ svg diagrams */
+/* A walkthrough's diagram is authored markup, and a walkthrough is written from
+   pull-request content, which an attacker can influence. So the diagram is never
+   handed to innerHTML. It is parsed, then rebuilt element by element against a
+   fixed allowlist: anything not named here — every event handler, every href,
+   every unknown element — is dropped rather than escaped, and no node from the
+   parsed document is ever adopted into this one. */
+const SVG_NS = "http://www.w3.org/2000/svg";
+const SVG_TAGS = new Set([
+  "svg", "g", "defs", "marker", "title", "desc",
+  "rect", "circle", "ellipse", "line", "polyline", "polygon", "path",
+  "text", "tspan",
+]);
+const SVG_ATTRS = new Set([
+  "viewbox", "width", "height", "x", "y", "dx", "dy", "rx", "ry",
+  "cx", "cy", "r", "d", "points", "x1", "y1", "x2", "y2", "transform",
+  "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-dasharray",
+  "stroke-linecap", "stroke-linejoin", "stroke-opacity", "opacity",
+  "font-family", "font-size", "font-weight", "font-style", "letter-spacing",
+  "text-anchor", "dominant-baseline", "marker-end", "marker-start", "marker-mid",
+  "refx", "refy", "markerwidth", "markerheight", "orient", "markerunits",
+  "preserveaspectratio", "role", "aria-label", "id", "class",
+]);
+const SVG_ATTR_CASE = {
+  viewbox: "viewBox",
+  refx: "refX",
+  refy: "refY",
+  markerwidth: "markerWidth",
+  markerheight: "markerHeight",
+  markerunits: "markerUnits",
+  preserveaspectratio: "preserveAspectRatio",
+};
+/* Only these may carry a url(#id) reference, and only to a local fragment. */
+const SVG_REF_ATTRS = new Set(["marker-end", "marker-start", "marker-mid", "fill", "stroke"]);
+
+function safeAttrValue(name, value) {
+  const v = String(value);
+  if (/[<>]/.test(v)) return null;
+  if (/url\s*\(/i.test(v)) {
+    /* A local fragment reference is the only url() a diagram needs. */
+    if (!SVG_REF_ATTRS.has(name) || !/^url\(#[A-Za-z0-9_:.-]+\)$/.test(v.trim())) return null;
+  }
+  if (/(^|[^a-z])(javascript|vbscript)\s*:/i.test(v)) return null;
+  return v;
+}
+
+function rebuildSvg(src, out) {
+  for (const node of src.childNodes) {
+    if (node.nodeType === 3) { out.appendChild(document.createTextNode(node.nodeValue)); continue; }
+    if (node.nodeType !== 1) continue;                    /* comments, CDATA, PIs */
+    const tag = node.localName ? node.localName.toLowerCase() : "";
+    if (!SVG_TAGS.has(tag)) continue;                     /* script, style, use, image, foreignObject … */
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const attr of node.attributes) {
+      const name = attr.localName ? attr.localName.toLowerCase() : "";
+      if (name.startsWith("on") || !SVG_ATTRS.has(name)) continue;   /* href, xlink:href included */
+      const value = safeAttrValue(name, attr.value);
+      if (value !== null) el.setAttribute(SVG_ATTR_CASE[name] || name, value);
+    }
+    rebuildSvg(node, el);
+    out.appendChild(el);
+  }
+}
+
+function renderDiagrams(root) {
+  for (const holder of root.querySelectorAll(".diagram[data-svg]")) {
+    const markup = holder.dataset.svg;
+    holder.removeAttribute("data-svg");
+    holder.textContent = "";
+    let doc = null;
+    try {
+      doc = new DOMParser().parseFromString(markup, "image/svg+xml");
+    } catch (_e) {
+      doc = null;
+    }
+    const src = doc && doc.documentElement;
+    if (!src || src.localName !== "svg" || doc.getElementsByTagName("parsererror").length) {
+      holder.className = "diagram sub";
+      holder.textContent = "(the diagram could not be parsed)";
+      continue;
+    }
+    const svg = document.createElementNS(SVG_NS, "svg");
+    for (const attr of src.attributes) {
+      const name = attr.localName ? attr.localName.toLowerCase() : "";
+      if (name.startsWith("on") || !SVG_ATTRS.has(name)) continue;
+      const value = safeAttrValue(name, attr.value);
+      if (value !== null) svg.setAttribute(SVG_ATTR_CASE[name] || name, value);
+    }
+    rebuildSvg(src, svg);
+    holder.appendChild(svg);
+  }
+}
+/* ---------------------------------------------------------------- sha256 */
+/* GitHub's per-file diff anchor is "diff-" + hex sha256 of the file path, so the page
+   needs a hash. This is synchronous on purpose: crypto.subtle is async and the anchors
+   are needed while rendering. */
+const SHA_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+const rotr = (x, n) => ((x >>> n) | (x << (32 - n))) >>> 0;
+
+function sha256hex(str) {
+  const msg = new TextEncoder().encode(str);
+  const total = ((msg.length + 9 + 63) >> 6) << 6;   /* 0x80 + zeros + 8-byte length */
+  const buf = new Uint8Array(total);
+  buf.set(msg);
+  buf[msg.length] = 0x80;
+  const dv = new DataView(buf.buffer);
+  const bits = msg.length * 8;
+  dv.setUint32(total - 8, Math.floor(bits / 4294967296));
+  dv.setUint32(total - 4, bits >>> 0);
+
+  const h = new Uint32Array([
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+  ]);
+  const w = new Uint32Array(64);
+
+  for (let off = 0; off < total; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const a15 = w[i - 15], a2 = w[i - 2];
+      const s0 = (rotr(a15, 7) ^ rotr(a15, 18) ^ (a15 >>> 3)) >>> 0;
+      const s1 = (rotr(a2, 17) ^ rotr(a2, 19) ^ (a2 >>> 10)) >>> 0;
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+    for (let i = 0; i < 64; i++) {
+      const S1 = (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) >>> 0;
+      const ch = ((e & f) ^ (~e & g)) >>> 0;
+      const t1 = (hh + S1 + ch + SHA_K[i] + w[i]) >>> 0;
+      const S0 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) >>> 0;
+      const mj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+      const t2 = (S0 + mj) >>> 0;
+      hh = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h[0] = (h[0] + a) >>> 0; h[1] = (h[1] + b) >>> 0; h[2] = (h[2] + c) >>> 0; h[3] = (h[3] + d) >>> 0;
+    h[4] = (h[4] + e) >>> 0; h[5] = (h[5] + f) >>> 0; h[6] = (h[6] + g) >>> 0; h[7] = (h[7] + hh) >>> 0;
+  }
+  let out = "";
+  for (let i = 0; i < 8; i++) out += h[i].toString(16).padStart(8, "0");
+  return out;
+}
+
+const anchorCache = new Map();
+function fileAnchor(path) {
+  if (!anchorCache.has(path)) anchorCache.set(path, "diff-" + sha256hex(path));
+  return anchorCache.get(path);
+}
+
+/* ----------------------------------------------------------------- heading */
+/* A PR title normally opens with its ticket key, so the key becomes a link to the
+   ticket and the PR number becomes a link to the pull request. */
+const JIRA_BROWSE = "https://sonosinc.atlassian.net/browse/";
+const JIRA_KEY_RE = /\b[A-Z][A-Z0-9]+-\d+\b/;
+
+function headingHtml(title) {
+  /* Escape first, then wrap the matched key: the title is walkthrough-controlled text,
+     and a ticket key survives escaping unchanged, so the match still lands. */
+  const safe = esc(title || "PR Professor");
+  return safe.replace(JIRA_KEY_RE, (key) =>
+    '<a href="' + JIRA_BROWSE + encodeURIComponent(key) + '" target="_blank" rel="noopener"' +
+    ' title="Open ' + key + ' in Jira">' + key + "</a>");
+}
+
+/* --------------------------------------------------------------- gh links */
+const ghBase = () => "https://github.com/" + W.repo;
+
+/* The pinned Files-changed view: its line numbers match what this walkthrough
+   describes, whatever commits the PR gains later. */
+function lineUrl(path, side, n) {
+  return ghBase() + "/pull/" + W.pr + "/files/" + W.headSha +
+    "#" + fileAnchor(path) + (side === "old" ? "L" : "R") + n;
+}
+const latestFileUrl = (path) => ghBase() + "/pull/" + W.pr + "/files#" + fileAnchor(path);
+const blobUrl = (path) => ghBase() + "/blob/" + W.headSha + "/" + path;
+const blameUrl = (path) => ghBase() + "/blame/" + W.headSha + "/" + path;
+const historyUrl = (path) => ghBase() + "/commits/" + W.headSha + "/" + path;
+
+/* ------------------------------------------------------------ diff parsing */
+const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: ?(.*))?$/;
+
+/* A GitHub `patch` is hunks only: no `diff --git`, no ---/+++ headers, and no
+   trailing newline.
+
+   Parsing is memoised per file: a step can hold several slices of one file, and
+   navigation and gap expansion re-render, so an un-cached parse would walk the same
+   patch repeatedly. The pinned compare is immutable, so the cache never goes stale. */
+const patchCache = new Map();
+function parsePatchCached(path, patch) {
+  if (!patchCache.has(path)) patchCache.set(path, parsePatch(patch));
+  return patchCache.get(path);
+}
+
+function parsePatch(patch) {
+  const hunks = [];
+  let cur = null;
+  for (const line of String(patch || "").split("\n")) {
+    const m = HUNK_RE.exec(line);
+    if (m) {
+      cur = {
+        oldStart: +m[1], oldCount: m[2] === undefined ? 1 : +m[2],
+        newStart: +m[3], newCount: m[4] === undefined ? 1 : +m[4],
+        heading: m[5] || "", rows: [],
+      };
+      cur.oldNo = cur.oldStart;
+      cur.newNo = cur.newStart;
+      hunks.push(cur);
+      continue;
+    }
+    if (!cur) continue;                       /* nothing before the first @@ */
+    const c = line.charAt(0);
+    if (c === "\\") {                          /* "\ No newline at end of file" */
+      const prev = cur.rows[cur.rows.length - 1];
+      if (prev) prev.noNewline = true;
+      continue;
+    }
+    if (c === "+") cur.rows.push({ kind: "add", old: null, new: cur.newNo++, text: line.slice(1) });
+    else if (c === "-") cur.rows.push({ kind: "del", old: cur.oldNo++, new: null, text: line.slice(1) });
+    else cur.rows.push({ kind: "ctx", old: cur.oldNo++, new: cur.newNo++, text: line.slice(1) });
+  }
+  for (const h of hunks) {
+    h.oldEnd = h.oldStart + h.oldCount - 1;
+    h.newEnd = h.newStart + h.newCount - 1;
+  }
+  return hunks;
+}
+
+function whyNoPatch(f) {
+  if (f.changes === 0 && f.additions === 0 && f.deletions === 0) return "This file is empty — there is nothing to diff.";
+  if (/\.(png|jpe?g|gif|zip|gz|tgz|bin|so|a|o|pdf|ico|woff2?|ttf|mp3|wav|upd)$/i.test(f.filename)) return "GitHub reports no text diff for this file, so it is binary.";
+  return "GitHub returned no patch for this file — it is probably too large to diff in the API.";
+}
+
+/* ------------------------------------------------------------------ fetch */
+async function api(path, accept) {
+  const t = tok();
+  const headers = { Accept: accept || "application/vnd.github+json" };
+  if (t) headers.Authorization = "Bearer " + t;
+  const r = await fetch(API + path, { headers });
+  if (!r.ok) {
+    let msg = "";
+    try { msg = (await r.json()).message || ""; } catch (_e) { msg = ""; }
+    const e = new Error(msg || r.statusText || ("HTTP " + r.status));
+    e.status = r.status;
+    e.remaining = r.headers.get("x-ratelimit-remaining");
+    e.reset = r.headers.get("x-ratelimit-reset");
+    throw e;
+  }
+  return accept === "application/vnd.github.raw" ? r.text() : r.json();
+}
+
+function classify(e) {
+  if (e.status === 401) return "GitHub rejected the token (401 Bad credentials). It may be expired or revoked — open Token… and paste a fresh one.";
+  if (e.status === 403 && e.remaining === "0") {
+    const at = e.reset ? new Date(+e.reset * 1000).toLocaleTimeString() : "shortly";
+    return "GitHub rate limit reached. It resets at " + at + ".";
+  }
+  if (e.status === 403) return "GitHub refused the request (403). Your token may lack the repository grant it needs.";
+  if (e.status === 404) {
+    return "Your token cannot reach " + W.repo + " (404 — GitHub hides repositories a token cannot read). " +
+      "A classic token needs the repo scope; a fine-grained token needs this repository granted, with Contents and Pull requests set to Read.";
+  }
+  return e.message || "The request failed.";
+}
+
+const cacheKey = () => "prprof:" + W.repo + ":" + W.pr + ":" + W.baseSha + "..." + W.headSha;
+
+async function loadCompare() {
+  try {
+    const hit = sessionStorage.getItem(cacheKey());
+    if (hit) return JSON.parse(hit);
+  } catch (_e) { /* private mode, or a full quota — fetch instead */ }
+  const data = await api("/repos/" + W.repo + "/compare/" + W.baseSha + "..." + W.headSha + "?per_page=100");
+  try { sessionStorage.setItem(cacheKey(), JSON.stringify(data)); } catch (_e) { /* fine */ }
+  return data;
+}
+
+async function load() {
+  if (!tok() || state.loading) return;
+  state.loading = true;
+  $("err").classList.add("hidden");
+  try {
+    /* The PR call is the auth canary and the drift check; the compare call is the
+       diff, and it is immutable so it is cached for the session. They do not depend
+       on each other, so they go out together rather than one after the other. */
+    const [prLive, cmp] = await Promise.all([
+      api("/repos/" + W.repo + "/pulls/" + W.pr),
+      loadCompare(),
+    ]);
+    state.prLive = prLive;
+    state.cmp = cmp;
+    state.files = new Map((state.cmp.files || []).map((f) => [f.filename, f]));
+  } catch (e) {
+    const extra = e.status === 404 && state.prLive
+      ? " The commit this walkthrough was written against (" + W.headSha.slice(0, 7) +
+        ") may no longer exist — the branch was force-pushed or rebased. The text below " +
+        "still describes that commit; the code shown on GitHub may have moved."
+      : "";
+    $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + esc(extra) + "</div>";
+    $("err").classList.remove("hidden");
+  } finally {
+    state.loading = false;
+    render();
+  }
+}
+
+async function loadBlob(path) {
+  if (state.blobs.has(path)) return state.blobs.get(path);
+  const f = state.files.get(path);
+  if (!f || !f.sha) throw new Error("no blob id for " + path);
+  /* By blob id, not by path: no path escaping, and it is immune to renames. */
+  const text = await api("/repos/" + W.repo + "/git/blobs/" + f.sha, "application/vnd.github.raw");
+  const lines = text.split("\n");
+  if (lines.length && lines[lines.length - 1] === "") lines.pop();
+  state.blobs.set(path, lines);
+  return lines;
+}
+
+/* ------------------------------------------------------------------ render */
+function stepFiles(step) {
+  const out = [];
+  for (const s of step.slices || []) if (!out.includes(s.path)) out.push(s.path);
+  return out;
+}
+
+function renderRail() {
+  const rail = [];
+  rail.push('<input class="jump" id="jump" list="paths" placeholder="Jump to a file…" spellcheck="false">');
+  rail.push('<datalist id="paths">');
+  for (const p of coveredPaths()) rail.push("<option>" + esc(p) + "</option>");
+  rail.push("</datalist>");
+  rail.push("<h2>Steps</h2><ol>");
+  W.steps.forEach((s, i) => {
+    const files = stepFiles(s);
+    const cls = "st" + (i === state.stepIdx ? " on" : "") + (state.done.has(s.id) ? " done" : "");
+    rail.push(
+      '<li><a class="' + cls + '" href="#' + esc(s.id) + '">' +
+      '<span class="n"><i>' + (i + 1) + "</i></span><span><span>" + esc(s.title) + "</span>" +
+      (files.length ? '<div class="files">' + esc(files.length === 1 ? files[0].split("/").pop() : plural(files.length, "file", "files")) + "</div>" : "") +
+      "</span></a></li>"
+    );
+  });
+  rail.push("</ol>");
+  rail.push('<h2>The pull request</h2><div class="sub">');
+  rail.push('<a href="' + esc(W.url || (ghBase() + "/pull/" + W.pr)) + '" target="_blank" rel="noopener">Open PR #' + W.pr + " on GitHub</a><br>");
+  rail.push('<a href="' + esc(ghBase() + "/pull/" + W.pr + "/files/" + W.headSha) + '" target="_blank" rel="noopener">Files changed, pinned to ' + esc(W.headSha.slice(0, 7)) + "</a><br>");
+  if (W.baseRef) rail.push("base <code>" + esc(W.baseRef) + "</code><br>");
+  rail.push("</div>");
+  $("rail").innerHTML = rail.join("");
+
+  const jump = $("jump");
+  jump.onchange = () => {
+    const p = jump.value.trim();
+    const idx = W.steps.findIndex((s) => stepFiles(s).includes(p));
+    if (idx >= 0) go(idx);
+    jump.value = "";
+  };
+}
+
+function coveredPaths() {
+  const set = [];
+  for (const s of W.steps) for (const p of stepFiles(s)) if (!set.includes(p)) set.push(p);
+  return set.sort();
+}
+
+function blocks(list) {
+  const out = [];
+  for (const b of list || []) {
+    if (typeof b === "string") { out.push("<p>" + inline(b) + "</p>"); continue; }
+    if (b.heading) { out.push("<h3>" + inline(b.heading) + "</h3>"); continue; }
+    if (b.list) { out.push("<ul>" + b.list.map((x) => "<li>" + inline(x) + "</li>").join("") + "</ul>"); continue; }
+    if (b.note) { out.push('<div class="note">' + inline(b.note) + "</div>"); continue; }
+    if (b.code) { out.push("<pre><code>" + esc(b.code) + "</code></pre>"); continue; }
+    if (b.glossary) {
+      out.push('<dl class="gloss">' + b.glossary.map((g) =>
+        "<dt>" + esc(g.term) + "</dt><dd>" + inline(g.def) + "</dd>").join("") + "</dl>");
+      continue;
+    }
+    if (b.svg) { out.push('<div class="diagram" data-svg="' + esc(b.svg) + '"></div>'); continue; }
+    if (b.steplist) { out.push(stepListHtml()); continue; }
+    if (b.filemap) { out.push(fileMapHtml()); continue; }
+  }
+  return out.join("");
+}
+
+function stepListHtml() {
+  const rows = W.steps.slice(1).map((s, i) =>
+    '<tr><td class="n">' + (i + 2) + '</td><td><a href="#' + esc(s.id) + '">' + esc(s.title) + "</a>" +
+    (s.covers ? '<div class="sub">' + esc(s.covers) + "</div>" : "") + "</td></tr>"
+  );
+  return '<table class="map"><thead><tr><th></th><th>Step</th></tr></thead><tbody>' + rows.join("") + "</tbody></table>";
+}
+
+function fileMapHtml() {
+  /* Prefers the live compare payload, and falls back to the file list baked in at
+     publish time. Filenames and churn counts are not code, and every path is already
+     on the page as a slice, so baking them costs nothing and lets the overview render
+     in full without a token. */
+  const files = (state.cmp && state.cmp.files) || W.files || [];
+  if (!files.length) {
+    return '<div class="note">The file map is not available for this walkthrough.</div>';
+  }
+  const owner = new Map();
+  W.steps.forEach((s, i) => { for (const p of stepFiles(s)) if (!owner.has(p)) owner.set(p, i); });
+  const rows = files.map((f) => {
+    const i = owner.get(f.filename);
+    const step = i === undefined ? '<span class="sub">not covered</span>'
+      : '<a href="#' + esc(W.steps[i].id) + '">' + (i + 1) + ". " + esc(W.steps[i].title) + "</a>";
+    return "<tr><td><code>" + esc(f.filename) + "</code></td>" +
+      '<td class="n"><span class="chip add">+' + f.additions + '</span> <span class="chip del">−' + f.deletions + "</span></td>" +
+      '<td class="step">' + step + "</td></tr>";
+  });
+  return '<table class="map"><thead><tr><th>File</th><th class="n">Churn</th><th>Step</th></tr></thead><tbody>' +
+    rows.join("") + "</tbody></table>";
+}
+
+/* ------------------------------------------------------------- diff cards */
+function menuHtml(path) {
+  return '<details><summary>⋯</summary><div class="menu">' +
+    '<a href="' + esc(lineUrl(path, "new", 1)) + '" target="_blank" rel="noopener">Open in the PR (pinned)</a>' +
+    '<a href="' + esc(latestFileUrl(path)) + '" target="_blank" rel="noopener">Open in the PR (latest)</a>' +
+    '<a href="' + esc(blobUrl(path)) + '" target="_blank" rel="noopener">View whole file on GitHub</a>' +
+    '<a href="' + esc(historyUrl(path)) + '" target="_blank" rel="noopener">View file history</a>' +
+    '<a href="' + esc(blameUrl(path)) + '" target="_blank" rel="noopener">View blame</a><hr>' +
+    '<button data-act="whole" data-path="' + esc(path) + '">Show whole file here</button>' +
+    '<button data-act="copypath" data-path="' + esc(path) + '">Copy path</button>' +
+    '<button data-act="copyperma" data-path="' + esc(path) + '">Copy permalink</button>' +
+    "</div></details>";
+}
+
+function pathHtml(path) {
+  const i = path.lastIndexOf("/");
+  return i < 0 ? "<b>" + esc(path) + "</b>"
+    : '<span class="dir">' + esc(path.slice(0, i + 1)) + "</span><b>" + esc(path.slice(i + 1)) + "</b>";
+}
+
+function rowHtml(path, r, focus) {
+  /* focus.side selects which gutter the range is measured against, so a
+     deletions-only region can be highlighted too. */
+  const fLine = focus && focus.side === "old" ? r.old : r.new;
+  const foc = focus && fLine !== null && fLine >= focus.from && fLine <= focus.to ? " focus" : "";
+  const oldCell = r.old === null ? '<td class="ln"></td>'
+    : '<td class="ln"><a href="' + esc(lineUrl(path, "old", r.old)) + '" target="_blank" rel="noopener" title="Comment on this line in the PR">' + r.old + "</a></td>";
+  const newCell = r.new === null ? '<td class="ln"></td>'
+    : '<td class="ln"><a href="' + esc(lineUrl(path, "new", r.new)) + '" target="_blank" rel="noopener" title="Comment on this line in the PR">' + r.new + "</a></td>";
+  const sign = r.kind === "add" ? "+" : r.kind === "del" ? "-" : " ";
+  return '<tr class="' + r.kind + foc + '">' + oldCell + newCell +
+    '<td class="tx">' + esc(sign + r.text) + "</td></tr>" +
+    (r.noNewline ? '<tr class="nonl"><td></td><td></td><td>\\ No newline at end of file</td></tr>' : "");
+}
+
+function gapRow(key, from, to, lines) {
+  const n = to - from + 1;
+  if (n <= 0) return "";
+  if (!lines) {
+    return '<tr class="gap"><td colspan="3"><button data-act="gap" data-key="' + esc(key) +
+      '">Expand ' + plural(n, "line", "lines") + "</button></td></tr>";
+  }
+  return '<tr class="gap"><td colspan="3"><button data-act="gap" data-key="' + esc(key) +
+    '">Expand ' + plural(Math.min(GAP_CHUNK, n), "line", "lines") + " of " + n + "</button></td></tr>";
+}
+
+function contextRows(path, from, to, lines) {
+  /* Whole-file lines are new-side content, so both gutters cannot be known here.
+     Only the new-side number is real; the old gutter stays blank. */
+  const out = [];
+  for (let n = from; n <= to; n++) {
+    const text = lines[n - 1];
+    if (text === undefined) break;
+    out.push(rowHtml(path, { kind: "ctx", old: null, new: n, text: text }, null));
+  }
+  return out.join("");
+}
+
+function diffCard(step, slice) {
+  const path = slice.path;
+  const f = state.files.get(path);
+  const head = [];
+  head.push('<div class="card" data-path="' + esc(path) + '">');
+  head.push('<div class="fh"><span class="path">' + pathHtml(path) + "</span>");
+  if (f) {
+    head.push('<span class="chip">' + esc(f.status) + "</span>");
+    head.push('<span class="chip add">+' + f.additions + "</span>");
+    head.push('<span class="chip del">−' + f.deletions + "</span>");
+  }
+  head.push('<span class="spacer"></span>' + menuHtml(path) + "</div>");
+  if (slice.note) head.push('<div class="slicenote">' + inline(slice.note) + "</div>");
+
+  if (!tok()) {
+    head.push('<div class="pane">The diff loads from the GitHub API in your browser. ' +
+      '<button data-act="token">Add a token</button> to show it, or ' +
+      '<a href="' + esc(lineUrl(path, "new", 1)) + '" target="_blank" rel="noopener">read this file in the PR</a>.' +
+      '<div class="why">Everything else on this page — the explanation, the steps, every link — works without one.</div></div>');
+    return head.join("") + "</div>";
+  }
+  if (!state.cmp) {
+    head.push('<div class="pane">Loading the diff…</div>');
+    return head.join("") + "</div>";
+  }
+  if (!f) {
+    head.push('<div class="pane">This file is not in the pinned diff. ' +
+      '<a href="' + esc(latestFileUrl(path)) + '" target="_blank" rel="noopener">Open it in the PR</a>.</div>');
+    return head.join("") + "</div>";
+  }
+  if (!f.patch) {
+    head.push('<div class="pane">' + esc(whyNoPatch(f)) +
+      ' <a href="' + esc(blobUrl(path)) + '" target="_blank" rel="noopener">View it at ' + esc(W.headSha.slice(0, 7)) + "</a>.</div>");
+    return head.join("") + "</div>";
+  }
+
+  const wholeKey = step.id + "|" + path;
+  if (state.whole.has(wholeKey)) {
+    const lines = state.blobs.get(path);
+    if (!lines) {
+      head.push('<div class="pane">Loading the whole file…</div>');
+      return head.join("") + "</div>";
+    }
+    const added = new Set();
+    for (const h of parsePatchCached(path, f.patch)) for (const r of h.rows) if (r.kind === "add") added.add(r.new);
+    const rows = lines.map((text, i) => rowHtml(path, { kind: added.has(i + 1) ? "add" : "ctx", old: null, new: i + 1, text: text }, slice.focus));
+    head.push('<table class="diff"><tbody>');
+    head.push('<tr class="hunk"><td colspan="3">whole file at ' + esc(W.headSha.slice(0, 7)) +
+      " — " + plural(lines.length, "line", "lines") + ", " + plural(added.size, "added line", "added lines") + " highlighted" +
+      ' <button data-act="unwhole" data-path="' + esc(path) + '" data-step="' + esc(step.id) + '">back to the diff</button></td></tr>');
+    head.push(rows.join(""));
+    head.push("</tbody></table>");
+    return head.join("") + "</div>";
+  }
+
+  const hunks = parsePatchCached(path, f.patch);
+  const want = slice.hunks === undefined || slice.hunks === "all"
+    ? hunks.map((_h, i) => i)
+    : slice.hunks.filter((i) => i >= 0 && i < hunks.length);
+  const lines = state.blobs.get(path);
+  const body = [];
+
+  if (slice.hunks !== undefined && slice.hunks !== "all" && want.length < hunks.length) {
+    body.push('<tr class="omit"><td colspan="3">' +
+      plural(hunks.length - want.length, "other hunk", "other hunks") + " in this file " +
+      (hunks.length - want.length === 1 ? "is" : "are") + " shown in another step. " +
+      '<button data-act="allhunks" data-path="' + esc(path) + '" data-step="' + esc(step.id) + '">Show them all here</button></td></tr>');
+  }
+
+  want.forEach((hi, n) => {
+    const h = hunks[hi];
+    const prev = n === 0 ? null : hunks[want[n - 1]];
+    const gapKey = step.id + "|" + path + "|" + hi;
+    const revealed = state.expand.get(gapKey) || 0;
+    const gapFrom = prev ? prev.newEnd + 1 : 1;
+    const gapTo = h.newStart - 1;
+    if (gapTo >= gapFrom) {
+      const shownFrom = Math.max(gapFrom, gapTo - revealed + 1);
+      if (revealed && lines) body.push(contextRows(path, shownFrom, gapTo, lines));
+      if (shownFrom > gapFrom) body.push(gapRow(gapKey, gapFrom, shownFrom - 1, lines));
+    }
+    body.push('<tr class="hunk"><td colspan="3">@@ -' + h.oldStart + "," + h.oldCount +
+      " +" + h.newStart + "," + h.newCount + " @@" +
+      (h.heading ? ' <span class="sect">' + esc(h.heading) + "</span>" : "") + "</td></tr>");
+    for (const r of h.rows) body.push(rowHtml(path, r, slice.focus));
+  });
+
+  head.push('<table class="diff"><tbody>' + body.join("") + "</tbody></table>");
+  return head.join("") + "</div>";
+}
+
+/* ------------------------------------------------------------------- step */
+function renderStep() {
+  const step = W.steps[state.stepIdx];
+  const out = [];
+  out.push('<div class="stephead"><div>');
+  out.push('<div class="stepno">Step ' + (state.stepIdx + 1) + " of " + W.steps.length + "</div>");
+  out.push('<h2 class="title">' + esc(step.title) + "</h2>");
+  if (step.covers) out.push('<p class="covers">' + inline(step.covers) + "</p>");
+  out.push("</div></div>");
+  out.push('<div class="prose">' + blocks(step.body) + "</div>");
+  for (const slice of step.slices || []) out.push(diffCard(step, slice));
+  out.push('<div class="nav">');
+  out.push('<button id="prev"' + (state.stepIdx === 0 ? " disabled" : "") + ">← Previous</button>");
+  out.push('<button id="next"' + (state.stepIdx === W.steps.length - 1 ? " disabled" : "") + ">Next →</button>");
+  out.push('<button id="mark">' + (state.done.has(step.id) ? "✓ Reviewed" : "Mark reviewed") + "</button>");
+  out.push('<span class="spacer"></span><span class="sub">' + plural(state.done.size, "step", "steps") + " of " + W.steps.length + " reviewed</span>");
+  out.push("</div>");
+  out.push('<span class="hidden" id="PROBE">steps=' + W.steps.length +
+    ";slices=" + (step.slices || []).length +
+    ";files=" + (state.cmp ? (state.cmp.files || []).length : 0) +
+    ";covered=" + coveredPaths().length +
+    ";token=" + (tok() ? "1" : "0") + "</span>");
+  $("step").innerHTML = out.join("");
+  renderDiagrams($("step"));
+
+  $("prev").onclick = () => go(state.stepIdx - 1);
+  $("next").onclick = () => go(state.stepIdx + 1);
+  $("mark").onclick = () => {
+    if (state.done.has(step.id)) state.done.delete(step.id); else state.done.add(step.id);
+    try { localStorage.setItem(PROG_KEY, JSON.stringify([...state.done])); } catch (_e) { /* fine */ }
+    render();
+  };
+}
+
+function renderChrome() {
+  $("hTitle").innerHTML = headingHtml(W.title);
+  const prUrl = W.url || (ghBase() + "/pull/" + W.pr);
+  $("hPr").innerHTML = '<a href="' + esc(prUrl) + '" target="_blank" rel="noopener"' +
+    ' title="Open pull request #' + W.pr + ' on GitHub">#' + esc(W.pr) + "</a>";
+  document.title = "PR #" + W.pr + " — " + (W.title || "walkthrough");
+
+  const repo = $("cRepo");
+  repo.textContent = W.repo.split("/")[1] || W.repo;
+  repo.href = W.url || (ghBase() + "/pull/" + W.pr);
+  repo.classList.remove("hidden");
+
+  if (state.cmp) {
+    const files = state.cmp.files || [];
+    let a = 0, d = 0;
+    for (const f of files) { a += f.additions || 0; d += f.deletions || 0; }
+    $("cChurn").innerHTML = plural(files.length, "file", "files") +
+      ' <span class="add">+' + a + '</span> <span class="del">−' + d + "</span>";
+    $("cChurn").classList.remove("hidden");
+  }
+  if (state.prLive) {
+    const s = state.prLive.merged_at ? "merged" : state.prLive.state;
+    $("cState").textContent = s;
+    $("cState").classList.remove("hidden");
+  }
+  $("progBar").style.width = (W.steps.length ? (state.done.size / W.steps.length) * 100 : 0) + "%";
+  $("tokenState").textContent = tok() ? "saved in this browser" : "not set";
+
+  /* Drift: the text describes the pinned commit, so say so plainly rather than
+     quietly rendering a diff the words no longer match. */
+  const live = state.prLive && state.prLive.head && state.prLive.head.sha;
+  if (live && live !== W.headSha) {
+    $("drift").innerHTML = '<div class="note warn">This walkthrough describes commit <code>' +
+      esc(W.headSha.slice(0, 7)) + "</code>. The PR now points at <code>" + esc(live.slice(0, 7)) +
+      "</code>. The diff below is the pinned one, so it still matches the text. " +
+      '<a href="' + esc(ghBase() + "/pull/" + W.pr + "/files/" + W.headSha + ".." + live) +
+      '" target="_blank" rel="noopener">See what changed since</a>.</div>';
+    $("drift").classList.remove("hidden");
+  } else {
+    $("drift").classList.add("hidden");
+  }
+
+  const when = W.generated ? new Date(W.generated).toLocaleString() : "";
+  $("foot").innerHTML = "Written for " + esc(W.repo) + " PR #" + W.pr +
+    (W.author ? ", by " + esc(W.author) : "") + (when ? ", on " + esc(when) : "") +
+    ". Pinned to <code>" + esc(W.baseSha.slice(0, 7)) + "…" + esc(W.headSha.slice(0, 7)) +
+    "</code>. The diff is fetched in your browser with your own token; this page stores nothing on a server.";
+}
+
+function syncTopHeight() {
+  const h = document.querySelector(".top").getBoundingClientRect().height;
+  document.documentElement.style.setProperty("--topH", Math.round(h) + "px");
+}
+
+function render() {
+  renderChrome();
+  renderRail();
+  renderStep();
+  syncTopHeight();
+  $("tokenPanel").classList.toggle("hidden", !!tok() && !$("tokenPanel").dataset.pinned);
+}
+
+function go(i) {
+  if (i < 0 || i >= W.steps.length) return;
+  state.stepIdx = i;
+  history.replaceState(null, "", "#" + W.steps[i].id);
+  render();
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function fromHash() {
+  const id = decodeURIComponent(location.hash.replace(/^#/, ""));
+  const i = W.steps.findIndex((s) => s.id === id);
+  state.stepIdx = i >= 0 ? i : 0;
+}
+
+/* ----------------------------------------------------------------- wiring */
+document.addEventListener("click", async (ev) => {
+  const el = ev.target.closest("[data-act]");
+  if (!el) return;
+  const act = el.dataset.act;
+  const path = el.dataset.path;
+
+  if (act === "token") {
+    $("tokenPanel").dataset.pinned = "1";
+    $("tokenPanel").classList.remove("hidden");
+    $("tokenInput").focus();
+    return;
+  }
+  if (act === "copypath" || act === "copyperma") {
+    const text = act === "copypath" ? path : blobUrl(path);
+    try { await navigator.clipboard.writeText(text); el.textContent = "Copied"; }
+    catch (_e) { el.textContent = "Copy failed"; }
+    setTimeout(() => { el.textContent = act === "copypath" ? "Copy path" : "Copy permalink"; }, 1400);
+    return;
+  }
+  if (act === "whole") {
+    const step = W.steps[state.stepIdx];
+    state.whole.add(step.id + "|" + path);
+    render();
+    try { await loadBlob(path); } catch (e) { $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + "</div>"; $("err").classList.remove("hidden"); }
+    render();
+    return;
+  }
+  if (act === "unwhole") {
+    state.whole.delete(el.dataset.step + "|" + path);
+    render();
+    return;
+  }
+  if (act === "allhunks") {
+    const step = W.steps.find((s) => s.id === el.dataset.step);
+    for (const s of step.slices || []) if (s.path === path) s.hunks = "all";
+    render();
+    return;
+  }
+  if (act === "gap") {
+    const key = el.dataset.key;
+    const p = key.split("|")[1];
+    state.expand.set(key, (state.expand.get(key) || 0) + GAP_CHUNK);
+    if (!state.blobs.has(p)) {
+      el.textContent = "Loading…";
+      try { await loadBlob(p); }
+      catch (e) {
+        state.expand.delete(key);
+        $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + "</div>";
+        $("err").classList.remove("hidden");
+      }
+    }
+    render();
+  }
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  const t = ev.target.tagName;
+  if (t === "INPUT" || t === "TEXTAREA" || t === "SELECT") return;
+  if (ev.key === "j" || ev.key === "ArrowRight") go(state.stepIdx + 1);
+  else if (ev.key === "k" || ev.key === "ArrowLeft") go(state.stepIdx - 1);
+});
+
+window.addEventListener("hashchange", () => { fromHash(); render(); });
+window.addEventListener("resize", syncTopHeight);
+
+$("tokenBtn").onclick = () => {
+  const p = $("tokenPanel");
+  const show = p.classList.contains("hidden");
+  p.classList.toggle("hidden", !show);
+  if (show) p.dataset.pinned = "1"; else delete p.dataset.pinned;
+  $("tokenState").textContent = tok() ? "saved in this browser" : "not set";
+};
+$("tokenSave").onclick = () => {
+  const v = $("tokenInput").value.trim();
+  $("tokenInput").value = "";
+  if (!v) return;
+  localStorage.setItem(TOKEN_KEY, v);
+  delete $("tokenPanel").dataset.pinned;
+  $("tokenPanel").classList.add("hidden");
+  load();
+};
+$("tokenClear").onclick = () => {
+  localStorage.removeItem(TOKEN_KEY);
+  state.cmp = null; state.prLive = null; state.files = new Map(); state.blobs = new Map();
+  try { sessionStorage.removeItem(cacheKey()); } catch (_e) { /* fine */ }
+  render();
+};
+$("tokenInput").onkeydown = (e) => { if (e.key === "Enter") $("tokenSave").click(); };
+$("copyCmd").onclick = async (e) => {
+  try { await navigator.clipboard.writeText("gh auth token"); e.target.textContent = "Copied"; }
+  catch (_e) { e.target.textContent = "Copy failed"; }
+  setTimeout(() => { e.target.textContent = "Copy"; }, 1500);
+};
+
+try {
+  const saved = JSON.parse(localStorage.getItem(PROG_KEY) || "[]");
+  if (Array.isArray(saved)) state.done = new Set(saved.filter((id) => W.steps.some((s) => s.id === id)));
+} catch (_e) { /* fine */ }
+
+fromHash();
+render();
+load();
+</script>
+</body>
+</html>

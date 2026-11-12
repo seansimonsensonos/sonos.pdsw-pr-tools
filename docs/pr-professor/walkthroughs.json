@@ -1,5 +1,19 @@
 [
   {
+    "pr": 51010,
+    "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+    "title": "SWPBL-279597: Check the Wi-Fi idle peers from the Datastore",
+    "author": "NicholasManiskassonos",
+    "baseRef": "feature/topology_discovery",
+    "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/51010",
+    "generated": "2026-11-12T15:54:58Z",
+    "steps": 11,
+    "page": "pdsw-sonos-controller-player-s2/pr-51010.html",
+    "files": 15,
+    "additions": 816,
+    "deletions": 412
+  },
+  {
     "pr": 604,
     "repo": "Sonos-Inc/player-connect-swift",
     "title": "PMA-32975: 4/4 Aggregate topology for cloud-control via devicesExtended",

@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 51010,
+  "title": "SWPBL-279597: Check the Wi-Fi idle peers from the Datastore",
+  "author": "NicholasManiskassonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/51010",
+  "baseRef": "feature/topology_discovery",
+  "headRef": "SWPBL-279597_side_logic_writers",
+  "baseSha": "835c4131eeb76efb24a8b440b37696d496e04921",
+  "headSha": "373b51f093d640edb76b1d7d275706e564c62e63",
+  "changedFiles": 15,
+  "fetchedFiles": 15,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "all/oc/zone/common/dp_impl.cxx",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/gunit/dp_impl_net_interface_gtest.cxx",
+      "status": "added",
+      "additions": 97,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/gunit/meson.build",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/gunit/mock_deviceproperties.h",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/gunit/wifi_idle_gtest.cxx",
+      "status": "modified",
+      "additions": 490,
+      "deletions": 217,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/topology/topology_base.cxx",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 159,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/topology/topology_base.h",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 13,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/topology/topology_discovery_adapter.cxx",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 4,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/topology/topology_objects.cxx",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/topology/topology_objects.h",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 2,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/wifi_idle_mgr.cxx",
+      "status": "modified",
+      "additions": 163,
+      "deletions": 8,
+      "hunks": 6,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/common/wifi_idle_mgr.h",
+      "status": "modified",
+      "additions": 49,
+      "deletions": 3,
+      "hunks": 7,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/gunit/mock_zp.h",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/topology.cxx",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 2,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/zoneplayer/zp.cxx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    }
+  ]
+}
