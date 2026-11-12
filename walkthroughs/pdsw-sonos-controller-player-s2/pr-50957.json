@@ -1,0 +1,557 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 50957,
+  "title": "SWPBL-278613: Write the local player's line-in, AirPlay, SPS, VLI and Trueplay state to the Datastore",
+  "author": "NicholasManiskassonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/50957",
+  "baseRef": "feature/topology_discovery",
+  "headRef": "SWPBL-278613_line_in_airplay_sps_writers",
+  "baseSha": "c0aa49bcbc9d6230c6ea421e77989dd72b83ad8e",
+  "headSha": "f0166f1022c3b49e15f29d83ca3c02b312b77b8a",
+  "changedFiles": 38,
+  "generated": "2026-11-12T15:57:03Z",
+  "steps": [
+    {
+      "id": "overview",
+      "title": "Five writers of the local player's state leave legacy topology",
+      "covers": "what the change is for, what replaces the removed code, and the order to read it",
+      "body": [
+        "This PR is the second batch that moves the local player's state from legacy topology to the Datastore. PR #50890 was the first batch. The base branch is `feature/topology_discovery`.",
+        "On the base, each value in this PR has a writer function in `RDeviceTopology` or `RTopologyImpl`. The function takes topology's `m_mutex`, stores the value in the local player's legacy entry, and sends the ZoneGroupTopology event. Three in-process events also carry changes to observers: `SpsOrchestratorStatusChangedEvent`, `TrueplayCalibrationChangedEvent` and `TrueplayStateEvent`.",
+        "This PR deletes the writer functions and the three events. The component that owns each value now calls `Datastore::update()`. A component that must react to a value subscribes to its field in the Datastore. Topology already subscribes to every field of every player (`RTopologyImpl::m_playerSubscription`), and that subscription sends the ZoneGroupTopology event.",
+        {
+          "svg": "<svg viewBox=\"0 0 760 300\" role=\"img\" aria-label=\"Before: the owning component calls a legacy topology writer, which stores the value in the legacy entry, sends the ZoneGroupTopology event and raises an in-process event. After: the owning component calls Datastore update, and Datastore subscriptions send the ZoneGroupTopology event and call the components that react.\"><defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path class=\"d-head\" d=\"M0 0 L10 5 L0 10 z\"/></marker></defs><text class=\"d-cap\" x=\"10\" y=\"16\">BEFORE</text><rect class=\"d-box\" x=\"10\" y=\"30\" width=\"165\" height=\"50\" rx=\"5\"/><text class=\"d-label\" x=\"20\" y=\"51\">Owning component</text><text class=\"d-sub\" x=\"20\" y=\"69\">DP, AirPlay, GM, RC</text><rect class=\"d-del\" x=\"10\" y=\"120\" width=\"340\" height=\"56\" rx=\"5\"/><text class=\"d-label\" x=\"20\" y=\"143\">Legacy topology writer</text><text class=\"d-sub\" x=\"20\" y=\"162\">stores in the legacy entry, under m_mutex</text><rect class=\"d-box\" x=\"10\" y=\"220\" width=\"165\" height=\"56\" rx=\"5\"/><text class=\"d-label\" x=\"20\" y=\"243\">ZoneGroupTopology</text><text class=\"d-sub\" x=\"20\" y=\"262\">notifyClients()</text><rect class=\"d-del\" x=\"185\" y=\"220\" width=\"165\" height=\"56\" rx=\"5\"/><text class=\"d-label\" x=\"195\" y=\"243\">In-process event</text><text class=\"d-sub\" x=\"195\" y=\"262\">SPS and Trueplay</text><path class=\"d-arrow\" d=\"M92 80 L92 116\" marker-end=\"url(#ah)\"/><path class=\"d-arrow\" d=\"M92 176 L92 216\" marker-end=\"url(#ah)\"/><path class=\"d-arrow\" d=\"M268 176 L268 216\" marker-end=\"url(#ah)\"/><line class=\"d-rule\" x1=\"380\" y1=\"8\" x2=\"380\" y2=\"290\"/><text class=\"d-cap\" x=\"400\" y=\"16\">AFTER</text><rect class=\"d-box\" x=\"400\" y=\"30\" width=\"165\" height=\"50\" rx=\"5\"/><text class=\"d-label\" x=\"410\" y=\"51\">Owning component</text><text class=\"d-sub\" x=\"410\" y=\"69\">DP, AirPlay, GM, RC</text><rect class=\"d-add\" x=\"400\" y=\"120\" width=\"350\" height=\"56\" rx=\"5\"/><text class=\"d-label\" x=\"410\" y=\"143\">Datastore::update()</text><text class=\"d-sub\" x=\"410\" y=\"162\">EntryMutator, tagged with a DataSource</text><rect class=\"d-box\" x=\"400\" y=\"220\" width=\"165\" height=\"56\" rx=\"5\"/><text class=\"d-label\" x=\"410\" y=\"243\">ZoneGroupTopology</text><text class=\"d-sub\" x=\"410\" y=\"262\">m_playerSubscription</text><rect class=\"d-add\" x=\"575\" y=\"220\" width=\"175\" height=\"56\" rx=\"5\"/><text class=\"d-label\" x=\"585\" y=\"243\">Field subscriptions</text><text class=\"d-sub\" x=\"585\" y=\"262\">PSM, RC and DP</text><path class=\"d-arrow\" d=\"M482 80 L482 116\" marker-end=\"url(#ah)\"/><path class=\"d-arrow\" d=\"M482 176 L482 216\" marker-end=\"url(#ah)\"/><path class=\"d-arrow\" d=\"M662 176 L662 216\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"400\" y=\"296\">delivered on pool threads, after the write</text></svg>"
+        },
+        "The five moves are:",
+        {
+          "list": [
+            "Line-in mask: `RDPZoneImpl` writes it.",
+            "AirPlay state: the new class `ZpAirPlayLocalPresence` writes it.",
+            "SPS orchestrator flag: `RZPDeviceProperties` writes it, and `PortableSurroundsManager` subscribes to it.",
+            "VLI group ID: `RGMZonePlayer` writes it.",
+            "Trueplay calibration and state: `RRCMediaRenderer` writes them. `RRCMediaRenderer` and `RZPDeviceProperties` subscribe to them."
+          ]
+        },
+        {
+          "note": "This PR moves writers only. The readers of each field stay on the legacy entry until SWPBL-275245, so they keep the value the local player was set up with. The [PR description](https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/50957) lists each affected reader under **Deliberate behaviour changes**, with the ticket that ends it. Read that section before the diff."
+        },
+        "The PR adds no gunit for the ported writers or for the new subscriptions. The Tests step gives the reason that the PR description states. The PR description also reports that `anacapad` on apollo is 55,103 bytes smaller.",
+        {
+          "glossary": [
+            {
+              "term": "Datastore",
+              "def": "`sonos::topology::Datastore`, the concurrent store of per-player state that legacy topology's state moves to. Readers take a snapshot with no lock. Writers serialize on one write mutex."
+            },
+            {
+              "term": "legacy entry",
+              "def": "`RDiscoveredZP::m_datastoreEntry`, a `TopologyDatastoreEntry` in legacy topology's player list. Topology's `m_mutex` guards it. `TopologyDatastore` reads it."
+            },
+            {
+              "term": "update()",
+              "def": "`Datastore::update(uuid, source, fn)`. It calls `fn` with an `EntryMutator` while it holds the write mutex, and publishes the entry when `fn` changed a field."
+            },
+            {
+              "term": "DataSource",
+              "def": "The tag for the origin of a write, for example `DEVICE_PROPERTIES` or `GROUP_MANAGEMENT`. It names the type of data, not the caller."
+            },
+            {
+              "term": "field subscription",
+              "def": "`Datastore::subscribeToFieldChanges()`. It calls the subscriber when one player's named fields (`ChangeFlag`) change. The call is on a pool thread, never inside the write. The callable must not block."
+            },
+            {
+              "term": "EveryPlayerFieldSubscription",
+              "def": "A wrapper that makes a field subscription for each valid player, as players come and go."
+            },
+            {
+              "term": "ZoneGroupTopology event",
+              "def": "The UPnP event that topology sends to its subscribers through `notifyClients()`."
+            },
+            {
+              "term": "SPS orchestrator",
+              "def": "SPS is the Sonos Positioning System. The orchestrator is the one player that `PortableSurroundsManager::evaluateSpsOrchestratorLocked()` selects for the household."
+            },
+            {
+              "term": "VLI group ID",
+              "def": "VLI is virtual line-in. AirPlay is one VLI source type. The VLI group ID names the VLI group that a player is in, and topology's VLI grouping checks read it."
+            },
+            {
+              "term": "sonar",
+              "def": "The code's name for Trueplay. The calibration is the ID in `m_rgchAvailableSonarCalibration`. The state is a `SonarState`: enabled or disabled, with a calibration available or unavailable."
+            },
+            {
+              "term": "agreement check",
+              "def": "`RRCMediaRenderer::applySonarCalibrationIfConsistent()`. It asks topology if the members of the player's zone agree on a calibration, and applies Trueplay to match."
+            },
+            {
+              "term": "media player zero",
+              "def": "The media player with `m_targetKey.m_zoneIx == 0`. The Trueplay subscriptions in this PR run only there. A TODO in the code names SWPBL-235736 for the other media players."
+            }
+          ]
+        },
+        { "steplist": true },
+        { "filemap": true }
+      ],
+      "slices": []
+    },
+    {
+      "id": "line-in",
+      "title": "Device properties keeps the line-in mask and writes it to the Datastore",
+      "covers": "the smallest of the five moves, and the pattern the others follow",
+      "body": [
+        "On the base, `RDPZoneImpl::onEvent(const LineInStateChangedEvent&)` called `RTopologyImpl::informLocalLineInActive()`. That function computed the new mask from the legacy entry, stored it, and sent the ZoneGroupTopology event. Device properties sent its own UPnP event only when the function returned true.",
+        "Now `RDPZoneImpl` holds the mask in a new member, `m_lineInActiveMask`. The handler computes the new mask from the member. When the mask changes, the handler stores it, writes it to the Datastore, and notifies its own clients.",
+        "The handler holds `RDPZoneImpl::m_mutex` during the write. `update()` takes the Datastore write mutex and returns. The Datastore calls subscribers later, on a pool thread, so no subscriber runs under `m_mutex`.",
+        "Two details change with the move. The shift is now `1u << instanceId`. An instance of 32 or more is now logged, asserted and skipped. The base asserted and then continued to the shift.",
+        "`RZPDeviceProperties::getAdditionalPropertySetValues()` now reads `LineInActiveMask` from the member. Before, it read the legacy entry through `TopologyDatastore::getLineInActiveMask()`. That function still exists and still reads the legacy entry, which this PR no longer updates."
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/common/dp_impl.h",
+          "hunks": "all",
+          "note": "the new member"
+        },
+        {
+          "path": "all/oc/zone/common/dp_impl.cxx",
+          "hunks": "all",
+          "focus": { "side": "new", "from": 1459, "to": 1469 },
+          "note": "the handler; the marked lines are the store, the write and the notify"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/dp_zpimpl.cxx",
+          "hunks": [5],
+          "note": "the UPnP event reads the member"
+        },
+        {
+          "path": "all/oc/zone/common/topology/topology_base.cxx",
+          "hunks": "all",
+          "note": "the removed writer"
+        },
+        {
+          "path": "all/oc/zone/common/topology/topology_base.h",
+          "hunks": "all"
+        }
+      ]
+    },
+    {
+      "id": "airplay",
+      "title": "A new class, ZpAirPlayLocalPresence, writes the AirPlay state",
+      "covers": "topology stops being the AirPlay module's callback",
+      "body": [
+        "The AirPlay module reports a player's AirPlay state through `AirPlayLocalPresenceCallbackInterface::informLocalAirPlay()`. On the base, `RDeviceTopology` implemented the interface. `RZonePlayer::loadAirPlayLibrary()` passed topology to the module loader as the callback.",
+        "This PR adds `ZpAirPlayLocalPresence`, which implements the interface with one `update()`. `AirPlayHostAdapters` owns it and puts it in the `AirPlayModuleConfig`. So `AirPlayModuleLoader::load()` and `makeModuleConfig()` lose the callback parameter, and `RDeviceTopology` no longer inherits the interface.",
+        "The interface still returns true when the state changed. `RZPAirPlay` uses that result to decide if it calls `notifyJoinGroupBasedOnVliState()`. The new class gets the result from `EntryMutator::hasChanges()`, which it reads inside the `update()` callable.",
+        "The write has the tag `DataSource::DEVICE_PROPERTIES`.",
+        "The behaviour differs for a UUID that is not a local player. The base logged a warning and called `RabortIfUnlocked()`. The new class does not test that the UUID is local. `Datastore::update()` drops a write for a UUID it has no record of, and the function then returns false with no log.",
+        "The parameter type changes from a C string to `const sonos::SharedString&`, because `update()` takes a `SharedString`. The three callers in `airplay_zp.cxx` drop `.c_str()`.",
+        "The constructor makes `m_spLocalPresence` only when `SONOS_ARCH_ATTR_SUPPORTS_AIRPLAY` is defined. The member is declared on every build."
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/common/airplay_local_presence_cb.h",
+          "hunks": "all",
+          "note": "the interface, with the new parameter type"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/zp_airplay_local_presence.h",
+          "hunks": "all"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/zp_airplay_local_presence.cxx",
+          "hunks": "all",
+          "focus": { "side": "new", "from": 24, "to": 29 },
+          "note": "the write, and where the return value comes from"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/zp_airplay_host_adapters.cxx",
+          "hunks": [1],
+          "note": "the adapters own the callback and put it in the module configuration"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/zp_airplay_host_adapters.h",
+          "hunks": [2, 3]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/airplay_module_loader.cxx",
+          "hunks": [0, 1]
+        },
+        {
+          "path": "all/oc/zone/airplay/airplay_zp.cxx",
+          "hunks": [2],
+          "note": "one of the three callers; it uses the return value"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/topology.cxx",
+          "hunks": [7],
+          "focus": { "side": "old", "from": 4193, "to": 4218 },
+          "note": "the removed implementation; the same hunk also removes the SPS and VLI writers"
+        }
+      ]
+    },
+    {
+      "id": "sps",
+      "title": "The SPS orchestrator flag reaches PortableSurroundsManager through a subscription",
+      "covers": "the first of the three in-process events to go",
+      "body": [
+        "`RZPDeviceProperties::onEvent(const SpsOrchestratorChangedEvent&)` is where the local player learns if it is the SPS orchestrator. On the base it called `RDeviceTopology::informLocalSpsOrchestrator()`. Now it writes the flag with `EntryMutator::setIsSpsOrchestrator()`.",
+        "The removed function also raised `SpsOrchestratorStatusChangedEvent`. `PortableSurroundsManager` observed that event and ran `evaluateSpsOrchestratorLocked()`.",
+        "`PortableSurroundsManager` now takes a `Datastore&`. In `setup()` it makes an `EveryPlayerFieldSubscription` for `ChangeFlag::IS_SPS_ORCHESTRATOR`. The subscription follows every player, not only the local player.",
+        "The callable does not evaluate in place. It calls `postSpsOrchestratorEvaluation()`, which posts a task to `m_spAsyncStrand`. The task holds a `weak_ptr`, takes `m_mutex`, and skips the evaluation when `m_stopSource` has a stop request. The base observer took `m_mutex` and evaluated on the thread that raised the event.",
+        "Look at the lifetime of the subscription. `shutdown()` resets it first. The member is not the last member of the class, which is different from the two Trueplay subscriptions later in this walkthrough. The callable calls `shared_from_this()`, so a `shared_ptr` must own the manager when the callable runs.",
+        "The event had a second source, for remote players. `RDiscoveredZP::handleDevicePropertiesEvent()` set `DP_HASCHANGED_SPS_ORCHESTRATOR`, and `RDeviceTopology::handleNotifyForZpEvent()` raised the event from it. This PR removes that path and the macro. The legacy entry still copies the remote flag, but a change to it no longer sets `bChanged`.",
+        {
+          "note": "The PR description states two limits. Remote players' device properties are not in the Datastore until SWPBL-279599, so a remote flag change does not start an evaluation. The evaluation still reads the legacy entry, so the local trigger has no effect that a test can observe until SWPBL-275245."
+        }
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/zoneplayer/dp_zpimpl.cxx",
+          "hunks": [4],
+          "note": "the write; the removed TrueplayStateEvent handler in this hunk belongs to a later step"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/sps_portable_surrounds_manager.cxx",
+          "hunks": [4, 5, 6],
+          "focus": { "side": "new", "from": 255, "to": 262 },
+          "note": "the subscription replaces the observer registration"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/sps_portable_surrounds_manager.cxx",
+          "hunks": [7],
+          "focus": { "side": "new", "from": 2080, "to": 2095 },
+          "note": "the callable posts to the strand"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/sps_portable_surrounds_manager.h",
+          "hunks": [6, 7]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/sps_events.h",
+          "hunks": "all",
+          "note": "the removed event"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/topology.cxx",
+          "hunks": [2, 3, 7],
+          "focus": { "side": "old", "from": 4220, "to": 4244 },
+          "note": "the remote source of the event, and the removed local writer"
+        },
+        {
+          "path": "all/oc/zone/common/topology/topology_objects.cxx",
+          "hunks": [0],
+          "note": "a remote flag change no longer marks the legacy entry changed"
+        }
+      ]
+    },
+    {
+      "id": "vli",
+      "title": "Group management writes the VLI group ID and makes the standalone decision itself",
+      "covers": "the one move where logic leaves topology with the write",
+      "body": [
+        "`RGMZonePlayer::setVirtualLineInGroupIDLocked()` runs when the player gets a new VLI group ID. On the base it called `RDeviceTopology::informLocalPlayerNewVirtualLineInGroupID()`. That function did three things under topology's mutex:",
+        {
+          "list": [
+            "It stored the ID in the legacy entry and sent the ZoneGroupTopology event.",
+            "When the ID became empty and `bStayGrouped` was false, it cleared `m_bVLISessionStarted`.",
+            "In that same case, it returned true when the device was not suspending. True told the caller to become a standalone group."
+          ]
+        },
+        "Now group management writes the ID with `update()`, with the tag `DataSource::GROUP_MANAGEMENT`. It is the only write in this PR with that tag.",
+        "Group management then makes the decision itself. It tests its own copy of the ID, `m_rgchVirtualLineInGroupID`, where the base tested the legacy entry. Each version runs the test only when the ID changed. The base took that from `updateVirtualLineInGroupID()` on the legacy entry. The new code takes it from the `strcmp()` on its own copy, a few lines above the hunk.",
+        "The session flag stays in topology. The new `RDeviceTopology::setVLISessionEnded()` clears it, as `setVLISessionStarted()` sets it. Two `TODO(SWPBL-279543)` comments in `topology.h` mark the flag and the VLI grouping checks as the next code to move.",
+        "`isDeviceSuspending()` moves with the decision. `gm_impl.cxx` now includes `suspend_check_wrapper.h`, and `topology.cxx` drops that include.",
+        "The event that follows is the same: `VliTransportActionEvent` with `BECOME_STANDALONE_BASED_ON_VLI_STATE`. Those lines only move one level deeper.",
+        "The PR description asks QA to end a VLI session on a grouped player, and to check that the player leaves the group as on main."
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/zoneplayer/gm_impl.cxx",
+          "hunks": [5],
+          "focus": { "side": "new", "from": 2933, "to": 2943 },
+          "note": "the write, then the decision that topology made before"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/topology.cxx",
+          "hunks": [7, 8],
+          "focus": { "side": "old", "from": 4246, "to": 4273 },
+          "note": "the removed function, and the new setVLISessionEnded()"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/topology.h",
+          "hunks": [8]
+        }
+      ]
+    },
+    {
+      "id": "trueplay-writes",
+      "title": "RRCMediaRenderer writes the Trueplay calibration and state",
+      "covers": "the two writes, and the one case where a write alone is not sufficient",
+      "body": [
+        "`RRCMediaRenderer` owns two Trueplay values: the ID of the available calibration, and the `SonarState`.",
+        "On the base, `adjustSonar()` passed the calibration ID to `RDeviceTopology::setLocalSonarCalibrationID()`. `applySonarCalibrationIfConsistent()` passed the state to `RDeviceTopology::setLocalSonarState()`. Each now calls `update()` with the tag `DataSource::DEVICE_PROPERTIES`. The new comments give the reason for the tag: `RZPDeviceProperties` reads the two values back from `RRCMediaRenderer` for its UPnP event.",
+        "The two removed functions did not send the ZoneGroupTopology event for a bonded zone secondary. The Datastore path has no such exception. The next step covers that change.",
+        { "heading": "The case that a subscription cannot see" },
+        "On the base, `adjustSonar()` raised `TrueplayCalibrationChangedEvent` each time it reached this block. The observer then ran the agreement check. The next step replaces the event with a Datastore subscription, and a subscription reports only a value that changes.",
+        "A player with no calibration writes an empty ID over an empty ID. Nothing changes, so the Datastore calls no subscriber, and the agreement check does not run. The PR description says the Trueplay state of that player would then stay undefined.",
+        "So `adjustSonar()` runs the agreement check in place for that one case. The condition is: media player zero, no calibration before, and no calibration now. The code reads `bWasCalibrated` before the testpoint block, because the testpoint fakes overwrite the buffer.",
+        "The condition covers the empty-over-empty write. A write of an unchanged ID that is not empty also calls no subscriber. The diff does not show if a testpoint fake can cause that write. `m_bFakeAvailableCalibrationIDChanged` is the place to check.",
+        { "heading": "What stays the same" },
+        "`applySonarCalibrationIfConsistent()` sends a `sonarInfo` report each time it runs, with or without a change. This PR keeps that. The PR description says SWPBL-279606 tracks a report only on change.",
+        "`determineLocalSonarState()` moves from a static member of `RDeviceTopology` to a file-static function in `rc_impl.cxx`. The body is the same."
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/zoneplayer/rc_impl.cxx",
+          "hunks": [5, 6],
+          "focus": { "side": "new", "from": 3664, "to": 3680 },
+          "note": "adjustSonar(): the calibration write, then the check for the empty-over-empty case"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/rc_impl.cxx",
+          "hunks": [7, 8, 9],
+          "focus": { "side": "new", "from": 3757, "to": 3763 },
+          "note": "the state write; determineLocalSonarState() moves here without a change"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/topology.cxx",
+          "hunks": [5, 6],
+          "focus": { "side": "old", "from": 2206, "to": 2210 },
+          "note": "the two removed writers; each one skips the event for a bonded zone secondary"
+        }
+      ]
+    },
+    {
+      "id": "trueplay-subscriptions",
+      "title": "Two Datastore subscriptions replace the two Trueplay events",
+      "covers": "who reacts to a Trueplay change now, and on which thread",
+      "body": [
+        "This PR deletes `TrueplayCalibrationChangedEvent` and `TrueplayStateEvent`, with `trueplay_events.h`. `RRCMediaRenderer` observed the first event. `RZPDeviceProperties` observed the two events. Two subscriptions now do that work.",
+        { "heading": "In RRCMediaRenderer" },
+        "`RRCMediaRenderer` already had an `EveryPlayerFieldSubscription` for `ORIENTATION`, with the name `m_orientationSubscription`. This PR renames it to `m_trueplaySubscription`. On media player zero only, it adds `AVAILABLE_SONAR_CALIBRATION` to the fields. The base registered the event observer on media player zero only, in `registerMediaPlayerZeroSpecificObservers()`, which this PR removes.",
+        "The callable still filters with `areInSameZone()`, which is also true for the player itself. An orientation change schedules the `tjmgrAdjustSonarForZone` job, as before. A calibration change with no orientation change calls the new `applyTrueplayCalibrationForZone()` directly.",
+        "`applyTrueplayCalibrationForZone()` is the body of the removed `onEvent()`, without the UUID test. It gets the zone description from topology, takes `m_mutex`, and runs the agreement check.",
+        {
+          "note": "Look closely at the calibration branch. It runs on the Datastore's delivery thread. The Datastore's contract says a callable must not block, because every other delivery waits for it to return. This branch calls into topology, takes `RRCMediaRenderer::m_mutex`, applies Trueplay, and writes the state to the Datastore. The orientation branch uses a timed job and does none of that on the delivery thread."
+        },
+        "The subscription follows every player, so it can also replace the remote source of the event. On the base, `handleNotifyForZpEventLocked()` raised the event when a player in the bonded zone or the HT satellite map changed its calibration. This PR removes that code. The PR description says a peer's change starts no agreement check until SWPBL-279599 writes remote players' device properties to the Datastore.",
+        { "heading": "In RZPDeviceProperties" },
+        "`RZPDeviceProperties::setupInternal()` subscribes to `AVAILABLE_SONAR_CALIBRATION` and `SONAR_STATE` of its own player, on media player zero only. The callable calls `notifyClientsOfTrueplayChange()`. That function is `onTrueplayEvent()` with a new name and without the UUID test. `shutdownInternal()` ends the subscription first.",
+        "The removed comments in `rc_impl.cxx` said the event existed because of the lock order between RC and DP. The Datastore gives the same separation. It never calls a subscriber inside the write, so the callable does not take the device properties mutex under `RRCMediaRenderer::m_mutex`.",
+        "The frequency changes. The base raised `TrueplayStateEvent` each time the agreement check ran, so device properties notified its clients each time. Now the callable runs only when the stored calibration or state changes.",
+        { "heading": "The secondary suppression is gone" },
+        "SWPBL-44159 stopped the ZoneGroupTopology event for a Trueplay change on a bonded zone secondary. The removed comment gives the reason: the controller generates much network traffic for each topology event. The suppression was in three places: `setLocalSonarCalibrationID()`, `setLocalSonarState()`, and `RDiscoveredZP::handleDevicePropertiesEvent()` for remote players.",
+        "Topology's Datastore subscription sends the event for every change. So a stereo pair secondary now sends the event for its own Trueplay change. For a remote player, `handleDevicePropertiesEvent()` now copies the calibration and never sets `bChanged` for it.",
+        "The PR description asks QA to compare the app's network traffic with a build from main for this case. It says a filter on topology's subscription is the fix if the app still needs the suppression."
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/zoneplayer/rc_impl.cxx",
+          "hunks": [2, 3, 4, 10],
+          "focus": { "side": "new", "from": 375, "to": 388 },
+          "note": "the subscription callable; the calibration branch is the part to check"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/rc_impl.h",
+          "hunks": [5, 6]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/dp_zpimpl.cxx",
+          "hunks": [2, 3],
+          "focus": { "side": "new", "from": 420, "to": 433 },
+          "note": "the device properties subscription, and the renamed notify function"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/dp_zpimpl.h",
+          "hunks": [4, 5]
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/topology.cxx",
+          "hunks": [4],
+          "note": "the removed remote source of TrueplayCalibrationChangedEvent"
+        },
+        {
+          "path": "all/oc/zone/common/topology/topology_objects.cxx",
+          "hunks": [1],
+          "focus": { "side": "old", "from": 779, "to": 785 },
+          "note": "the removed SWPBL-44159 suppression for remote players"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/trueplay_events.h",
+          "hunks": "all",
+          "note": "the two removed events"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/zp.cxx",
+          "hunks": [1, 2],
+          "note": "device properties zero no longer registers as an observer"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/media_player.cxx",
+          "hunks": [1, 2],
+          "note": "rendering control no longer registers as an observer"
+        }
+      ]
+    },
+    {
+      "id": "tests",
+      "title": "The gunits change only to pass the new constructor argument",
+      "covers": "what the tests pin down, and what they do not",
+      "body": [
+        "`RGMZonePlayer` and `PortableSurroundsManager` each take a new `Datastore&`, and the test fixtures pass one. `makeGMZonePlayer()` in `avt_test_support.h` gets a `datastore` parameter. Its three callers pass `testDatastore()` from the test topology, or the `datastore()` of a `TestDatastore` member.",
+        "The SPS fixture adds a `TestDatastore` member. The member is declared before `m_spPSM`, so the Datastore is constructed first and destroyed last.",
+        "No test covers the ported writers or the new subscriptions. The PR description gives two reasons. No gunit runs `RRCMediaRenderer::setup()` or `RZPDeviceProperties::setupInternal()`. The evaluation that the SPS subscription starts reads the legacy entry, so a test cannot observe the trigger until SWPBL-275245.",
+        "The PR description lists full amd64 and apollo image builds as the testing, and the amd64 build runs the gunit suite. It also lists three paths for QA to test: Trueplay events from a stereo pair secondary, the end of a VLI session, and the device properties events for line-in and Trueplay.",
+        "The include change in `sps_portable_surrounds_manager_gtest.cxx` moves `loadresultenum.h` into alphabetical order."
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/zoneplayer/gunit/avt_test_support.h",
+          "hunks": "all",
+          "note": "the helper with the new parameter"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/gunit/avt_impl_gtest.cxx",
+          "hunks": "all"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/gunit/avt_impl_chsrc_gtest.cxx",
+          "hunks": "all"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/gunit/musetopology_gtest.cxx",
+          "hunks": "all"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/gunit/sps_portable_surrounds_manager_gtest.cxx",
+          "hunks": "all",
+          "note": "the fixture owns a TestDatastore"
+        }
+      ]
+    },
+    {
+      "id": "the-rest",
+      "title": "The rest",
+      "covers": "constructor parameters, removed declarations and includes",
+      "body": [
+        "The hunks below carry the `Datastore&` to the classes that now write to it, remove declarations, or change includes. None of them changes behaviour by itself. They are here so the walkthrough covers the whole diff."
+      ],
+      "slices": [
+        {
+          "path": "all/oc/zone/zoneplayer/media_player.cxx",
+          "hunks": [0],
+          "note": "passes m_datastore to RGMZonePlayer"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/gm_impl.h",
+          "hunks": "all",
+          "note": "the constructor parameter and the m_datastore member"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/gm_impl.cxx",
+          "hunks": [0, 1, 2, 3, 4],
+          "note": "includes, the constructor, and one comment"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/zp.cxx",
+          "hunks": [0, 3],
+          "note": "passes m_datastore to SonosPositioningSystemManager; load() loses the callback argument"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/sps_manager.h",
+          "hunks": "all",
+          "note": "the constructor parameter"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/sps_manager.cxx",
+          "hunks": "all",
+          "note": "passes the Datastore to PortableSurroundsMuse"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/spsmuse_portable_surrounds.h",
+          "hunks": "all",
+          "note": "the constructor parameter"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/spsmuse_portable_surrounds.cxx",
+          "hunks": "all",
+          "note": "passes the Datastore to PortableSurroundsManager"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/sps_portable_surrounds_manager.h",
+          "hunks": [0, 1, 2, 3, 4, 5],
+          "note": "includes, the constructor parameter, and the removed observer declaration"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/sps_portable_surrounds_manager.cxx",
+          "hunks": [0, 1, 2, 3],
+          "note": "includes and the constructor"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/topology.h",
+          "hunks": [0, 1, 2, 3, 4, 5, 6, 7],
+          "note": "the declarations of the removed functions and events"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/topology.cxx",
+          "hunks": [0, 1],
+          "note": "one include and one constant removed"
+        },
+        {
+          "path": "all/oc/zone/common/topology/topology_objects.h",
+          "hunks": "all",
+          "note": "DP_HASCHANGED_AVAIL_SONAR_CAL and DP_HASCHANGED_SPS_ORCHESTRATOR removed; the other lines only realign"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/airplay_module_loader.h",
+          "hunks": "all",
+          "note": "load() declared without the callback"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/airplay_module_loader.cxx",
+          "hunks": [2],
+          "note": "the build without AirPlay support"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/zp_airplay_host_adapters.h",
+          "hunks": [0, 1],
+          "note": "a forward declaration and a comment"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/zp_airplay_host_adapters.cxx",
+          "hunks": [0],
+          "note": "one include"
+        },
+        {
+          "path": "all/oc/zone/airplay/airplay_zp.cxx",
+          "hunks": [0, 1],
+          "note": "the other two callers of informLocalAirPlay()"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/dp_zpimpl.h",
+          "hunks": [0, 1, 2, 3],
+          "note": "includes and the removed observer declarations"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/dp_zpimpl.cxx",
+          "hunks": [0, 1],
+          "note": "includes and using declarations"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/rc_impl.h",
+          "hunks": [0, 1, 2, 3, 4],
+          "note": "the removed event types and declarations"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/rc_impl.cxx",
+          "hunks": [0, 1],
+          "note": "includes and using declarations"
+        },
+        {
+          "path": "all/oc/zone/zoneplayer/meson.build",
+          "hunks": "all",
+          "note": "adds zp_airplay_local_presence.cxx to the build"
+        }
+      ]
+    }
+  ]
+}

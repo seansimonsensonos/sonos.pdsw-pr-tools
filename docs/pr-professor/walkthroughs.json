@@ -1,5 +1,19 @@
 [
   {
+    "pr": 50957,
+    "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+    "title": "SWPBL-278613: Write the local player's line-in, AirPlay, SPS, VLI and Trueplay state to the Datastore",
+    "author": "NicholasManiskassonos",
+    "baseRef": "feature/topology_discovery",
+    "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/50957",
+    "generated": "2026-11-12T15:57:03Z",
+    "steps": 9,
+    "page": "pdsw-sonos-controller-player-s2/pr-50957.html",
+    "files": 38,
+    "additions": 423,
+    "deletions": 530
+  },
+  {
     "pr": 51010,
     "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
     "title": "SWPBL-279597: Check the Wi-Fi idle peers from the Datastore",
