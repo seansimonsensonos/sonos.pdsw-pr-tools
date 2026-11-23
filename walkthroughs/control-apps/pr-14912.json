@@ -1,0 +1,346 @@
+{
+ "schema": 1,
+ "repo": "Sonos-Inc/control-apps",
+ "pr": 14912,
+ "title": "PMA-36090: Let a cancel stop pipelines that use catchError",
+ "author": "carolynkongsonos",
+ "url": "https://github.com/Sonos-Inc/control-apps/pull/14912",
+ "baseRef": "main",
+ "headRef": "PMA-36090-catcherror-interruptions",
+ "baseSha": "3e15abe27c43aea3b7ef4df13a1860001d127e55",
+ "headSha": "023952a7dee3aa5d0ed1a338f3949ab53935222a",
+ "changedFiles": 14,
+ "generated": "2026-11-23T18:00:00Z",
+ "steps": [
+  {
+   "id": "overview",
+   "title": "A cancel now stops every leg, not just the stage it lands in",
+   "covers": "the problem, the three kinds of edit, and what is still open",
+   "body": [
+    "`catchError` catches interruptions unless it is told not to. So a stage that tolerates its own failure also swallowed an abort or a supersede, and its leg ran on. The ticket's example is a superseded `lint_unit_scan` that ran about 27 more minutes of iOS tests and scans on a Mac agent.",
+    "The PR makes three kinds of edit:",
+    {
+     "list": [
+      "**The flag.** Every `catchError` in `jenkins/pipelines` (cron included), `jenkins/build` and `jenkins/release` now passes `catchInterruptions: false`. The PR body counts 56. Most of the diff is this one-line edit.",
+      "**Timeouts move inside the `catchError`.** A stage timeout's expiry is also an interruption. Left in stage `options`, the timeout wraps the `catchError`, so with the flag set its expiry would stop the whole leg. Eight stage timeouts move into the `catchError` body so an expiry still fails only that stage.",
+      "**Three `catch` blocks rethrow a cancel.** They turned a cancel into `error()`, which `catchError` catches whatever the flag says."
+     ]
+    },
+    {
+     "svg": "<svg viewBox=\"0 0 720 250\" xmlns=\"http://www.w3.org/2000/svg\">\n<text class=\"d-cap\" x=\"20\" y=\"22\">BEFORE: TIMEOUT IN STAGE OPTIONS</text>\n<rect class=\"d-box\" x=\"20\" y=\"34\" width=\"320\" height=\"196\" rx=\"8\"/>\n<text class=\"d-label\" x=\"36\" y=\"58\">options { timeout(20 min) }</text>\n<rect class=\"d-del\" x=\"40\" y=\"72\" width=\"280\" height=\"140\" rx=\"6\"/>\n<text class=\"d-label\" x=\"56\" y=\"96\">catchError(...)</text>\n<text class=\"d-sub\" x=\"56\" y=\"114\">catches a failure</text>\n<text class=\"d-sub\" x=\"56\" y=\"130\">catches a timeout</text>\n<text class=\"d-sub\" x=\"56\" y=\"146\">ALSO catches a cancel</text>\n<rect class=\"d-box\" x=\"56\" y=\"160\" width=\"248\" height=\"38\" rx=\"4\"/>\n<text class=\"d-sub\" x=\"68\" y=\"184\">the stage's work</text>\n<text class=\"d-cap\" x=\"380\" y=\"22\">AFTER: TIMEOUT INSIDE CATCHERROR</text>\n<rect class=\"d-add\" x=\"380\" y=\"34\" width=\"320\" height=\"196\" rx=\"8\"/>\n<text class=\"d-label\" x=\"396\" y=\"58\">catchError(..., catchInterruptions: false)</text>\n<text class=\"d-sub\" x=\"396\" y=\"76\">catches a failure or a spent timeout</text>\n<text class=\"d-sub\" x=\"396\" y=\"92\">lets a cancel through</text>\n<rect class=\"d-box\" x=\"400\" y=\"106\" width=\"280\" height=\"106\" rx=\"6\"/>\n<text class=\"d-label\" x=\"416\" y=\"130\">timeout(20 min)</text>\n<rect class=\"d-box\" x=\"416\" y=\"146\" width=\"248\" height=\"46\" rx=\"4\"/>\n<text class=\"d-sub\" x=\"428\" y=\"174\">the stage's work</text>\n</svg>"
+    },
+    "The \"after\" arrangement depends on one Jenkins behaviour that the PR body states: once a timeout's expiry has left its own `timeout` step, it no longer counts as an actual interruption, so `catchError` catches it even with the flag set. The diff does not show this; Jenkins test 3 in the PR body (a forced 15-second Localizable Checker timeout that ended only its stage) is the evidence for it.",
+    {
+     "note": "Not fixed here: on the macOS 26 Mac agents Jenkins cannot see some processes (`/bin/sh`, `rm`, `xcodebuild`), so a cancel that lands while none of the visible ones run can be lost, and the step exits 0. The supersede test in the PR body hit exactly this. The PR body says the fix belongs on the agents."
+    },
+    {
+     "glossary": [
+      {
+       "term": "catchError",
+       "def": "Declarative step that catches an error in its body, sets the stage (and optionally build) result, and lets the pipeline continue."
+      },
+      {
+       "term": "catchInterruptions",
+       "def": "catchError option, default true. When false, an actual interruption (abort, supersede) passes through instead of being caught."
+      },
+      {
+       "term": "FlowInterruptedException",
+       "def": "The exception Jenkins throws into a step on an abort, a supersede or a timeout expiry. The code matches it by class name, which needs no script approval."
+      },
+      {
+       "term": "leg",
+       "def": "One parallel branch of a pipeline, for example the iOS or Android side of lint_unit_scan."
+      },
+      {
+       "term": "supersede",
+       "def": "A newer run of the same job aborts the older one (the orchestrator's policy)."
+      }
+     ]
+    },
+    {
+     "steplist": true
+    },
+    {
+     "filemap": true
+    }
+   ],
+   "slices": []
+  },
+  {
+   "id": "the-flag",
+   "title": "Every catchError passes catchInterruptions: false",
+   "covers": "the mechanical edit that makes up most of the diff",
+   "body": [
+    "Each edit adds `catchInterruptions: false` and changes nothing else. A stage failure is still caught, and `buildResult` and `stageResult` keep their old values.",
+    "`Jenkinsfile.build` has 23 hunks, and all of them are this same edit. Two are shown; the rest can be revealed in place. The `lint_unit_scan` hunks shown here are the scan, telemetry and Android Assemble stages, where the flag is the only change.",
+    "The telemetry `catchError` calls (the assessor's agent-wait upload, the Datadog JUnit upload) exist for Datadog hiccups. With the flag, a cancel during an upload now ends the run, which is the intent. This edit is routine. The files in the sweep step get the same edit and nothing else."
+   ],
+   "slices": [
+    {
+     "path": "jenkins/pipelines/Jenkinsfile.build",
+     "hunks": [
+      0,
+      21
+     ],
+     "note": "23 hunks, all the same one-line edit; 21 is the nested pair in iosSentryWork"
+    },
+    {
+     "path": "jenkins/pipelines/Jenkinsfile.assessor",
+     "hunks": [
+      0
+     ],
+     "note": "telemetry-only catchError"
+    },
+    {
+     "path": "jenkins/pipelines/Jenkinsfile.lint_unit_scan",
+     "hunks": [
+      9,
+      10,
+      11,
+      13
+     ],
+     "note": "Datadog upload, Android scans, Android Assemble"
+    }
+   ]
+  },
+  {
+   "id": "unit-test-plan-timeout",
+   "title": "The unit-test plan timeout moves into iosRunUnitTestPlan",
+   "covers": "lint_unit_scan Part 1, Part 2 and Setup",
+   "body": [
+    "Part 1, Part 2 and Setup each had `options { timeout(time: 25, unit: 'MINUTES') }`. All three call `iosRunUnitTestPlan`, so the PR deletes the three stage timeouts and puts one 25-minute `timeout` inside the helper's `catchError`.",
+    "Inside the `timeout`, the `try`/`catch` is unchanged apart from indentation. The `catch` still archives the log and xcresult and rethrows, so a timeout reaches `catchError` as a spent timeout and only that stage fails. `passed` stays false, so the verdict still records FAILURE.",
+    "One scope change to look at: the Optimizely datafile copy (the `sh` above the `catchError` in hunk 15) was inside the old stage timeout. It now sits outside the 25-minute timeout, so only the build's 90-minute timeout covers it. It is a file copy, so the risk is small.",
+    "Hunk 2 removes the same `options` block from a commented-out stage, so the stage cannot bring the old arrangement back if someone uncomments it."
+   ],
+   "slices": [
+    {
+     "path": "jenkins/pipelines/Jenkinsfile.lint_unit_scan",
+     "hunks": [
+      3,
+      4,
+      5
+     ],
+     "note": "the three stage timeouts that go"
+    },
+    {
+     "path": "jenkins/pipelines/Jenkinsfile.lint_unit_scan",
+     "hunks": [
+      14,
+      15
+     ],
+     "note": "the helper gains the timeout inside its catchError",
+     "focus": {
+      "side": "new",
+      "from": 1590,
+      "to": 1591
+     }
+    },
+    {
+     "path": "jenkins/pipelines/Jenkinsfile.lint_unit_scan",
+     "hunks": [
+      2
+     ],
+     "note": "commented-out stage, same edit"
+    }
+   ]
+  },
+  {
+   "id": "stage-timeouts",
+   "title": "Four more stage timeouts move inside their catchError",
+   "covers": "Setup Sonar Scan, both Localizable Checkers, flakeytests Unit Tests",
+   "body": [
+    "These stages follow the same pattern: delete `options { timeout(...) }` and wrap the `catchError` body in a `timeout` with the same duration.",
+    {
+     "list": [
+      "`lint_unit_scan` iOS Setup Sonar Scan: 20 minutes.",
+      "`lint_unit_scan` iOS Localizable Checker: 20 minutes. Its `catch` still concludes the check CANCELED for any `FlowInterruptedException`, a timeout included, as before.",
+      "`release` iOS Localizable Checker: 15 minutes.",
+      "`flakeytests` Unit Tests: 210 minutes."
+     ]
+    },
+    "For the two Localizable Checkers this changes what the timeout covers. The stage runs on a Kubernetes pod. A stage `options` timeout started before the pod existed, so it also limited the wait for the pod. Now only the build timeout limits that wait: 90 minutes for `lint_unit_scan` and 120 for `release`. The PR body names this as intended, to match the other k8s stages.",
+    {
+     "note": "`flakeytests` \"Disable Flakey Tests\" keeps `options { timeout(time: 30) }` (hunk 3 adds only the flag). With the flag, an expiry there now ends the run. The PR body says only \"the Sentry upload and a stub stage\" follow the stages that keep their timeout. That holds for iOS QR Code. In `flakeytests`, \"Create Jiras\" follows \"Disable Flakey Tests\" at both base and head, so a 30-minute expiry would now skip it. Check whether that is acceptable."
+    }
+   ],
+   "slices": [
+    {
+     "path": "jenkins/pipelines/Jenkinsfile.lint_unit_scan",
+     "hunks": [
+      6
+     ],
+     "note": "iOS Setup Sonar Scan"
+    },
+    {
+     "path": "jenkins/pipelines/Jenkinsfile.lint_unit_scan",
+     "hunks": [
+      12
+     ],
+     "note": "iOS Localizable Checker"
+    },
+    {
+     "path": "jenkins/pipelines/Jenkinsfile.release",
+     "hunks": [
+      0
+     ],
+     "note": "iOS Localizable Checker"
+    },
+    {
+     "path": "jenkins/pipelines/cron/Jenkinsfile.ios.flakeytests",
+     "hunks": "all",
+     "note": "Unit Tests moves; Archive XCResult already had this shape; Disable Flakey Tests keeps its stage timeout"
+    }
+   ]
+  },
+  {
+   "id": "rethrow-cancel",
+   "title": "Three catch blocks rethrow a cancel instead of turning it into error()",
+   "covers": "build-for-testing, the app archive, the binary-size check",
+   "body": [
+    "The flag only helps if the cancel reaches `catchError` as an interruption. These three `catch` blocks turned it into something else. Each now checks `e.getClass().getName().contains('FlowInterruptedException')` and rethrows. The check runs after the existing cleanup, so derived data and simulators are still reset first.",
+    {
+     "heading": "lint_unit_scan iOS Build Unit Tests"
+    },
+    "This is the stage from the ticket's example. Hunk 1 does two things. It moves the 20-minute stage timeout inside the `catchError`, as in the previous step. It also rethrows a cancel, but not a timeout: the condition excludes a message containing `Timeout has been exceeded`. Here the `catch` sits inside the `timeout`, so the expiry has not left its step yet and would still count as a cancel. Excluding it keeps a build-for-testing timeout on the old path: `error(\"Building unit tests failed\")`, and only the stage fails.",
+    "This depends on the real exception's message. The new test builds its stand-in exception with that exact message, so the test cannot show what Jenkins actually puts there. If a real timeout does not carry it, the timeout takes the rethrow path. It then leaves the `timeout` step and `catchError` catches it, so the stage still fails alone, only without the \"Building unit tests failed\" text. The Jenkins tests in the PR body did not force a timeout in this stage.",
+    {
+     "heading": "ios.groovy build() and binarySizeCheck()"
+    },
+    "In `build()` the archive's `catch` rethrows any `FlowInterruptedException`, a timeout included, because the timeout around it is a leg-level one that should stop the leg. In `binarySizeCheck()` the `catch` existed for a failed Datadog credential binding, and it reran the size script without `DD_*`. A cancel now rethrows instead of running the script a second time."
+   ],
+   "slices": [
+    {
+     "path": "jenkins/pipelines/Jenkinsfile.lint_unit_scan",
+     "hunks": [
+      1
+     ],
+     "note": "timeout moves in; cancel (not timeout) rethrown",
+     "focus": {
+      "side": "new",
+      "from": 413,
+      "to": 420
+     }
+    },
+    {
+     "path": "jenkins/build/ios.groovy",
+     "hunks": [
+      1,
+      2
+     ],
+     "note": "archive and binary-size catches"
+    }
+   ]
+  },
+  {
+   "id": "tests",
+   "title": "run-tests.groovy pins all three edits",
+   "covers": "cancelPropagationTests and the small edits to older checks",
+   "body": [
+    "`cancelPropagationTests` adds the checks the PR body counts as 16:",
+    {
+     "list": [
+      "A source scan: every line in the three directories that calls `catchError(` must have `catchInterruptions: false` before its `) {`. Comment lines are skipped.",
+      "For each of the eight moved stages, no `options { timeout(` remains, and the `catchError` opens with a `timeout(`. For Part 1, Part 2 and Setup the check accepts a call to `iosRunUnitTestPlan(`, and a separate check pins the helper's 25-minute timeout.",
+      "Behaviour checks: the three `try` blocks are cut out of the real source and run with stubbed steps against a cancel, a timeout and a plain failure. A local `FlowInterruptedException` class stands in for the Jenkins one, which works because the code matches by class name."
+     ]
+    },
+    "The scan reads one line at a time. A `catchError(` call that spans several lines, with the flag on a later line, would be reported as missing. All current calls fit on one line, so this is a limit for later edits, not a current gap.",
+    "Hunks 0 to 2 adjust older checks to the new shape: the auto-merge stub expects the flag, the plan runner stubs `timeout`, and the agent-wait check accepts `timeout(...) {` as a block opener before the first step."
+   ],
+   "slices": [
+    {
+     "path": "jenkins/test/run-tests.groovy",
+     "hunks": [
+      3,
+      4
+     ],
+     "note": "the new test method and its call"
+    },
+    {
+     "path": "jenkins/test/run-tests.groovy",
+     "hunks": [
+      0,
+      1,
+      2
+     ],
+     "note": "older checks updated"
+    }
+   ]
+  },
+  {
+   "id": "the-rest",
+   "title": "The rest: the flag alone, and the docs",
+   "body": [
+    "Each file below gets only the `catchInterruptions: false` edit, apart from the docs. Nothing else in them changes behaviour."
+   ],
+   "slices": [
+    {
+     "path": "jenkins/docs/Jenkinsfile.orchestrator.md",
+     "hunks": "all",
+     "note": "new 'Cancels reach every stage' paragraph and test-list entry; prose only"
+    },
+    {
+     "path": "jenkins/build/android.groovy",
+     "hunks": "all",
+     "note": "two UNSTABLE policy catchErrors"
+    },
+    {
+     "path": "jenkins/build/ios.groovy",
+     "hunks": [
+      0,
+      3
+     ],
+     "note": "policy and binary-size verdict catchErrors"
+    },
+    {
+     "path": "jenkins/pipelines/Jenkinsfile.assessor",
+     "hunks": [
+      1
+     ],
+     "note": "auto-merge stage verdict"
+    },
+    {
+     "path": "jenkins/pipelines/Jenkinsfile.release",
+     "hunks": [
+      1
+     ],
+     "note": "build-info publish in cleanup"
+    },
+    {
+     "path": "jenkins/pipelines/Jenkinsfile.lint_unit_scan",
+     "hunks": [
+      7,
+      8
+     ],
+     "note": "iOS dependency scan and Sonar"
+    },
+    {
+     "path": "jenkins/pipelines/Jenkinsfile.sampleapps",
+     "hunks": "all",
+     "note": "Setup test app build and build-info publish"
+    },
+    {
+     "path": "jenkins/pipelines/Jenkinsfile.ui",
+     "hunks": "all",
+     "note": "post-test cleanup; ui's build-for-testing catch is left as is (its leg already stops)"
+    },
+    {
+     "path": "jenkins/pipelines/cron/Jenkinsfile.android.buildcache",
+     "hunks": "all",
+     "note": "cache-warming lint"
+    },
+    {
+     "path": "jenkins/pipelines/cron/Jenkinsfile.ios.unitnightly",
+     "hunks": "all",
+     "note": "five xcresult archive catchErrors in post blocks"
+    },
+    {
+     "path": "jenkins/release/android.groovy",
+     "hunks": "all",
+     "note": "release lint"
+    }
+   ]
+  }
+ ]
+}

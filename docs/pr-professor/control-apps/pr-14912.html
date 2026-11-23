@@ -1,0 +1,1106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>PR Professor</title>
+<style>
+:root {
+  --surface: #fcfcfb;
+  --plane: #f9f9f7;
+  --ink: #0b0b0b;
+  --ink2: #52514e;
+  --muted: #898781;
+  --rule: #e4e3de;
+  --grid: #e1e0d9;
+  --good: #0ca30c;
+  --warning: #fab219;
+  --serious: #ec835a;
+  --critical: #d03b3b;
+  --serious-ink: #a4451c;
+  --critical-ink: #a52a2a;
+  --accent: #2563a8;
+  --add-bg: #e6ffec;
+  --add-gutter: #ccffd8;
+  --add-ink: #0a5c1f;
+  --del-bg: #ffebe9;
+  --del-gutter: #ffd7d5;
+  --del-ink: #82071e;
+  --hunk-bg: #eef3f9;
+  --hunk-ink: #52514e;
+  --focus-bar: #d9a300;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --surface: #1a1a19;
+    --plane: #0d0d0d;
+    --ink: #ffffff;
+    --ink2: #c3c2b7;
+    --muted: #898781;
+    --rule: #302f2c;
+    --grid: #2c2c2a;
+    --serious-ink: #ec835a;
+    --critical-ink: #f07575;
+    --accent: #7fb0e8;
+    --add-bg: #12261c;
+    --add-gutter: #1b4523;
+    --add-ink: #7ee787;
+    --del-bg: #2b1416;
+    --del-gutter: #5a1d21;
+    --del-ink: #ff9b95;
+    --hunk-bg: #1d2430;
+    --hunk-ink: #a9a8a2;
+    --focus-bar: #b08800;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--plane);
+  color: var(--ink);
+  font: 14px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); }
+code, .mono, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.hidden { display: none !important; }
+
+/* ---------------------------------------------------------------- chrome */
+.top {
+  position: sticky; top: 0; z-index: 30;
+  background: var(--surface);
+  border-bottom: 1px solid var(--rule);
+  padding: 10px 20px;
+}
+.topline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; max-width: 1400px; margin: 0 auto; }
+h1 { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+h1 .prno { color: var(--muted); font-weight: 400; }
+/* The ticket key and the PR number are links, but the heading should still read as a
+   heading: they take its colour and only underline on hover or keyboard focus. */
+h1 a { color: inherit; text-decoration: none; }
+h1 a:hover, h1 a:focus-visible { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.sub { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.spacer { flex: 1 1 auto; }
+button, select, input {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 6px; padding: 3px 9px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid var(--rule); border-radius: 999px; padding: 1px 9px;
+  font-size: 12px; color: var(--ink2); background: var(--surface); white-space: nowrap;
+}
+.chip.add { color: var(--add-ink); }
+.chip.del { color: var(--del-ink); }
+.bar { height: 3px; background: var(--grid); border-radius: 2px; overflow: hidden; max-width: 1400px; margin: 8px auto 0; }
+.bar > i { display: block; height: 100%; background: var(--good); width: 0; transition: width 0.2s; }
+
+/* ---------------------------------------------------------------- layout */
+.shell { display: grid; grid-template-columns: 268px minmax(0, 1fr); gap: 28px; max-width: 1400px; margin: 0 auto; padding: 20px; }
+@media (max-width: 900px) { .shell { grid-template-columns: minmax(0, 1fr); gap: 12px; } .rail { position: static !important; max-height: none !important; } .card > .fh { position: static; } }
+
+.rail { position: sticky; top: calc(var(--topH, 62px) + 14px); align-self: start; max-height: calc(100vh - var(--topH, 62px) - 34px); overflow: auto; font-size: 13px; }
+.rail h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+.rail ol { list-style: none; margin: 0 0 16px; padding: 0; counter-reset: step; }
+.rail li { counter-increment: step; }
+.rail a.st {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px;
+  padding: 5px 8px; border-radius: 6px; color: var(--ink2); text-decoration: none; border-left: 2px solid transparent;
+}
+.rail a.st:hover { background: var(--surface); }
+.rail a.st.on { background: var(--surface); border-left-color: var(--accent); color: var(--ink); font-weight: 500; }
+.rail a.st .n { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.rail a.st.done .n::after { content: "✓"; color: var(--good); }
+.rail a.st.done .n i { display: none; }
+.rail .files { color: var(--muted); font-size: 11.5px; margin: 1px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jump { width: 100%; margin-bottom: 14px; }
+
+/* ---------------------------------------------------------------- panels */
+.panel, .card { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
+.panel { padding: 14px 16px; margin-bottom: 14px; }
+.panel h2 { font-size: 14px; margin: 0 0 8px; }
+.note { border-left: 3px solid var(--accent); padding: 8px 12px; background: var(--surface); border-radius: 0 6px 6px 0; color: var(--ink2); margin: 12px 0; }
+.err { border-left-color: var(--critical); color: var(--critical-ink); }
+.warn { border-left-color: var(--warning); }
+.foot { color: var(--muted); font-size: 12px; border-top: 1px solid var(--rule); margin-top: 24px; padding: 12px 0 40px; }
+pre.cmd { position: relative; background: var(--plane); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; margin: 8px 0; overflow-x: auto; }
+pre.cmd button { position: absolute; right: 6px; top: 6px; }
+
+/* ---------------------------------------------------------------- step */
+.stephead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.stepno { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+h2.title { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; margin: 2px 0 0; }
+.covers { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+.prose p, .prose ul, .prose h3, .prose > .note, .prose pre { max-width: 76ch; }
+.prose p { margin: 12px 0; }
+.prose ul { margin: 12px 0; padding-left: 22px; }
+.prose li { margin: 4px 0; }
+.prose h3 { font-size: 14.5px; margin: 20px 0 6px; }
+.prose pre { background: var(--plane); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; overflow-x: auto; font-size: 12.5px; }
+.prose code { background: var(--plane); border: 1px solid var(--rule); border-radius: 4px; padding: 0 3px; font-size: 12.5px; }
+.prose pre code { background: none; border: 0; padding: 0; }
+dl.gloss { margin: 12px 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; max-width: 76ch; }
+dl.gloss dt { font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+dl.gloss dd { margin: 0; color: var(--ink2); }
+.diagram { margin: 16px 0; overflow-x: auto; }
+.diagram svg { max-width: 100%; height: auto; }
+.diagram .d-box { fill: var(--surface); stroke: var(--rule); }
+.diagram .d-add { fill: var(--add-bg); stroke: var(--add-ink); }
+.diagram .d-del { fill: var(--del-bg); stroke: var(--del-ink); }
+.diagram .d-rule { stroke: var(--rule); fill: none; }
+.diagram .d-arrow { stroke: var(--muted); fill: none; }
+.diagram .d-head { fill: var(--ink2); }
+.diagram .d-label { fill: var(--ink); font: 600 12px ui-sans-serif, system-ui, sans-serif; }
+.diagram .d-sub { fill: var(--muted); font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.diagram .d-cap { fill: var(--ink2); font: 600 11px ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.06em; }
+.nav { display: flex; gap: 8px; align-items: center; margin: 18px 0 0; flex-wrap: wrap; }
+table.map { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 12px 0; }
+table.map th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--rule); padding: 4px 8px 4px 0; }
+table.map td { padding: 3px 8px 3px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+table.map td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.map td code { overflow-wrap: anywhere; }
+table.map td.step { min-width: 190px; }
+table.map .sub { white-space: normal; }
+
+/* ---------------------------------------------------------------- diff */
+.card { margin: 18px 0; overflow: hidden; overflow: clip; }
+.card > .fh {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 7px 10px; background: var(--plane); border-bottom: 1px solid var(--rule);
+  position: sticky; top: calc(var(--topH, 62px) + 2px); z-index: 5;
+}
+.fh .path { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; min-width: 0; overflow-wrap: anywhere; }
+.fh .path .dir { color: var(--muted); }
+.fh .path b { font-weight: 600; }
+.fh details { position: relative; }
+.fh summary { list-style: none; cursor: pointer; border: 1px solid var(--rule); border-radius: 6px; padding: 1px 8px; font-size: 13px; background: var(--surface); color: var(--ink2); }
+.fh summary::-webkit-details-marker { display: none; }
+.fh details[open] > .menu { display: block; }
+.fh .menu {
+  display: none; position: absolute; right: 0; top: 26px; z-index: 20; min-width: 232px;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 5px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+.fh .menu a, .fh .menu button {
+  display: block; width: 100%; text-align: left; padding: 5px 8px; font-size: 13px;
+  color: var(--ink); text-decoration: none; border: 0; background: none; border-radius: 5px;
+}
+.fh .menu a:hover, .fh .menu button:hover { background: var(--plane); }
+.fh .menu hr { border: 0; border-top: 1px solid var(--rule); margin: 4px 2px; }
+.slicenote { padding: 8px 10px; color: var(--ink2); font-size: 13px; border-bottom: 1px solid var(--rule); background: var(--surface); }
+
+table.diff { width: 100%; border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; }
+table.diff td { padding: 0; vertical-align: top; }
+td.ln {
+  width: 1%; min-width: 44px; text-align: right; padding: 0 8px; user-select: none;
+  color: var(--muted); background: var(--plane); border-right: 1px solid var(--grid);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+td.ln a { color: inherit; text-decoration: none; display: block; }
+td.ln a:hover { color: var(--accent); text-decoration: underline; }
+td.tx { padding: 0 10px 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid transparent; }
+tr.add td.tx { background: var(--add-bg); }
+tr.add td.ln { background: var(--add-gutter); color: var(--add-ink); }
+tr.del td.tx { background: var(--del-bg); }
+tr.del td.ln { background: var(--del-gutter); color: var(--del-ink); }
+tr.focus td.tx { border-left-color: var(--focus-bar); }
+tr.hunk td { background: var(--hunk-bg); color: var(--hunk-ink); font-size: 11.5px; padding: 2px 10px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+tr.hunk .sect { color: var(--muted); }
+tr.gap td { background: var(--plane); border-top: 1px solid var(--grid); border-bottom: 1px solid var(--grid); }
+tr.gap button { border: 0; background: none; color: var(--accent); font-size: 11.5px; padding: 2px 10px; width: 100%; text-align: left; font-family: inherit; }
+tr.nonl td { color: var(--muted); font-style: italic; font-size: 11px; padding: 1px 10px; }
+tr.omit td { color: var(--muted); font-size: 11.5px; padding: 2px 10px; background: var(--plane); }
+.pane { padding: 14px 12px; color: var(--ink2); font-size: 13px; }
+.pane .why { color: var(--muted); font-size: 12px; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="topline">
+    <h1><span id="hTitle">PR Professor</span> <span class="prno" id="hPr"></span></h1>
+    <div class="spacer"></div>
+    <span class="chip hidden" id="cState"></span>
+    <span class="chip hidden" id="cChurn"></span>
+    <a class="chip hidden" id="cRepo" target="_blank" rel="noopener"></a>
+    <button id="tokenBtn">Token…</button>
+    <a class="chip" href="../index.html">All walkthroughs</a>
+  </div>
+  <div class="bar"><i id="progBar"></i></div>
+</div>
+
+<div class="shell">
+  <nav class="rail" id="rail"></nav>
+
+  <main id="main">
+    <div class="panel hidden" id="drift"></div>
+    <div class="panel hidden" id="err"></div>
+
+    <div class="panel hidden" id="tokenPanel">
+      <h2>One-time setup</h2>
+      <p>
+        This page reads the GitHub API directly from your browser, so it needs a token of
+        your own. Nothing is stored on a server — the token stays in this browser's
+        <code>localStorage</code>, and the page can only ever show you what you can already
+        see on GitHub. It is the same token the PR dashboards use.
+      </p>
+      <p>If you have the <code>gh</code> CLI set up, this is the whole thing — run it, then paste the output below:</p>
+      <pre class="cmd"><code>gh auth token</code><button id="copyCmd">Copy</button></pre>
+      <p class="sub">A classic token needs the <code>repo</code> scope. A fine-grained token needs this repository granted, with Contents and Pull requests set to Read.</p>
+      <div class="nav">
+        <input type="password" id="tokenInput" placeholder="ghp_… / github_pat_…" autocomplete="off" spellcheck="false" style="width:min(340px,100%)">
+        <button id="tokenSave" class="primary">Save</button>
+        <button id="tokenClear">Clear</button>
+        <span class="sub" id="tokenState"></span>
+      </div>
+    </div>
+
+    <div id="step"></div>
+    <div class="foot" id="foot"></div>
+  </main>
+</div>
+
+<script>
+"use strict";
+
+/* The walkthrough is injected at publish time by scripts/inject.py. */
+const WALKTHROUGH = {"schema":1,"repo":"Sonos-Inc/control-apps","pr":14912,"title":"PMA-36090: Let a cancel stop pipelines that use catchError","author":"carolynkongsonos","url":"https://github.com/Sonos-Inc/control-apps/pull/14912","baseRef":"main","headRef":"PMA-36090-catcherror-interruptions","baseSha":"3e15abe27c43aea3b7ef4df13a1860001d127e55","headSha":"023952a7dee3aa5d0ed1a338f3949ab53935222a","changedFiles":14,"generated":"2026-11-23T18:00:00Z","steps":[{"id":"overview","title":"A cancel now stops every leg, not just the stage it lands in","covers":"the problem, the three kinds of edit, and what is still open","body":["`catchError` catches interruptions unless it is told not to. So a stage that tolerates its own failure also swallowed an abort or a supersede, and its leg ran on. The ticket's example is a superseded `lint_unit_scan` that ran about 27 more minutes of iOS tests and scans on a Mac agent.","The PR makes three kinds of edit:",{"list":["**The flag.** Every `catchError` in `jenkins/pipelines` (cron included), `jenkins/build` and `jenkins/release` now passes `catchInterruptions: false`. The PR body counts 56. Most of the diff is this one-line edit.","**Timeouts move inside the `catchError`.** A stage timeout's expiry is also an interruption. Left in stage `options`, the timeout wraps the `catchError`, so with the flag set its expiry would stop the whole leg. Eight stage timeouts move into the `catchError` body so an expiry still fails only that stage.","**Three `catch` blocks rethrow a cancel.** They turned a cancel into `error()`, which `catchError` catches whatever the flag says."]},{"svg":"<svg viewBox=\"0 0 720 250\" xmlns=\"http://www.w3.org/2000/svg\">\n<text class=\"d-cap\" x=\"20\" y=\"22\">BEFORE: TIMEOUT IN STAGE OPTIONS<\/text>\n<rect class=\"d-box\" x=\"20\" y=\"34\" width=\"320\" height=\"196\" rx=\"8\"/>\n<text class=\"d-label\" x=\"36\" y=\"58\">options { timeout(20 min) }<\/text>\n<rect class=\"d-del\" x=\"40\" y=\"72\" width=\"280\" height=\"140\" rx=\"6\"/>\n<text class=\"d-label\" x=\"56\" y=\"96\">catchError(...)<\/text>\n<text class=\"d-sub\" x=\"56\" y=\"114\">catches a failure<\/text>\n<text class=\"d-sub\" x=\"56\" y=\"130\">catches a timeout<\/text>\n<text class=\"d-sub\" x=\"56\" y=\"146\">ALSO catches a cancel<\/text>\n<rect class=\"d-box\" x=\"56\" y=\"160\" width=\"248\" height=\"38\" rx=\"4\"/>\n<text class=\"d-sub\" x=\"68\" y=\"184\">the stage's work<\/text>\n<text class=\"d-cap\" x=\"380\" y=\"22\">AFTER: TIMEOUT INSIDE CATCHERROR<\/text>\n<rect class=\"d-add\" x=\"380\" y=\"34\" width=\"320\" height=\"196\" rx=\"8\"/>\n<text class=\"d-label\" x=\"396\" y=\"58\">catchError(..., catchInterruptions: false)<\/text>\n<text class=\"d-sub\" x=\"396\" y=\"76\">catches a failure or a spent timeout<\/text>\n<text class=\"d-sub\" x=\"396\" y=\"92\">lets a cancel through<\/text>\n<rect class=\"d-box\" x=\"400\" y=\"106\" width=\"280\" height=\"106\" rx=\"6\"/>\n<text class=\"d-label\" x=\"416\" y=\"130\">timeout(20 min)<\/text>\n<rect class=\"d-box\" x=\"416\" y=\"146\" width=\"248\" height=\"46\" rx=\"4\"/>\n<text class=\"d-sub\" x=\"428\" y=\"174\">the stage's work<\/text>\n<\/svg>"},"The \"after\" arrangement depends on one Jenkins behaviour that the PR body states: once a timeout's expiry has left its own `timeout` step, it no longer counts as an actual interruption, so `catchError` catches it even with the flag set. The diff does not show this; Jenkins test 3 in the PR body (a forced 15-second Localizable Checker timeout that ended only its stage) is the evidence for it.",{"note":"Not fixed here: on the macOS 26 Mac agents Jenkins cannot see some processes (`/bin/sh`, `rm`, `xcodebuild`), so a cancel that lands while none of the visible ones run can be lost, and the step exits 0. The supersede test in the PR body hit exactly this. The PR body says the fix belongs on the agents."},{"glossary":[{"term":"catchError","def":"Declarative step that catches an error in its body, sets the stage (and optionally build) result, and lets the pipeline continue."},{"term":"catchInterruptions","def":"catchError option, default true. When false, an actual interruption (abort, supersede) passes through instead of being caught."},{"term":"FlowInterruptedException","def":"The exception Jenkins throws into a step on an abort, a supersede or a timeout expiry. The code matches it by class name, which needs no script approval."},{"term":"leg","def":"One parallel branch of a pipeline, for example the iOS or Android side of lint_unit_scan."},{"term":"supersede","def":"A newer run of the same job aborts the older one (the orchestrator's policy)."}]},{"steplist":true},{"filemap":true}],"slices":[]},{"id":"the-flag","title":"Every catchError passes catchInterruptions: false","covers":"the mechanical edit that makes up most of the diff","body":["Each edit adds `catchInterruptions: false` and changes nothing else. A stage failure is still caught, and `buildResult` and `stageResult` keep their old values.","`Jenkinsfile.build` has 23 hunks, and all of them are this same edit. Two are shown; the rest can be revealed in place. The `lint_unit_scan` hunks shown here are the scan, telemetry and Android Assemble stages, where the flag is the only change.","The telemetry `catchError` calls (the assessor's agent-wait upload, the Datadog JUnit upload) exist for Datadog hiccups. With the flag, a cancel during an upload now ends the run, which is the intent. This edit is routine. The files in the sweep step get the same edit and nothing else."],"slices":[{"path":"jenkins/pipelines/Jenkinsfile.build","hunks":[0,21],"note":"23 hunks, all the same one-line edit; 21 is the nested pair in iosSentryWork"},{"path":"jenkins/pipelines/Jenkinsfile.assessor","hunks":[0],"note":"telemetry-only catchError"},{"path":"jenkins/pipelines/Jenkinsfile.lint_unit_scan","hunks":[9,10,11,13],"note":"Datadog upload, Android scans, Android Assemble"}]},{"id":"unit-test-plan-timeout","title":"The unit-test plan timeout moves into iosRunUnitTestPlan","covers":"lint_unit_scan Part 1, Part 2 and Setup","body":["Part 1, Part 2 and Setup each had `options { timeout(time: 25, unit: 'MINUTES') }`. All three call `iosRunUnitTestPlan`, so the PR deletes the three stage timeouts and puts one 25-minute `timeout` inside the helper's `catchError`.","Inside the `timeout`, the `try`/`catch` is unchanged apart from indentation. The `catch` still archives the log and xcresult and rethrows, so a timeout reaches `catchError` as a spent timeout and only that stage fails. `passed` stays false, so the verdict still records FAILURE.","One scope change to look at: the Optimizely datafile copy (the `sh` above the `catchError` in hunk 15) was inside the old stage timeout. It now sits outside the 25-minute timeout, so only the build's 90-minute timeout covers it. It is a file copy, so the risk is small.","Hunk 2 removes the same `options` block from a commented-out stage, so the stage cannot bring the old arrangement back if someone uncomments it."],"slices":[{"path":"jenkins/pipelines/Jenkinsfile.lint_unit_scan","hunks":[3,4,5],"note":"the three stage timeouts that go"},{"path":"jenkins/pipelines/Jenkinsfile.lint_unit_scan","hunks":[14,15],"note":"the helper gains the timeout inside its catchError","focus":{"side":"new","from":1590,"to":1591}},{"path":"jenkins/pipelines/Jenkinsfile.lint_unit_scan","hunks":[2],"note":"commented-out stage, same edit"}]},{"id":"stage-timeouts","title":"Four more stage timeouts move inside their catchError","covers":"Setup Sonar Scan, both Localizable Checkers, flakeytests Unit Tests","body":["These stages follow the same pattern: delete `options { timeout(...) }` and wrap the `catchError` body in a `timeout` with the same duration.",{"list":["`lint_unit_scan` iOS Setup Sonar Scan: 20 minutes.","`lint_unit_scan` iOS Localizable Checker: 20 minutes. Its `catch` still concludes the check CANCELED for any `FlowInterruptedException`, a timeout included, as before.","`release` iOS Localizable Checker: 15 minutes.","`flakeytests` Unit Tests: 210 minutes."]},"For the two Localizable Checkers this changes what the timeout covers. The stage runs on a Kubernetes pod. A stage `options` timeout started before the pod existed, so it also limited the wait for the pod. Now only the build timeout limits that wait: 90 minutes for `lint_unit_scan` and 120 for `release`. The PR body names this as intended, to match the other k8s stages.",{"note":"`flakeytests` \"Disable Flakey Tests\" keeps `options { timeout(time: 30) }` (hunk 3 adds only the flag). With the flag, an expiry there now ends the run. The PR body says only \"the Sentry upload and a stub stage\" follow the stages that keep their timeout. That holds for iOS QR Code. In `flakeytests`, \"Create Jiras\" follows \"Disable Flakey Tests\" at both base and head, so a 30-minute expiry would now skip it. Check whether that is acceptable."}],"slices":[{"path":"jenkins/pipelines/Jenkinsfile.lint_unit_scan","hunks":[6],"note":"iOS Setup Sonar Scan"},{"path":"jenkins/pipelines/Jenkinsfile.lint_unit_scan","hunks":[12],"note":"iOS Localizable Checker"},{"path":"jenkins/pipelines/Jenkinsfile.release","hunks":[0],"note":"iOS Localizable Checker"},{"path":"jenkins/pipelines/cron/Jenkinsfile.ios.flakeytests","hunks":"all","note":"Unit Tests moves; Archive XCResult already had this shape; Disable Flakey Tests keeps its stage timeout"}]},{"id":"rethrow-cancel","title":"Three catch blocks rethrow a cancel instead of turning it into error()","covers":"build-for-testing, the app archive, the binary-size check","body":["The flag only helps if the cancel reaches `catchError` as an interruption. These three `catch` blocks turned it into something else. Each now checks `e.getClass().getName().contains('FlowInterruptedException')` and rethrows. The check runs after the existing cleanup, so derived data and simulators are still reset first.",{"heading":"lint_unit_scan iOS Build Unit Tests"},"This is the stage from the ticket's example. Hunk 1 does two things. It moves the 20-minute stage timeout inside the `catchError`, as in the previous step. It also rethrows a cancel, but not a timeout: the condition excludes a message containing `Timeout has been exceeded`. Here the `catch` sits inside the `timeout`, so the expiry has not left its step yet and would still count as a cancel. Excluding it keeps a build-for-testing timeout on the old path: `error(\"Building unit tests failed\")`, and only the stage fails.","This depends on the real exception's message. The new test builds its stand-in exception with that exact message, so the test cannot show what Jenkins actually puts there. If a real timeout does not carry it, the timeout takes the rethrow path. It then leaves the `timeout` step and `catchError` catches it, so the stage still fails alone, only without the \"Building unit tests failed\" text. The Jenkins tests in the PR body did not force a timeout in this stage.",{"heading":"ios.groovy build() and binarySizeCheck()"},"In `build()` the archive's `catch` rethrows any `FlowInterruptedException`, a timeout included, because the timeout around it is a leg-level one that should stop the leg. In `binarySizeCheck()` the `catch` existed for a failed Datadog credential binding, and it reran the size script without `DD_*`. A cancel now rethrows instead of running the script a second time."],"slices":[{"path":"jenkins/pipelines/Jenkinsfile.lint_unit_scan","hunks":[1],"note":"timeout moves in; cancel (not timeout) rethrown","focus":{"side":"new","from":413,"to":420}},{"path":"jenkins/build/ios.groovy","hunks":[1,2],"note":"archive and binary-size catches"}]},{"id":"tests","title":"run-tests.groovy pins all three edits","covers":"cancelPropagationTests and the small edits to older checks","body":["`cancelPropagationTests` adds the checks the PR body counts as 16:",{"list":["A source scan: every line in the three directories that calls `catchError(` must have `catchInterruptions: false` before its `) {`. Comment lines are skipped.","For each of the eight moved stages, no `options { timeout(` remains, and the `catchError` opens with a `timeout(`. For Part 1, Part 2 and Setup the check accepts a call to `iosRunUnitTestPlan(`, and a separate check pins the helper's 25-minute timeout.","Behaviour checks: the three `try` blocks are cut out of the real source and run with stubbed steps against a cancel, a timeout and a plain failure. A local `FlowInterruptedException` class stands in for the Jenkins one, which works because the code matches by class name."]},"The scan reads one line at a time. A `catchError(` call that spans several lines, with the flag on a later line, would be reported as missing. All current calls fit on one line, so this is a limit for later edits, not a current gap.","Hunks 0 to 2 adjust older checks to the new shape: the auto-merge stub expects the flag, the plan runner stubs `timeout`, and the agent-wait check accepts `timeout(...) {` as a block opener before the first step."],"slices":[{"path":"jenkins/test/run-tests.groovy","hunks":[3,4],"note":"the new test method and its call"},{"path":"jenkins/test/run-tests.groovy","hunks":[0,1,2],"note":"older checks updated"}]},{"id":"the-rest","title":"The rest: the flag alone, and the docs","body":["Each file below gets only the `catchInterruptions: false` edit, apart from the docs. Nothing else in them changes behaviour."],"slices":[{"path":"jenkins/docs/Jenkinsfile.orchestrator.md","hunks":"all","note":"new 'Cancels reach every stage' paragraph and test-list entry; prose only"},{"path":"jenkins/build/android.groovy","hunks":"all","note":"two UNSTABLE policy catchErrors"},{"path":"jenkins/build/ios.groovy","hunks":[0,3],"note":"policy and binary-size verdict catchErrors"},{"path":"jenkins/pipelines/Jenkinsfile.assessor","hunks":[1],"note":"auto-merge stage verdict"},{"path":"jenkins/pipelines/Jenkinsfile.release","hunks":[1],"note":"build-info publish in cleanup"},{"path":"jenkins/pipelines/Jenkinsfile.lint_unit_scan","hunks":[7,8],"note":"iOS dependency scan and Sonar"},{"path":"jenkins/pipelines/Jenkinsfile.sampleapps","hunks":"all","note":"Setup test app build and build-info publish"},{"path":"jenkins/pipelines/Jenkinsfile.ui","hunks":"all","note":"post-test cleanup; ui's build-for-testing catch is left as is (its leg already stops)"},{"path":"jenkins/pipelines/cron/Jenkinsfile.android.buildcache","hunks":"all","note":"cache-warming lint"},{"path":"jenkins/pipelines/cron/Jenkinsfile.ios.unitnightly","hunks":"all","note":"five xcresult archive catchErrors in post blocks"},{"path":"jenkins/release/android.groovy","hunks":"all","note":"release lint"}]}],"files":[{"filename":"jenkins/build/android.groovy","status":"modified","additions":2,"deletions":2},{"filename":"jenkins/build/ios.groovy","status":"modified","additions":12,"deletions":3},{"filename":"jenkins/docs/Jenkinsfile.orchestrator.md","status":"modified","additions":14,"deletions":0},{"filename":"jenkins/pipelines/Jenkinsfile.assessor","status":"modified","additions":2,"deletions":2},{"filename":"jenkins/pipelines/Jenkinsfile.build","status":"modified","additions":24,"deletions":24},{"filename":"jenkins/pipelines/Jenkinsfile.lint_unit_scan","status":"modified","additions":111,"deletions":110},{"filename":"jenkins/pipelines/Jenkinsfile.release","status":"modified","additions":8,"deletions":7},{"filename":"jenkins/pipelines/Jenkinsfile.sampleapps","status":"modified","additions":2,"deletions":2},{"filename":"jenkins/pipelines/Jenkinsfile.ui","status":"modified","additions":1,"deletions":1},{"filename":"jenkins/pipelines/cron/Jenkinsfile.android.buildcache","status":"modified","additions":1,"deletions":1},{"filename":"jenkins/pipelines/cron/Jenkinsfile.ios.flakeytests","status":"modified","additions":13,"deletions":14},{"filename":"jenkins/pipelines/cron/Jenkinsfile.ios.unitnightly","status":"modified","additions":5,"deletions":5},{"filename":"jenkins/release/android.groovy","status":"modified","additions":1,"deletions":1},{"filename":"jenkins/test/run-tests.groovy","status":"modified","additions":168,"deletions":4}]};
+
+const TOKEN_KEY = "prdash_token";       /* shared with index.html and open-prs.html */
+const API = "https://api.github.com";
+const GAP_CHUNK = 20;                   /* lines a gap expander reveals per click */
+
+const W = WALKTHROUGH;
+const PROG_KEY = "prprof_done_" + W.repo + "#" + W.pr;
+
+const state = {
+  cmp: null,          /* the pinned compare payload */
+  prLive: null,       /* live PR metadata, for drift detection */
+  stepIdx: 0,
+  files: new Map(),   /* path -> compare file entry */
+  blobs: new Map(),   /* path -> array of whole-file lines */
+  expand: new Map(),  /* "stepId|path|gapIdx" -> lines revealed */
+  whole: new Set(),   /* "stepId|path" showing the whole file */
+  done: new Set(),
+  loading: false,
+};
+
+const $ = (id) => document.getElementById(id);
+const tok = () => localStorage.getItem(TOKEN_KEY);
+
+/* ------------------------------------------------------------------ text */
+function esc(s) {
+  return String(s === null || s === undefined ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/* Inline formatting only: `code`, **bold**, *italic*, [text](url). Escape first, so
+   the walkthrough can never inject markup into the page. */
+function inline(s) {
+  let out = esc(s);
+  out = out.replace(/`([^`]+)`/g, (_m, c) => "<code>" + c + "</code>");
+  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  out = out.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,
+    (_m, t, u) => '<a href="' + u + '" target="_blank" rel="noopener">' + t + "</a>");
+  return out;
+}
+
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+
+/* ------------------------------------------------------------ svg diagrams */
+/* A walkthrough's diagram is authored markup, and a walkthrough is written from
+   pull-request content, which an attacker can influence. So the diagram is never
+   handed to innerHTML. It is parsed, then rebuilt element by element against a
+   fixed allowlist: anything not named here — every event handler, every href,
+   every unknown element — is dropped rather than escaped, and no node from the
+   parsed document is ever adopted into this one. */
+const SVG_NS = "http://www.w3.org/2000/svg";
+const SVG_TAGS = new Set([
+  "svg", "g", "defs", "marker", "title", "desc",
+  "rect", "circle", "ellipse", "line", "polyline", "polygon", "path",
+  "text", "tspan",
+]);
+const SVG_ATTRS = new Set([
+  "viewbox", "width", "height", "x", "y", "dx", "dy", "rx", "ry",
+  "cx", "cy", "r", "d", "points", "x1", "y1", "x2", "y2", "transform",
+  "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-dasharray",
+  "stroke-linecap", "stroke-linejoin", "stroke-opacity", "opacity",
+  "font-family", "font-size", "font-weight", "font-style", "letter-spacing",
+  "text-anchor", "dominant-baseline", "marker-end", "marker-start", "marker-mid",
+  "refx", "refy", "markerwidth", "markerheight", "orient", "markerunits",
+  "preserveaspectratio", "role", "aria-label", "id", "class",
+]);
+const SVG_ATTR_CASE = {
+  viewbox: "viewBox",
+  refx: "refX",
+  refy: "refY",
+  markerwidth: "markerWidth",
+  markerheight: "markerHeight",
+  markerunits: "markerUnits",
+  preserveaspectratio: "preserveAspectRatio",
+};
+/* Only these may carry a url(#id) reference, and only to a local fragment. */
+const SVG_REF_ATTRS = new Set(["marker-end", "marker-start", "marker-mid", "fill", "stroke"]);
+
+function safeAttrValue(name, value) {
+  const v = String(value);
+  if (/[<>]/.test(v)) return null;
+  if (/url\s*\(/i.test(v)) {
+    /* A local fragment reference is the only url() a diagram needs. */
+    if (!SVG_REF_ATTRS.has(name) || !/^url\(#[A-Za-z0-9_:.-]+\)$/.test(v.trim())) return null;
+  }
+  if (/(^|[^a-z])(javascript|vbscript)\s*:/i.test(v)) return null;
+  return v;
+}
+
+function rebuildSvg(src, out) {
+  for (const node of src.childNodes) {
+    if (node.nodeType === 3) { out.appendChild(document.createTextNode(node.nodeValue)); continue; }
+    if (node.nodeType !== 1) continue;                    /* comments, CDATA, PIs */
+    const tag = node.localName ? node.localName.toLowerCase() : "";
+    if (!SVG_TAGS.has(tag)) continue;                     /* script, style, use, image, foreignObject … */
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const attr of node.attributes) {
+      const name = attr.localName ? attr.localName.toLowerCase() : "";
+      if (name.startsWith("on") || !SVG_ATTRS.has(name)) continue;   /* href, xlink:href included */
+      const value = safeAttrValue(name, attr.value);
+      if (value !== null) el.setAttribute(SVG_ATTR_CASE[name] || name, value);
+    }
+    rebuildSvg(node, el);
+    out.appendChild(el);
+  }
+}
+
+function renderDiagrams(root) {
+  for (const holder of root.querySelectorAll(".diagram[data-svg]")) {
+    const markup = holder.dataset.svg;
+    holder.removeAttribute("data-svg");
+    holder.textContent = "";
+    let doc = null;
+    try {
+      doc = new DOMParser().parseFromString(markup, "image/svg+xml");
+    } catch (_e) {
+      doc = null;
+    }
+    const src = doc && doc.documentElement;
+    if (!src || src.localName !== "svg" || doc.getElementsByTagName("parsererror").length) {
+      holder.className = "diagram sub";
+      holder.textContent = "(the diagram could not be parsed)";
+      continue;
+    }
+    const svg = document.createElementNS(SVG_NS, "svg");
+    for (const attr of src.attributes) {
+      const name = attr.localName ? attr.localName.toLowerCase() : "";
+      if (name.startsWith("on") || !SVG_ATTRS.has(name)) continue;
+      const value = safeAttrValue(name, attr.value);
+      if (value !== null) svg.setAttribute(SVG_ATTR_CASE[name] || name, value);
+    }
+    rebuildSvg(src, svg);
+    holder.appendChild(svg);
+  }
+}
+/* ---------------------------------------------------------------- sha256 */
+/* GitHub's per-file diff anchor is "diff-" + hex sha256 of the file path, so the page
+   needs a hash. This is synchronous on purpose: crypto.subtle is async and the anchors
+   are needed while rendering. */
+const SHA_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+const rotr = (x, n) => ((x >>> n) | (x << (32 - n))) >>> 0;
+
+function sha256hex(str) {
+  const msg = new TextEncoder().encode(str);
+  const total = ((msg.length + 9 + 63) >> 6) << 6;   /* 0x80 + zeros + 8-byte length */
+  const buf = new Uint8Array(total);
+  buf.set(msg);
+  buf[msg.length] = 0x80;
+  const dv = new DataView(buf.buffer);
+  const bits = msg.length * 8;
+  dv.setUint32(total - 8, Math.floor(bits / 4294967296));
+  dv.setUint32(total - 4, bits >>> 0);
+
+  const h = new Uint32Array([
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+  ]);
+  const w = new Uint32Array(64);
+
+  for (let off = 0; off < total; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const a15 = w[i - 15], a2 = w[i - 2];
+      const s0 = (rotr(a15, 7) ^ rotr(a15, 18) ^ (a15 >>> 3)) >>> 0;
+      const s1 = (rotr(a2, 17) ^ rotr(a2, 19) ^ (a2 >>> 10)) >>> 0;
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+    for (let i = 0; i < 64; i++) {
+      const S1 = (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) >>> 0;
+      const ch = ((e & f) ^ (~e & g)) >>> 0;
+      const t1 = (hh + S1 + ch + SHA_K[i] + w[i]) >>> 0;
+      const S0 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) >>> 0;
+      const mj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+      const t2 = (S0 + mj) >>> 0;
+      hh = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h[0] = (h[0] + a) >>> 0; h[1] = (h[1] + b) >>> 0; h[2] = (h[2] + c) >>> 0; h[3] = (h[3] + d) >>> 0;
+    h[4] = (h[4] + e) >>> 0; h[5] = (h[5] + f) >>> 0; h[6] = (h[6] + g) >>> 0; h[7] = (h[7] + hh) >>> 0;
+  }
+  let out = "";
+  for (let i = 0; i < 8; i++) out += h[i].toString(16).padStart(8, "0");
+  return out;
+}
+
+const anchorCache = new Map();
+function fileAnchor(path) {
+  if (!anchorCache.has(path)) anchorCache.set(path, "diff-" + sha256hex(path));
+  return anchorCache.get(path);
+}
+
+/* ----------------------------------------------------------------- heading */
+/* A PR title normally opens with its ticket key, so the key becomes a link to the
+   ticket and the PR number becomes a link to the pull request. */
+const JIRA_BROWSE = "https://sonosinc.atlassian.net/browse/";
+const JIRA_KEY_RE = /\b[A-Z][A-Z0-9]+-\d+\b/;
+
+function headingHtml(title) {
+  /* Escape first, then wrap the matched key: the title is walkthrough-controlled text,
+     and a ticket key survives escaping unchanged, so the match still lands. */
+  const safe = esc(title || "PR Professor");
+  return safe.replace(JIRA_KEY_RE, (key) =>
+    '<a href="' + JIRA_BROWSE + encodeURIComponent(key) + '" target="_blank" rel="noopener"' +
+    ' title="Open ' + key + ' in Jira">' + key + "</a>");
+}
+
+/* --------------------------------------------------------------- gh links */
+const ghBase = () => "https://github.com/" + W.repo;
+
+/* The pinned Files-changed view: its line numbers match what this walkthrough
+   describes, whatever commits the PR gains later. */
+function lineUrl(path, side, n) {
+  return ghBase() + "/pull/" + W.pr + "/files/" + W.headSha +
+    "#" + fileAnchor(path) + (side === "old" ? "L" : "R") + n;
+}
+const latestFileUrl = (path) => ghBase() + "/pull/" + W.pr + "/files#" + fileAnchor(path);
+const blobUrl = (path) => ghBase() + "/blob/" + W.headSha + "/" + path;
+const blameUrl = (path) => ghBase() + "/blame/" + W.headSha + "/" + path;
+const historyUrl = (path) => ghBase() + "/commits/" + W.headSha + "/" + path;
+
+/* ------------------------------------------------------------ diff parsing */
+const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: ?(.*))?$/;
+
+/* A GitHub `patch` is hunks only: no `diff --git`, no ---/+++ headers, and no
+   trailing newline.
+
+   Parsing is memoised per file: a step can hold several slices of one file, and
+   navigation and gap expansion re-render, so an un-cached parse would walk the same
+   patch repeatedly. The pinned compare is immutable, so the cache never goes stale. */
+const patchCache = new Map();
+function parsePatchCached(path, patch) {
+  if (!patchCache.has(path)) patchCache.set(path, parsePatch(patch));
+  return patchCache.get(path);
+}
+
+function parsePatch(patch) {
+  const hunks = [];
+  let cur = null;
+  for (const line of String(patch || "").split("\n")) {
+    const m = HUNK_RE.exec(line);
+    if (m) {
+      cur = {
+        oldStart: +m[1], oldCount: m[2] === undefined ? 1 : +m[2],
+        newStart: +m[3], newCount: m[4] === undefined ? 1 : +m[4],
+        heading: m[5] || "", rows: [],
+      };
+      cur.oldNo = cur.oldStart;
+      cur.newNo = cur.newStart;
+      hunks.push(cur);
+      continue;
+    }
+    if (!cur) continue;                       /* nothing before the first @@ */
+    const c = line.charAt(0);
+    if (c === "\\") {                          /* "\ No newline at end of file" */
+      const prev = cur.rows[cur.rows.length - 1];
+      if (prev) prev.noNewline = true;
+      continue;
+    }
+    if (c === "+") cur.rows.push({ kind: "add", old: null, new: cur.newNo++, text: line.slice(1) });
+    else if (c === "-") cur.rows.push({ kind: "del", old: cur.oldNo++, new: null, text: line.slice(1) });
+    else cur.rows.push({ kind: "ctx", old: cur.oldNo++, new: cur.newNo++, text: line.slice(1) });
+  }
+  for (const h of hunks) {
+    h.oldEnd = h.oldStart + h.oldCount - 1;
+    h.newEnd = h.newStart + h.newCount - 1;
+  }
+  return hunks;
+}
+
+function whyNoPatch(f) {
+  if (f.changes === 0 && f.additions === 0 && f.deletions === 0) return "This file is empty — there is nothing to diff.";
+  if (/\.(png|jpe?g|gif|zip|gz|tgz|bin|so|a|o|pdf|ico|woff2?|ttf|mp3|wav|upd)$/i.test(f.filename)) return "GitHub reports no text diff for this file, so it is binary.";
+  return "GitHub returned no patch for this file — it is probably too large to diff in the API.";
+}
+
+/* ------------------------------------------------------------------ fetch */
+async function api(path, accept) {
+  const t = tok();
+  const headers = { Accept: accept || "application/vnd.github+json" };
+  if (t) headers.Authorization = "Bearer " + t;
+  const r = await fetch(API + path, { headers });
+  if (!r.ok) {
+    let msg = "";
+    try { msg = (await r.json()).message || ""; } catch (_e) { msg = ""; }
+    const e = new Error(msg || r.statusText || ("HTTP " + r.status));
+    e.status = r.status;
+    e.remaining = r.headers.get("x-ratelimit-remaining");
+    e.reset = r.headers.get("x-ratelimit-reset");
+    throw e;
+  }
+  return accept === "application/vnd.github.raw" ? r.text() : r.json();
+}
+
+function classify(e) {
+  if (e.status === 401) return "GitHub rejected the token (401 Bad credentials). It may be expired or revoked — open Token… and paste a fresh one.";
+  if (e.status === 403 && e.remaining === "0") {
+    const at = e.reset ? new Date(+e.reset * 1000).toLocaleTimeString() : "shortly";
+    return "GitHub rate limit reached. It resets at " + at + ".";
+  }
+  if (e.status === 403) return "GitHub refused the request (403). Your token may lack the repository grant it needs.";
+  if (e.status === 404) {
+    return "Your token cannot reach " + W.repo + " (404 — GitHub hides repositories a token cannot read). " +
+      "A classic token needs the repo scope; a fine-grained token needs this repository granted, with Contents and Pull requests set to Read.";
+  }
+  return e.message || "The request failed.";
+}
+
+const cacheKey = () => "prprof:" + W.repo + ":" + W.pr + ":" + W.baseSha + "..." + W.headSha;
+
+async function loadCompare() {
+  try {
+    const hit = sessionStorage.getItem(cacheKey());
+    if (hit) return JSON.parse(hit);
+  } catch (_e) { /* private mode, or a full quota — fetch instead */ }
+  const data = await api("/repos/" + W.repo + "/compare/" + W.baseSha + "..." + W.headSha + "?per_page=100");
+  try { sessionStorage.setItem(cacheKey(), JSON.stringify(data)); } catch (_e) { /* fine */ }
+  return data;
+}
+
+async function load() {
+  if (!tok() || state.loading) return;
+  state.loading = true;
+  $("err").classList.add("hidden");
+  try {
+    /* The PR call is the auth canary and the drift check; the compare call is the
+       diff, and it is immutable so it is cached for the session. They do not depend
+       on each other, so they go out together rather than one after the other. */
+    const [prLive, cmp] = await Promise.all([
+      api("/repos/" + W.repo + "/pulls/" + W.pr),
+      loadCompare(),
+    ]);
+    state.prLive = prLive;
+    state.cmp = cmp;
+    state.files = new Map((state.cmp.files || []).map((f) => [f.filename, f]));
+  } catch (e) {
+    const extra = e.status === 404 && state.prLive
+      ? " The commit this walkthrough was written against (" + W.headSha.slice(0, 7) +
+        ") may no longer exist — the branch was force-pushed or rebased. The text below " +
+        "still describes that commit; the code shown on GitHub may have moved."
+      : "";
+    $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + esc(extra) + "</div>";
+    $("err").classList.remove("hidden");
+  } finally {
+    state.loading = false;
+    render();
+  }
+}
+
+async function loadBlob(path) {
+  if (state.blobs.has(path)) return state.blobs.get(path);
+  const f = state.files.get(path);
+  if (!f || !f.sha) throw new Error("no blob id for " + path);
+  /* By blob id, not by path: no path escaping, and it is immune to renames. */
+  const text = await api("/repos/" + W.repo + "/git/blobs/" + f.sha, "application/vnd.github.raw");
+  const lines = text.split("\n");
+  if (lines.length && lines[lines.length - 1] === "") lines.pop();
+  state.blobs.set(path, lines);
+  return lines;
+}
+
+/* ------------------------------------------------------------------ render */
+function stepFiles(step) {
+  const out = [];
+  for (const s of step.slices || []) if (!out.includes(s.path)) out.push(s.path);
+  return out;
+}
+
+function renderRail() {
+  const rail = [];
+  rail.push('<input class="jump" id="jump" list="paths" placeholder="Jump to a file…" spellcheck="false">');
+  rail.push('<datalist id="paths">');
+  for (const p of coveredPaths()) rail.push("<option>" + esc(p) + "</option>");
+  rail.push("</datalist>");
+  rail.push("<h2>Steps</h2><ol>");
+  W.steps.forEach((s, i) => {
+    const files = stepFiles(s);
+    const cls = "st" + (i === state.stepIdx ? " on" : "") + (state.done.has(s.id) ? " done" : "");
+    rail.push(
+      '<li><a class="' + cls + '" href="#' + esc(s.id) + '">' +
+      '<span class="n"><i>' + (i + 1) + "</i></span><span><span>" + esc(s.title) + "</span>" +
+      (files.length ? '<div class="files">' + esc(files.length === 1 ? files[0].split("/").pop() : plural(files.length, "file", "files")) + "</div>" : "") +
+      "</span></a></li>"
+    );
+  });
+  rail.push("</ol>");
+  rail.push('<h2>The pull request</h2><div class="sub">');
+  rail.push('<a href="' + esc(W.url || (ghBase() + "/pull/" + W.pr)) + '" target="_blank" rel="noopener">Open PR #' + W.pr + " on GitHub</a><br>");
+  rail.push('<a href="' + esc(ghBase() + "/pull/" + W.pr + "/files/" + W.headSha) + '" target="_blank" rel="noopener">Files changed, pinned to ' + esc(W.headSha.slice(0, 7)) + "</a><br>");
+  if (W.baseRef) rail.push("base <code>" + esc(W.baseRef) + "</code><br>");
+  rail.push("</div>");
+  $("rail").innerHTML = rail.join("");
+
+  const jump = $("jump");
+  jump.onchange = () => {
+    const p = jump.value.trim();
+    const idx = W.steps.findIndex((s) => stepFiles(s).includes(p));
+    if (idx >= 0) go(idx);
+    jump.value = "";
+  };
+}
+
+function coveredPaths() {
+  const set = [];
+  for (const s of W.steps) for (const p of stepFiles(s)) if (!set.includes(p)) set.push(p);
+  return set.sort();
+}
+
+function blocks(list) {
+  const out = [];
+  for (const b of list || []) {
+    if (typeof b === "string") { out.push("<p>" + inline(b) + "</p>"); continue; }
+    if (b.heading) { out.push("<h3>" + inline(b.heading) + "</h3>"); continue; }
+    if (b.list) { out.push("<ul>" + b.list.map((x) => "<li>" + inline(x) + "</li>").join("") + "</ul>"); continue; }
+    if (b.note) { out.push('<div class="note">' + inline(b.note) + "</div>"); continue; }
+    if (b.code) { out.push("<pre><code>" + esc(b.code) + "</code></pre>"); continue; }
+    if (b.glossary) {
+      out.push('<dl class="gloss">' + b.glossary.map((g) =>
+        "<dt>" + esc(g.term) + "</dt><dd>" + inline(g.def) + "</dd>").join("") + "</dl>");
+      continue;
+    }
+    if (b.svg) { out.push('<div class="diagram" data-svg="' + esc(b.svg) + '"></div>'); continue; }
+    if (b.steplist) { out.push(stepListHtml()); continue; }
+    if (b.filemap) { out.push(fileMapHtml()); continue; }
+  }
+  return out.join("");
+}
+
+function stepListHtml() {
+  const rows = W.steps.slice(1).map((s, i) =>
+    '<tr><td class="n">' + (i + 2) + '</td><td><a href="#' + esc(s.id) + '">' + esc(s.title) + "</a>" +
+    (s.covers ? '<div class="sub">' + esc(s.covers) + "</div>" : "") + "</td></tr>"
+  );
+  return '<table class="map"><thead><tr><th></th><th>Step</th></tr></thead><tbody>' + rows.join("") + "</tbody></table>";
+}
+
+function fileMapHtml() {
+  /* Prefers the live compare payload, and falls back to the file list baked in at
+     publish time. Filenames and churn counts are not code, and every path is already
+     on the page as a slice, so baking them costs nothing and lets the overview render
+     in full without a token. */
+  const files = (state.cmp && state.cmp.files) || W.files || [];
+  if (!files.length) {
+    return '<div class="note">The file map is not available for this walkthrough.</div>';
+  }
+  const owner = new Map();
+  W.steps.forEach((s, i) => { for (const p of stepFiles(s)) if (!owner.has(p)) owner.set(p, i); });
+  const rows = files.map((f) => {
+    const i = owner.get(f.filename);
+    const step = i === undefined ? '<span class="sub">not covered</span>'
+      : '<a href="#' + esc(W.steps[i].id) + '">' + (i + 1) + ". " + esc(W.steps[i].title) + "</a>";
+    return "<tr><td><code>" + esc(f.filename) + "</code></td>" +
+      '<td class="n"><span class="chip add">+' + f.additions + '</span> <span class="chip del">−' + f.deletions + "</span></td>" +
+      '<td class="step">' + step + "</td></tr>";
+  });
+  return '<table class="map"><thead><tr><th>File</th><th class="n">Churn</th><th>Step</th></tr></thead><tbody>' +
+    rows.join("") + "</tbody></table>";
+}
+
+/* ------------------------------------------------------------- diff cards */
+function menuHtml(path) {
+  return '<details><summary>⋯</summary><div class="menu">' +
+    '<a href="' + esc(lineUrl(path, "new", 1)) + '" target="_blank" rel="noopener">Open in the PR (pinned)</a>' +
+    '<a href="' + esc(latestFileUrl(path)) + '" target="_blank" rel="noopener">Open in the PR (latest)</a>' +
+    '<a href="' + esc(blobUrl(path)) + '" target="_blank" rel="noopener">View whole file on GitHub</a>' +
+    '<a href="' + esc(historyUrl(path)) + '" target="_blank" rel="noopener">View file history</a>' +
+    '<a href="' + esc(blameUrl(path)) + '" target="_blank" rel="noopener">View blame</a><hr>' +
+    '<button data-act="whole" data-path="' + esc(path) + '">Show whole file here</button>' +
+    '<button data-act="copypath" data-path="' + esc(path) + '">Copy path</button>' +
+    '<button data-act="copyperma" data-path="' + esc(path) + '">Copy permalink</button>' +
+    "</div></details>";
+}
+
+function pathHtml(path) {
+  const i = path.lastIndexOf("/");
+  return i < 0 ? "<b>" + esc(path) + "</b>"
+    : '<span class="dir">' + esc(path.slice(0, i + 1)) + "</span><b>" + esc(path.slice(i + 1)) + "</b>";
+}
+
+function rowHtml(path, r, focus) {
+  /* focus.side selects which gutter the range is measured against, so a
+     deletions-only region can be highlighted too. */
+  const fLine = focus && focus.side === "old" ? r.old : r.new;
+  const foc = focus && fLine !== null && fLine >= focus.from && fLine <= focus.to ? " focus" : "";
+  const oldCell = r.old === null ? '<td class="ln"></td>'
+    : '<td class="ln"><a href="' + esc(lineUrl(path, "old", r.old)) + '" target="_blank" rel="noopener" title="Comment on this line in the PR">' + r.old + "</a></td>";
+  const newCell = r.new === null ? '<td class="ln"></td>'
+    : '<td class="ln"><a href="' + esc(lineUrl(path, "new", r.new)) + '" target="_blank" rel="noopener" title="Comment on this line in the PR">' + r.new + "</a></td>";
+  const sign = r.kind === "add" ? "+" : r.kind === "del" ? "-" : " ";
+  return '<tr class="' + r.kind + foc + '">' + oldCell + newCell +
+    '<td class="tx">' + esc(sign + r.text) + "</td></tr>" +
+    (r.noNewline ? '<tr class="nonl"><td></td><td></td><td>\\ No newline at end of file</td></tr>' : "");
+}
+
+function gapRow(key, from, to, lines) {
+  const n = to - from + 1;
+  if (n <= 0) return "";
+  if (!lines) {
+    return '<tr class="gap"><td colspan="3"><button data-act="gap" data-key="' + esc(key) +
+      '">Expand ' + plural(n, "line", "lines") + "</button></td></tr>";
+  }
+  return '<tr class="gap"><td colspan="3"><button data-act="gap" data-key="' + esc(key) +
+    '">Expand ' + plural(Math.min(GAP_CHUNK, n), "line", "lines") + " of " + n + "</button></td></tr>";
+}
+
+function contextRows(path, from, to, lines) {
+  /* Whole-file lines are new-side content, so both gutters cannot be known here.
+     Only the new-side number is real; the old gutter stays blank. */
+  const out = [];
+  for (let n = from; n <= to; n++) {
+    const text = lines[n - 1];
+    if (text === undefined) break;
+    out.push(rowHtml(path, { kind: "ctx", old: null, new: n, text: text }, null));
+  }
+  return out.join("");
+}
+
+function diffCard(step, slice) {
+  const path = slice.path;
+  const f = state.files.get(path);
+  const head = [];
+  head.push('<div class="card" data-path="' + esc(path) + '">');
+  head.push('<div class="fh"><span class="path">' + pathHtml(path) + "</span>");
+  if (f) {
+    head.push('<span class="chip">' + esc(f.status) + "</span>");
+    head.push('<span class="chip add">+' + f.additions + "</span>");
+    head.push('<span class="chip del">−' + f.deletions + "</span>");
+  }
+  head.push('<span class="spacer"></span>' + menuHtml(path) + "</div>");
+  if (slice.note) head.push('<div class="slicenote">' + inline(slice.note) + "</div>");
+
+  if (!tok()) {
+    head.push('<div class="pane">The diff loads from the GitHub API in your browser. ' +
+      '<button data-act="token">Add a token</button> to show it, or ' +
+      '<a href="' + esc(lineUrl(path, "new", 1)) + '" target="_blank" rel="noopener">read this file in the PR</a>.' +
+      '<div class="why">Everything else on this page — the explanation, the steps, every link — works without one.</div></div>');
+    return head.join("") + "</div>";
+  }
+  if (!state.cmp) {
+    head.push('<div class="pane">Loading the diff…</div>');
+    return head.join("") + "</div>";
+  }
+  if (!f) {
+    head.push('<div class="pane">This file is not in the pinned diff. ' +
+      '<a href="' + esc(latestFileUrl(path)) + '" target="_blank" rel="noopener">Open it in the PR</a>.</div>');
+    return head.join("") + "</div>";
+  }
+  if (!f.patch) {
+    head.push('<div class="pane">' + esc(whyNoPatch(f)) +
+      ' <a href="' + esc(blobUrl(path)) + '" target="_blank" rel="noopener">View it at ' + esc(W.headSha.slice(0, 7)) + "</a>.</div>");
+    return head.join("") + "</div>";
+  }
+
+  const wholeKey = step.id + "|" + path;
+  if (state.whole.has(wholeKey)) {
+    const lines = state.blobs.get(path);
+    if (!lines) {
+      head.push('<div class="pane">Loading the whole file…</div>');
+      return head.join("") + "</div>";
+    }
+    const added = new Set();
+    for (const h of parsePatchCached(path, f.patch)) for (const r of h.rows) if (r.kind === "add") added.add(r.new);
+    const rows = lines.map((text, i) => rowHtml(path, { kind: added.has(i + 1) ? "add" : "ctx", old: null, new: i + 1, text: text }, slice.focus));
+    head.push('<table class="diff"><tbody>');
+    head.push('<tr class="hunk"><td colspan="3">whole file at ' + esc(W.headSha.slice(0, 7)) +
+      " — " + plural(lines.length, "line", "lines") + ", " + plural(added.size, "added line", "added lines") + " highlighted" +
+      ' <button data-act="unwhole" data-path="' + esc(path) + '" data-step="' + esc(step.id) + '">back to the diff</button></td></tr>');
+    head.push(rows.join(""));
+    head.push("</tbody></table>");
+    return head.join("") + "</div>";
+  }
+
+  const hunks = parsePatchCached(path, f.patch);
+  const want = slice.hunks === undefined || slice.hunks === "all"
+    ? hunks.map((_h, i) => i)
+    : slice.hunks.filter((i) => i >= 0 && i < hunks.length);
+  const lines = state.blobs.get(path);
+  const body = [];
+
+  if (slice.hunks !== undefined && slice.hunks !== "all" && want.length < hunks.length) {
+    body.push('<tr class="omit"><td colspan="3">' +
+      plural(hunks.length - want.length, "other hunk", "other hunks") + " in this file " +
+      (hunks.length - want.length === 1 ? "is" : "are") + " shown in another step. " +
+      '<button data-act="allhunks" data-path="' + esc(path) + '" data-step="' + esc(step.id) + '">Show them all here</button></td></tr>');
+  }
+
+  want.forEach((hi, n) => {
+    const h = hunks[hi];
+    const prev = n === 0 ? null : hunks[want[n - 1]];
+    const gapKey = step.id + "|" + path + "|" + hi;
+    const revealed = state.expand.get(gapKey) || 0;
+    const gapFrom = prev ? prev.newEnd + 1 : 1;
+    const gapTo = h.newStart - 1;
+    if (gapTo >= gapFrom) {
+      const shownFrom = Math.max(gapFrom, gapTo - revealed + 1);
+      if (revealed && lines) body.push(contextRows(path, shownFrom, gapTo, lines));
+      if (shownFrom > gapFrom) body.push(gapRow(gapKey, gapFrom, shownFrom - 1, lines));
+    }
+    body.push('<tr class="hunk"><td colspan="3">@@ -' + h.oldStart + "," + h.oldCount +
+      " +" + h.newStart + "," + h.newCount + " @@" +
+      (h.heading ? ' <span class="sect">' + esc(h.heading) + "</span>" : "") + "</td></tr>");
+    for (const r of h.rows) body.push(rowHtml(path, r, slice.focus));
+  });
+
+  head.push('<table class="diff"><tbody>' + body.join("") + "</tbody></table>");
+  return head.join("") + "</div>";
+}
+
+/* ------------------------------------------------------------------- step */
+function renderStep() {
+  const step = W.steps[state.stepIdx];
+  const out = [];
+  out.push('<div class="stephead"><div>');
+  out.push('<div class="stepno">Step ' + (state.stepIdx + 1) + " of " + W.steps.length + "</div>");
+  out.push('<h2 class="title">' + esc(step.title) + "</h2>");
+  if (step.covers) out.push('<p class="covers">' + inline(step.covers) + "</p>");
+  out.push("</div></div>");
+  out.push('<div class="prose">' + blocks(step.body) + "</div>");
+  for (const slice of step.slices || []) out.push(diffCard(step, slice));
+  out.push('<div class="nav">');
+  out.push('<button id="prev"' + (state.stepIdx === 0 ? " disabled" : "") + ">← Previous</button>");
+  out.push('<button id="next"' + (state.stepIdx === W.steps.length - 1 ? " disabled" : "") + ">Next →</button>");
+  out.push('<button id="mark">' + (state.done.has(step.id) ? "✓ Reviewed" : "Mark reviewed") + "</button>");
+  out.push('<span class="spacer"></span><span class="sub">' + plural(state.done.size, "step", "steps") + " of " + W.steps.length + " reviewed</span>");
+  out.push("</div>");
+  out.push('<span class="hidden" id="PROBE">steps=' + W.steps.length +
+    ";slices=" + (step.slices || []).length +
+    ";files=" + (state.cmp ? (state.cmp.files || []).length : 0) +
+    ";covered=" + coveredPaths().length +
+    ";token=" + (tok() ? "1" : "0") + "</span>");
+  $("step").innerHTML = out.join("");
+  renderDiagrams($("step"));
+
+  $("prev").onclick = () => go(state.stepIdx - 1);
+  $("next").onclick = () => go(state.stepIdx + 1);
+  $("mark").onclick = () => {
+    if (state.done.has(step.id)) state.done.delete(step.id); else state.done.add(step.id);
+    try { localStorage.setItem(PROG_KEY, JSON.stringify([...state.done])); } catch (_e) { /* fine */ }
+    render();
+  };
+}
+
+function renderChrome() {
+  $("hTitle").innerHTML = headingHtml(W.title);
+  const prUrl = W.url || (ghBase() + "/pull/" + W.pr);
+  $("hPr").innerHTML = '<a href="' + esc(prUrl) + '" target="_blank" rel="noopener"' +
+    ' title="Open pull request #' + W.pr + ' on GitHub">#' + esc(W.pr) + "</a>";
+  document.title = "PR #" + W.pr + " — " + (W.title || "walkthrough");
+
+  const repo = $("cRepo");
+  repo.textContent = W.repo.split("/")[1] || W.repo;
+  repo.href = W.url || (ghBase() + "/pull/" + W.pr);
+  repo.classList.remove("hidden");
+
+  if (state.cmp) {
+    const files = state.cmp.files || [];
+    let a = 0, d = 0;
+    for (const f of files) { a += f.additions || 0; d += f.deletions || 0; }
+    $("cChurn").innerHTML = plural(files.length, "file", "files") +
+      ' <span class="add">+' + a + '</span> <span class="del">−' + d + "</span>";
+    $("cChurn").classList.remove("hidden");
+  }
+  if (state.prLive) {
+    const s = state.prLive.merged_at ? "merged" : state.prLive.state;
+    $("cState").textContent = s;
+    $("cState").classList.remove("hidden");
+  }
+  $("progBar").style.width = (W.steps.length ? (state.done.size / W.steps.length) * 100 : 0) + "%";
+  $("tokenState").textContent = tok() ? "saved in this browser" : "not set";
+
+  /* Drift: the text describes the pinned commit, so say so plainly rather than
+     quietly rendering a diff the words no longer match. */
+  const live = state.prLive && state.prLive.head && state.prLive.head.sha;
+  if (live && live !== W.headSha) {
+    $("drift").innerHTML = '<div class="note warn">This walkthrough describes commit <code>' +
+      esc(W.headSha.slice(0, 7)) + "</code>. The PR now points at <code>" + esc(live.slice(0, 7)) +
+      "</code>. The diff below is the pinned one, so it still matches the text. " +
+      '<a href="' + esc(ghBase() + "/pull/" + W.pr + "/files/" + W.headSha + ".." + live) +
+      '" target="_blank" rel="noopener">See what changed since</a>.</div>';
+    $("drift").classList.remove("hidden");
+  } else {
+    $("drift").classList.add("hidden");
+  }
+
+  const when = W.generated ? new Date(W.generated).toLocaleString() : "";
+  $("foot").innerHTML = "Written for " + esc(W.repo) + " PR #" + W.pr +
+    (W.author ? ", by " + esc(W.author) : "") + (when ? ", on " + esc(when) : "") +
+    ". Pinned to <code>" + esc(W.baseSha.slice(0, 7)) + "…" + esc(W.headSha.slice(0, 7)) +
+    "</code>. The diff is fetched in your browser with your own token; this page stores nothing on a server.";
+}
+
+function syncTopHeight() {
+  const h = document.querySelector(".top").getBoundingClientRect().height;
+  document.documentElement.style.setProperty("--topH", Math.round(h) + "px");
+}
+
+function render() {
+  renderChrome();
+  renderRail();
+  renderStep();
+  syncTopHeight();
+  $("tokenPanel").classList.toggle("hidden", !!tok() && !$("tokenPanel").dataset.pinned);
+}
+
+function go(i) {
+  if (i < 0 || i >= W.steps.length) return;
+  state.stepIdx = i;
+  history.replaceState(null, "", "#" + W.steps[i].id);
+  render();
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function fromHash() {
+  const id = decodeURIComponent(location.hash.replace(/^#/, ""));
+  const i = W.steps.findIndex((s) => s.id === id);
+  state.stepIdx = i >= 0 ? i : 0;
+}
+
+/* ----------------------------------------------------------------- wiring */
+document.addEventListener("click", async (ev) => {
+  const el = ev.target.closest("[data-act]");
+  if (!el) return;
+  const act = el.dataset.act;
+  const path = el.dataset.path;
+
+  if (act === "token") {
+    $("tokenPanel").dataset.pinned = "1";
+    $("tokenPanel").classList.remove("hidden");
+    $("tokenInput").focus();
+    return;
+  }
+  if (act === "copypath" || act === "copyperma") {
+    const text = act === "copypath" ? path : blobUrl(path);
+    try { await navigator.clipboard.writeText(text); el.textContent = "Copied"; }
+    catch (_e) { el.textContent = "Copy failed"; }
+    setTimeout(() => { el.textContent = act === "copypath" ? "Copy path" : "Copy permalink"; }, 1400);
+    return;
+  }
+  if (act === "whole") {
+    const step = W.steps[state.stepIdx];
+    state.whole.add(step.id + "|" + path);
+    render();
+    try { await loadBlob(path); } catch (e) { $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + "</div>"; $("err").classList.remove("hidden"); }
+    render();
+    return;
+  }
+  if (act === "unwhole") {
+    state.whole.delete(el.dataset.step + "|" + path);
+    render();
+    return;
+  }
+  if (act === "allhunks") {
+    const step = W.steps.find((s) => s.id === el.dataset.step);
+    for (const s of step.slices || []) if (s.path === path) s.hunks = "all";
+    render();
+    return;
+  }
+  if (act === "gap") {
+    const key = el.dataset.key;
+    const p = key.split("|")[1];
+    state.expand.set(key, (state.expand.get(key) || 0) + GAP_CHUNK);
+    if (!state.blobs.has(p)) {
+      el.textContent = "Loading…";
+      try { await loadBlob(p); }
+      catch (e) {
+        state.expand.delete(key);
+        $("err").innerHTML = '<div class="note err">' + esc(classify(e)) + "</div>";
+        $("err").classList.remove("hidden");
+      }
+    }
+    render();
+  }
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  const t = ev.target.tagName;
+  if (t === "INPUT" || t === "TEXTAREA" || t === "SELECT") return;
+  if (ev.key === "j" || ev.key === "ArrowRight") go(state.stepIdx + 1);
+  else if (ev.key === "k" || ev.key === "ArrowLeft") go(state.stepIdx - 1);
+});
+
+window.addEventListener("hashchange", () => { fromHash(); render(); });
+window.addEventListener("resize", syncTopHeight);
+
+$("tokenBtn").onclick = () => {
+  const p = $("tokenPanel");
+  const show = p.classList.contains("hidden");
+  p.classList.toggle("hidden", !show);
+  if (show) p.dataset.pinned = "1"; else delete p.dataset.pinned;
+  $("tokenState").textContent = tok() ? "saved in this browser" : "not set";
+};
+$("tokenSave").onclick = () => {
+  const v = $("tokenInput").value.trim();
+  $("tokenInput").value = "";
+  if (!v) return;
+  localStorage.setItem(TOKEN_KEY, v);
+  delete $("tokenPanel").dataset.pinned;
+  $("tokenPanel").classList.add("hidden");
+  load();
+};
+$("tokenClear").onclick = () => {
+  localStorage.removeItem(TOKEN_KEY);
+  state.cmp = null; state.prLive = null; state.files = new Map(); state.blobs = new Map();
+  try { sessionStorage.removeItem(cacheKey()); } catch (_e) { /* fine */ }
+  render();
+};
+$("tokenInput").onkeydown = (e) => { if (e.key === "Enter") $("tokenSave").click(); };
+$("copyCmd").onclick = async (e) => {
+  try { await navigator.clipboard.writeText("gh auth token"); e.target.textContent = "Copied"; }
+  catch (_e) { e.target.textContent = "Copy failed"; }
+  setTimeout(() => { e.target.textContent = "Copy"; }, 1500);
+};
+
+try {
+  const saved = JSON.parse(localStorage.getItem(PROG_KEY) || "[]");
+  if (Array.isArray(saved)) state.done = new Set(saved.filter((id) => W.steps.some((s) => s.id === id)));
+} catch (_e) { /* fine */ }
+
+fromHash();
+render();
+load();
+</script>
+</body>
+</html>

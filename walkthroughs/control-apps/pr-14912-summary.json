@@ -1,0 +1,130 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/control-apps",
+  "pr": 14912,
+  "title": "PMA-36090: Let a cancel stop pipelines that use catchError",
+  "author": "carolynkongsonos",
+  "url": "https://github.com/Sonos-Inc/control-apps/pull/14912",
+  "baseRef": "main",
+  "headRef": "PMA-36090-catcherror-interruptions",
+  "baseSha": "3e15abe27c43aea3b7ef4df13a1860001d127e55",
+  "headSha": "023952a7dee3aa5d0ed1a338f3949ab53935222a",
+  "changedFiles": 14,
+  "fetchedFiles": 14,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "jenkins/build/android.groovy",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "jenkins/build/ios.groovy",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 3,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "jenkins/docs/Jenkinsfile.orchestrator.md",
+      "status": "modified",
+      "additions": 14,
+      "deletions": 0,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "jenkins/pipelines/Jenkinsfile.assessor",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "jenkins/pipelines/Jenkinsfile.build",
+      "status": "modified",
+      "additions": 24,
+      "deletions": 24,
+      "hunks": 23,
+      "hasPatch": true
+    },
+    {
+      "filename": "jenkins/pipelines/Jenkinsfile.lint_unit_scan",
+      "status": "modified",
+      "additions": 111,
+      "deletions": 110,
+      "hunks": 16,
+      "hasPatch": true
+    },
+    {
+      "filename": "jenkins/pipelines/Jenkinsfile.release",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 7,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "jenkins/pipelines/Jenkinsfile.sampleapps",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "jenkins/pipelines/Jenkinsfile.ui",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "jenkins/pipelines/cron/Jenkinsfile.android.buildcache",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "jenkins/pipelines/cron/Jenkinsfile.ios.flakeytests",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 14,
+      "hunks": 4,
+      "hasPatch": true
+    },
+    {
+      "filename": "jenkins/pipelines/cron/Jenkinsfile.ios.unitnightly",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 5,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "jenkins/release/android.groovy",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "jenkins/test/run-tests.groovy",
+      "status": "modified",
+      "additions": 168,
+      "deletions": 4,
+      "hunks": 5,
+      "hasPatch": true
+    }
+  ]
+}

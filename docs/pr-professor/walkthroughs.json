@@ -1,5 +1,19 @@
 [
   {
+    "pr": 14912,
+    "repo": "Sonos-Inc/control-apps",
+    "title": "PMA-36090: Let a cancel stop pipelines that use catchError",
+    "author": "carolynkongsonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/control-apps/pull/14912",
+    "generated": "2026-11-23T18:00:00Z",
+    "steps": 7,
+    "page": "control-apps/pr-14912.html",
+    "files": 14,
+    "additions": 364,
+    "deletions": 176
+  },
+  {
     "pr": 50957,
     "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
     "title": "SWPBL-278613: Write the local player's line-in, AirPlay, SPS, VLI and Trueplay state to the Datastore",
