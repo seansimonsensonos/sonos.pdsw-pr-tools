@@ -1,5 +1,19 @@
 [
   {
+    "pr": 3,
+    "repo": "Sonos-Inc/control-apps-cicd-slim",
+    "title": "PMA-36686: Release from main by PR label and move the major tag",
+    "author": "carolynkongsonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/control-apps-cicd-slim/pull/3",
+    "generated": "2026-11-24T18:00:00Z",
+    "steps": 5,
+    "page": "control-apps-cicd-slim/pr-3.html",
+    "files": 2,
+    "additions": 103,
+    "deletions": 15
+  },
+  {
     "pr": 14912,
     "repo": "Sonos-Inc/control-apps",
     "title": "PMA-36090: Let a cancel stop pipelines that use catchError",

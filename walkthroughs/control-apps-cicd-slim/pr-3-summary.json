@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/control-apps-cicd-slim",
+  "pr": 3,
+  "title": "PMA-36686: Release from main by PR label and move the major tag",
+  "author": "carolynkongsonos",
+  "url": "https://github.com/Sonos-Inc/control-apps-cicd-slim/pull/3",
+  "baseRef": "main",
+  "headRef": "PMA-36686-floating-major-tag",
+  "baseSha": "5effdd02c5259d9a13a050d3a50c1461b984ca73",
+  "headSha": "5f1ea14c8533f570af4e44df19f941498a2cf85e",
+  "changedFiles": 2,
+  "fetchedFiles": 2,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "Jenkinsfile",
+      "status": "modified",
+      "additions": 84,
+      "deletions": 4,
+      "hunks": 6,
+      "hasPatch": true
+    },
+    {
+      "filename": "README.md",
+      "status": "modified",
+      "additions": 19,
+      "deletions": 11,
+      "hunks": 2,
+      "hasPatch": true
+    }
+  ]
+}

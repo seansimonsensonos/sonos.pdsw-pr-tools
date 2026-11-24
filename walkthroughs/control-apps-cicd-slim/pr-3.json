@@ -1,0 +1,176 @@
+{
+ "schema": 1,
+ "repo": "Sonos-Inc/control-apps-cicd-slim",
+ "pr": 3,
+ "title": "PMA-36686: Release from main by PR label and move the major tag",
+ "author": "carolynkongsonos",
+ "url": "https://github.com/Sonos-Inc/control-apps-cicd-slim/pull/3",
+ "baseRef": "main",
+ "headRef": "PMA-36686-floating-major-tag",
+ "baseSha": "5effdd02c5259d9a13a050d3a50c1461b984ca73",
+ "headSha": "5f1ea14c8533f570af4e44df19f941498a2cf85e",
+ "changedFiles": 2,
+ "generated": "2026-11-24T18:00:00Z",
+ "steps": [
+  {
+   "id": "overview",
+   "title": "main releases itself when the merged PR has a version label",
+   "covers": "the problem, the release flow, and the terms",
+   "body": [
+    "Before this PR, a release took three manual steps. Someone pushed a `v*` git tag, the tag build pushed that image tag, and then someone opened a control-apps PR to bump the pin in three Jenkinsfiles.",
+    "After it, `main`'s build does the release itself, the way client-pipeline-core does:",
+    {
+     "list": [
+      "**The merged PR's label picks the bump.** `version:patch`, `version:minor` or `version:major` bumps the highest `vX.Y.Z` tag. No label, or `version:none`, releases nothing.",
+      "**The image `main` just tested is the one released.** The build tags its own `:sha` image as `vX.Y.Z` and as the major tag `vX`. Nothing is rebuilt.",
+      "**control-apps runs the floating `v1`** with `imagePullPolicy: Always`, so a release reaches its next pods without a control-apps PR."
+     ]
+    },
+    {
+     "svg": "<svg viewBox=\"0 0 720 300\" xmlns=\"http://www.w3.org/2000/svg\">\n<text class=\"d-cap\" x=\"20\" y=\"22\">MAIN BUILD AFTER A MERGE</text>\n<rect class=\"d-box\" x=\"20\" y=\"34\" width=\"150\" height=\"56\" rx=\"6\"/>\n<text class=\"d-label\" x=\"34\" y=\"58\">Build, Test</text>\n<text class=\"d-sub\" x=\"34\" y=\"76\">image :sha</text>\n<rect class=\"d-box\" x=\"190\" y=\"34\" width=\"150\" height=\"56\" rx=\"6\"/>\n<text class=\"d-label\" x=\"204\" y=\"58\">Push</text>\n<text class=\"d-sub\" x=\"204\" y=\"76\">:sha :main :latest</text>\n<rect class=\"d-add\" x=\"360\" y=\"34\" width=\"340\" height=\"190\" rx=\"8\"/>\n<text class=\"d-label\" x=\"376\" y=\"58\">Release (new, main only)</text>\n<text class=\"d-sub\" x=\"376\" y=\"82\">1. read the merged PR's version: label</text>\n<text class=\"d-sub\" x=\"376\" y=\"100\">   (or FORCE_RELEASE); none = stop</text>\n<text class=\"d-sub\" x=\"376\" y=\"124\">2. highest vX.Y.Z tag + bump</text>\n<text class=\"d-sub\" x=\"376\" y=\"148\">3. gh release create vX.Y.Z (makes the git tag)</text>\n<text class=\"d-sub\" x=\"376\" y=\"172\">4. push image :vX.Y.Z</text>\n<text class=\"d-sub\" x=\"376\" y=\"196\">5. push image :vX (control-apps runs this)</text>\n<text class=\"d-cap\" x=\"20\" y=\"130\">TAG BUILD STARTED BY STEP 3</text>\n<rect class=\"d-del\" x=\"20\" y=\"142\" width=\"320\" height=\"56\" rx=\"6\"/>\n<text class=\"d-label\" x=\"34\" y=\"166\">exits before pipeline</text>\n<text class=\"d-sub\" x=\"34\" y=\"184\">the image is already pushed</text>\n<text class=\"d-cap\" x=\"20\" y=\"250\">control-apps pods: image :v1, imagePullPolicy: Always</text>\n<text class=\"d-sub\" x=\"20\" y=\"272\">a new pod picks up the moved v1 with no control-apps PR</text>\n</svg>"
+    },
+    "Two parts differ from client-pipeline-core. The previous version comes from the highest tag, not from git notes. There is also no label-check job, and no floating git tag, because control-apps uses the Docker tag.",
+    {
+     "glossary": [
+      {
+       "term": "version label",
+       "def": "A PR label: version:major, version:minor, version:patch or version:none. The shared library's version.getVersionBump turns it into a bump."
+      },
+      {
+       "term": "FORCE_RELEASE",
+       "def": "A new build parameter. On main, patch/minor/major releases with that bump whatever the label says. The default 'false' does nothing."
+      },
+      {
+       "term": "major tag",
+       "def": "The floating Docker tag vX (for example v1). Each vX.Y.Z release moves it. It does not move on an unlabeled merge, unlike latest."
+      },
+      {
+       "term": "tag build",
+       "def": "The multibranch build Jenkins starts for a new git tag. gh release create makes the tag, so each release starts one."
+      }
+     ]
+    },
+    {
+     "steplist": true
+    },
+    {
+     "filemap": true
+    }
+   ],
+   "slices": []
+  },
+  {
+   "id": "pick-version",
+   "title": "The Release stage reads the label and creates the GitHub release",
+   "covers": "the label query, the version query, and gh release create",
+   "body": [
+    "The stage runs only on `main`, after Push. It runs `gh` in a new `cicd-slim` sidecar with a token from `github.generateToken()`.",
+    "**Label.** `commits/$GIT_COMMIT/pulls` lists the PRs linked to the merge commit. The jq keeps only merged PRs and only their `version:` labels, and joins them with spaces. A space in the result means two version labels, and the stage fails. The check runs before `FORCE_RELEASE` is applied, so a forced build of a commit with two labels also fails.",
+    "**Bump.** `version.getVersionBump` gives `FORCE_RELEASE` priority, then major, minor, patch and none, in that order. It returns an empty string when there is no label, and the `in ['major', 'minor', 'patch']` test skips both empty and `none`.",
+    "**Previous version.** `matching-refs/tags/v` returns every tag ref that starts with `v`. `capture` keeps only strict `vX.Y.Z` refs, so a floating git tag like `v1` would be skipped. Each version becomes a list of numbers, and jq's `max` on those lists compares numerically, so `1.10.0` is higher than `1.9.0`. With no tags it falls back to `0.0.0`, and a first `version:major` gives `v1.0.0`.",
+    "**Release.** `gh release create` with `--target $GIT_COMMIT` creates the git tag and the release, with notes that GitHub generates.",
+    "The sidecar is `control-apps-cicd-slim:latest`, the image this repo builds. The pod starts before Push, so the sidecar is the image the previous `main` build pushed, not this one. If one merge breaks `gh` in the image, the release of the next merge fails."
+   ],
+   "slices": [
+    {
+     "path": "Jenkinsfile",
+     "hunks": [
+      3
+     ],
+     "note": "the whole Release stage; the focus is the gh part",
+     "focus": {
+      "side": "new",
+      "from": 160,
+      "to": 188
+     }
+    },
+    {
+     "path": "Jenkinsfile",
+     "hunks": [
+      4,
+      5
+     ],
+     "note": "the cicd-slim sidecar that runs gh"
+    }
+   ]
+  },
+  {
+   "id": "push-tags",
+   "title": "The image goes out as vX.Y.Z and moves vX",
+   "covers": "the Docker tags pushed after the release",
+   "body": [
+    "This second `script` block runs in the default `docker-toolchain` container, where the built image is. If `env.VERSION` is set, it retags `$IMAGE:$GIT_SHA_SHORT` as `v$VERSION`, then as `v` plus the first part of the version, and pushes both.",
+    "The GitHub release exists before either push. If a push fails, the git tag `vX.Y.Z` stays, but no image has that tag, and `vX` hasn't moved. Rebuilding `main` would read that tag as the highest, so it would release the next version instead of retrying this one, and the tag build exits without pushing anything. Recovery is manual. Check whether that is acceptable for an image this rarely released.",
+    "On a `version:major` release, the stage pushes a new `v2`, and `v1` stays where it was. control-apps only moves when someone opens the PR that the README describes."
+   ],
+   "slices": [
+    {
+     "path": "Jenkinsfile",
+     "hunks": [
+      3
+     ],
+     "note": "the same stage; the focus is the push",
+     "focus": {
+      "side": "new",
+      "from": 189,
+      "to": 198
+     }
+    }
+   ]
+  },
+  {
+   "id": "ordering",
+   "title": "main builds one at a time, and the tag build does nothing",
+   "covers": "disableConcurrentBuilds, the FORCE_RELEASE parameter, and the early return",
+   "body": [
+    "`disableConcurrentBuilds()` queues a second build of a branch until the first ends. In a multibranch job each branch is its own job, so this orders `main`'s builds and does not slow other branches. Without it, two quick merges could finish out of order, and the older one could move `vX` back.",
+    "`FORCE_RELEASE` is a choice parameter. The `when { branch 'main' }` on the Release stage means it does nothing on any other branch. Jenkins adds the parameter to the job only after the first build that declares it.",
+    "**The early return.** The top of the script now returns when `TAG_NAME` is set, before `pipeline`. The release already pushed the image, so the tag build that `gh release create` starts has nothing to do. Before this PR, the tag build pushed the tag. That is also why the comment saying `BRANCH_TAG` is the release tag goes. The PR body says Jenkins' Declarative validator accepts a `return` before `pipeline`."
+   ],
+   "slices": [
+    {
+     "path": "Jenkinsfile",
+     "hunks": [
+      1
+     ],
+     "note": "options and parameters"
+    },
+    {
+     "path": "Jenkinsfile",
+     "hunks": [
+      0
+     ],
+     "note": "header comment and the tag-build exit",
+     "focus": {
+      "side": "new",
+      "from": 8,
+      "to": 12
+     }
+    },
+    {
+     "path": "Jenkinsfile",
+     "hunks": [
+      2
+     ],
+     "note": "a comment that no longer holds"
+    }
+   ]
+  },
+  {
+   "id": "readme",
+   "title": "The README: run v1, and label the PR to release",
+   "covers": "README Usage and Releasing",
+   "body": [
+    "**Usage** now tells consumers to use `v1` with `imagePullPolicy: Always`. The pull policy matters: without it, a node that already has an older `v1` cached would keep running it.",
+    "**Releasing** replaces the git-tag steps with the label flow, `FORCE_RELEASE`, and the `version:major` path. To undo a release, revert the change and merge the revert with a `version:patch` label, so `v1` moves forward to an image without the change. A release reaches every control-apps PR at once, so the README says to try an image from a draft control-apps PR first.",
+    "These sections match the Jenkinsfile."
+   ],
+   "slices": [
+    {
+     "path": "README.md",
+     "hunks": "all"
+    }
+   ]
+  }
+ ]
+}
