@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 51541,
+  "title": "SWPBL-281445 - [xApp] don't send TRIGGER_LOGOUT when removing an unauthorized setup",
+  "author": "JoshSalitSonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/51541",
+  "baseRef": "main",
+  "headRef": "topic/swpbl_trigger-logout-fix",
+  "baseSha": "2fa68393c411026f7092342ce92b6fdb6366cb4c",
+  "headSha": "c1726877bff54aac6bcc6814d66c93038e4efc46",
+  "changedFiles": 4,
+  "fetchedFiles": 4,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "all/oc/zone/voice_services/xapp/gunit/xapp_runtime_state_gtest.cxx",
+      "status": "modified",
+      "additions": 121,
+      "deletions": 22,
+      "hunks": 21,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/voice_services/xapp/xapp_runtime_state.cxx",
+      "status": "modified",
+      "additions": 27,
+      "deletions": 3,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/voice_services/xapp/xapp_runtime_state.h",
+      "status": "modified",
+      "additions": 29,
+      "deletions": 4,
+      "hunks": 5,
+      "hasPatch": true
+    },
+    {
+      "filename": "all/oc/zone/voice_services/xapp/xapp_voiceservice.cxx",
+      "status": "modified",
+      "additions": 29,
+      "deletions": 1,
+      "hunks": 4,
+      "hasPatch": true
+    }
+  ]
+}

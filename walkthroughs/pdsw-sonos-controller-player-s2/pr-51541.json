@@ -1,0 +1,197 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+  "pr": 51541,
+  "title": "SWPBL-281445 - [xApp] don't send TRIGGER_LOGOUT when removing an unauthorized setup",
+  "author": "JoshSalitSonos",
+  "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/51541",
+  "baseRef": "main",
+  "headRef": "topic/swpbl_trigger-logout-fix",
+  "baseSha": "2fa68393c411026f7092342ce92b6fdb6366cb4c",
+  "headSha": "c1726877bff54aac6bcc6814d66c93038e4efc46",
+  "changedFiles": 4,
+  "generated": "2026-11-24T12:00:00Z",
+  "steps": [
+    {
+      "id": "overview",
+      "title": "Removing Alexa mid-setup no longer sends a logout",
+      "covers": "the problem, the decision the PR adds, and the open risks",
+      "body": [
+        "Amazon reported a problem with their Sparrow v2 flow. A user removes Alexa while setup still waits for the CBL code. The player then sends `TRIGGER_LOGOUT` to xApp mid-setup, and the Amazon flow breaks.",
+        "The PR adds one decision to the reset path. If this xApp instance kicked the setup flow and xApp still reads unauthorized, the player skips the logout. The teardown that follows already calls `notifyOOBECancelled()`, and that ends the setup.",
+        "Without a logout there is no xApp restart to wait out. The runtime stays `RUNNING`, so zp tears the instance down at once, the same way a deactivate does.",
+        {"svg": "<svg viewBox=\"0 0 720 300\" xmlns=\"http://www.w3.org/2000/svg\"><defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path class=\"d-head\" d=\"M0,0 L10,5 L0,10 z\"/></marker></defs><rect class=\"d-box\" x=\"250\" y=\"10\" width=\"220\" height=\"44\" rx=\"6\"/><text class=\"d-label\" x=\"360\" y=\"30\" text-anchor=\"middle\">resetService (local)</text><text class=\"d-sub\" x=\"360\" y=\"46\" text-anchor=\"middle\">user removes Alexa</text><line class=\"d-arrow\" x1=\"360\" y1=\"54\" x2=\"360\" y2=\"86\" marker-end=\"url(#ah)\"/><rect class=\"d-add\" x=\"200\" y=\"88\" width=\"320\" height=\"52\" rx=\"6\"/><text class=\"d-label\" x=\"360\" y=\"110\" text-anchor=\"middle\">isOOBEInFlight() and poll UNAUTHORIZED?</text><text class=\"d-sub\" x=\"360\" y=\"128\" text-anchor=\"middle\">new in this PR</text><line class=\"d-arrow\" x1=\"260\" y1=\"140\" x2=\"150\" y2=\"184\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"460\" y1=\"140\" x2=\"570\" y2=\"184\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"180\" y=\"170\">yes</text><text class=\"d-sub\" x=\"530\" y=\"170\">no</text><rect class=\"d-add\" x=\"20\" y=\"186\" width=\"260\" height=\"52\" rx=\"6\"/><text class=\"d-label\" x=\"150\" y=\"208\" text-anchor=\"middle\">no logout, stays RUNNING</text><text class=\"d-sub\" x=\"150\" y=\"226\" text-anchor=\"middle\">m_bSetupEndsWithoutLogout</text><rect class=\"d-box\" x=\"440\" y=\"186\" width=\"260\" height=\"52\" rx=\"6\"/><text class=\"d-label\" x=\"570\" y=\"208\" text-anchor=\"middle\">TRIGGER_LOGOUT, RESTARTING</text><text class=\"d-sub\" x=\"570\" y=\"226\" text-anchor=\"middle\">unchanged behaviour</text><line class=\"d-arrow\" x1=\"150\" y1=\"238\" x2=\"150\" y2=\"256\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"570\" y1=\"238\" x2=\"570\" y2=\"256\" marker-end=\"url(#ah)\"/><text class=\"d-sub\" x=\"150\" y=\"276\" text-anchor=\"middle\">inline teardown, notifyOOBECancelled()</text><text class=\"d-sub\" x=\"570\" y=\"276\" text-anchor=\"middle\">deferred teardown after the restart</text></svg>"},
+        {"heading": "Where the risk is"},
+        "The decision rests on two inputs: a flag that says this instance kicked setup, and a status poll. Both can be wrong in the direction that skips a needed logout. A skipped logout can leave an Amazon registration behind after the player has wiped its local credentials. Each step below names the specific case.",
+        {"list": [
+          "**Accepted race (bucky High, author wontfix).** An authorization that lands after the poll drops the deregistration. Step 6 covers it.",
+          "**The flag can come from a credentials-loading read.** An instance on stale credentials kicks setup when its init poll reads unauthorized. Steps 4 and 5 cover it.",
+          "**The poll fails open.** An empty or unknown status string counts as unauthorized. Step 6 covers it.",
+          "**The service hooks have no test.** Only the state machine is under test. Step 8 covers it."
+        ]},
+        {"glossary": [
+          {"term": "CBL", "def": "Code-Based Linking. xApp shows a code and URL, and the user enters the code on another device to link Alexa."},
+          {"term": "OOBE", "def": "Out-of-box experience, here xApp's Alexa setup flow. The player kicks it with `postOOBEKick()` and ends it with `notifyOOBECancelled()`."},
+          {"term": "PENDING account", "def": "A Sonos voice account the user has started adding but that xApp has not yet authorized. `reconcileAmazonSetup` commits it to ACTIVE on AUTHORIZED."},
+          {"term": "TRIGGER_LOGOUT", "def": "The message the player sends xApp to deregister. xApp handles it and then restarts itself."},
+          {"term": "owed logout", "def": "A logout held because xApp had not authorized yet. It is sent on AUTHORIZED, because MAP refuses a deregistration issued before the SDK holds an access token."},
+          {"term": "XAppRuntimeStateMachine", "def": "The pure state machine behind `XAppVoiceService`. It decides; the service acts. Only this class has gunit coverage."},
+          {"term": "isXAppAuthorized()", "def": "A free function that reads `DeviceAbstractionLayer::OOBE::getAlexaAuthStatus()` and returns true for AUTHORIZED or PREVIEW_MODE_AUTHORIZED."}
+        ]},
+        {"steplist": true},
+        {"filemap": true}
+      ],
+      "slices": []
+    },
+    {
+      "id": "interface",
+      "title": "The state machine gains a setup-flow flag and a poll input",
+      "covers": "xapp_runtime_state.h: the new enum, plan flag and three methods",
+      "body": [
+        "The header carries the whole shape of the change. Read it first.",
+        {"list": [
+          "`XAppAuthPoll` is a three-value input: `NOT_POLLED`, `AUTHORIZED`, `UNAUTHORIZED`. The service passes `NOT_POLLED` when no setup was in flight or the reset is external.",
+          "`XAppResetPlan::m_bSetupEndsWithoutLogout` is a new output. It is true exactly when the old code would have sent a logout and the new rule suppressed it.",
+          "`isOOBEInFlight()`, `onOOBEKicked()` and `onAuthorizationObserved()` track whether this instance kicked setup and has not yet seen authorization.",
+          "`onReset()` now takes the poll as a second argument."
+        ]},
+        "The flag sits beside the state, not in it, like `isLogoutOwed()`. Its lifetime crosses states: it survives `onDisable()` into STOPPING, so a reset during teardown still sees it.",
+        {"heading": "Potential problems"},
+        "The `onAuthorizationObserved()` doc at line 122 says the call comes \"from the event or a poll\". The reset poll in `resetService` reads AUTHORIZED and does not call it. Nothing breaks on today's paths, because the instance leaves the zp map after its one reset. The doc or the call site should change so they agree.",
+        "The enum and the plan flag are a reasonable pair. `NOT_POLLED` and `UNAUTHORIZED` stay distinct, so the state machine can tell \"did not look\" from \"looked and saw nothing\". The tests rely on that."
+      ],
+      "slices": [
+        {"path": "all/oc/zone/voice_services/xapp/xapp_runtime_state.h", "hunks": "all", "focus": {"side": "new", "from": 115, "to": 123}, "note": "the three new methods; the enum and plan flag are in the first hunk"}
+      ]
+    },
+    {
+      "id": "flag-lifecycle",
+      "title": "The flag is set on a kick and cleared on authorization or teardown",
+      "covers": "xapp_runtime_state.cxx: the setters and where the flag resets",
+      "body": [
+        "The setters are plain assignments. What matters is where the flag clears and where it does not.",
+        {"list": [
+          "Cleared by `onAuthorizationObserved()`, `onEnable()` and `onDisabled()`.",
+          "Not cleared by `onDisable()`. The STOPPING state keeps it, so a reset that lands mid-teardown still sees the setup.",
+          "Not cleared when the service sets `m_oobeState` back to IDLE. That happens in `resetService`, `cancelAccountOperations` and the no-PENDING branch of `reconcileAmazonSetup`. This is deliberate: the reset that follows a cancel must still see the setup."
+        ]},
+        "So `m_oobeState` and `m_bOOBEInFlight` can disagree, by design. `m_oobeState` answers \"is the service waiting for AUTHORIZED right now\". The flag answers \"did this instance ever kick setup without seeing authorization\".",
+        {"heading": "Potential problems"},
+        "The service sets the flag when it decides to kick, not when the kick reaches xApp. `postOOBEKick()` can drop the kick (a teardown flag, or the service no longer awaiting auth). The flag then stays true with no setup running inside xApp. The code reviewer judged this harmless: such an instance has no session either way. That holds unless the instance has stale credentials still loading, which step 5 covers."
+      ],
+      "slices": [
+        {"path": "all/oc/zone/voice_services/xapp/xapp_runtime_state.cxx", "hunks": [0, 1, 2]}
+      ]
+    },
+    {
+      "id": "decision",
+      "title": "onReset suppresses the logout for an unauthorized setup",
+      "covers": "xapp_runtime_state.cxx: the core decision",
+      "body": [
+        "The old rule sent a logout when the reset was local, a thread was live, init had been reported, and no logout was owed. The PR names that `bSessionToEnd` and splits it in two:",
+        {"code": "bSetupUnauthorized = m_bOOBEInFlight && poll == UNAUTHORIZED\nm_bSendLogout            = bSessionToEnd && !bSetupUnauthorized\nm_bSetupEndsWithoutLogout = bSessionToEnd &&  bSetupUnauthorized"},
+        "Every case where the old code sent nothing still sends nothing. The owed-logout path is untouched, because `bSessionToEnd` already requires `!m_bLogoutOwed`.",
+        "`bRestartComing` depends on `m_bSendLogout`, so a suppressed logout arms no restart wait and does not move the state to RESTARTING. That is what keeps the instance `RUNNING` and lets zp tear it down inline.",
+        "The state machine re-reads `m_bOOBEInFlight` under the service's lock. The service's earlier snapshot only decides whether to poll. If a kick lands between the snapshot and this call, the poll is `NOT_POLLED`, so the logout goes out. If an authorization lands in between, the flag is false, so the logout goes out. Both stale cases fail toward sending.",
+        {"heading": "Potential problems"},
+        "The comment at lines 205-207 says the poll alone is not enough, because an instance with credentials reads UNAUTHORIZED until they load. The flag is meant to rule that out. It does not fully do so. The flag is set from the same kind of read: the init poll reading unauthorized with a PENDING account (step 5).",
+        "This is probably not a regression. In that window the old code sent a logout to an instance with no access token, and the owed-logout design says MAP refuses such a deregistration. Ask the author to confirm that refusal. If it holds, only the comment needs narrowing. If it does not hold, this path is a real regression.",
+        "A second case to check: a reset while RESTARTING with the flag still set. This happens after an external deregister mid-setup, or after an AUTHORIZED poll sent a logout before the AUTHORIZED event cleared the flag. A local reset then polls unauthorized and returns `m_bSetupEndsWithoutLogout`, where the old code sent a second logout. The restart wait stays armed, because `onReset` only ever sets `m_bRestartExpected` and never clears it. So today's code is correct, but no test pins it."
+      ],
+      "slices": [
+        {"path": "all/oc/zone/voice_services/xapp/xapp_runtime_state.cxx", "hunks": [3, 4], "focus": {"side": "new", "from": 205, "to": 212}}
+      ]
+    },
+    {
+      "id": "service-hooks",
+      "title": "reconcileAmazonSetup sets the flag on a kick and clears it on authorization",
+      "covers": "xapp_voiceservice.cxx: the two hooks that feed the flag",
+      "body": [
+        "Two one-line hooks connect the service to the new flag.",
+        {"list": [
+          "`onAuthorizationObserved()` runs on every authorized reconcile, before the PENDING-account check. A late authorization therefore clears the flag even when the account is already gone.",
+          "`onOOBEKicked()` runs in the same branch that sets `m_oobeState = AWAITING_AUTH`. That is the only place AWAITING_AUTH is set, so a kick always sets the flag."
+        ]},
+        "Both run under `m_mutex`, the lock that serializes all runtime transitions.",
+        {"heading": "Potential problems"},
+        "The kick branch fires on any unauthorized reconcile with a PENDING account. That includes the init poll (`xappInitAuthPoll`) on an instance whose stale credentials have not loaded yet. The RESET branch a few lines below shows the code already expects that case: an instance comes up linked on stale credentials under a PENDING account.",
+        "In that case the flag means \"init poll read unauthorized\", not \"fresh setup\". Two reviewers and the comment analyzer reached this independently. Step 4 explains why it is probably not a regression. One cheap fix would be a short comment here saying that only an instance that kicked setup is taken at its word.",
+        "No test covers these hooks. Deleting either line leaves every gunit test green. Step 8 covers why and what to do."
+      ],
+      "slices": [
+        {"path": "all/oc/zone/voice_services/xapp/xapp_voiceservice.cxx", "hunks": [2, 3], "focus": {"side": "new", "from": 1887, "to": 1890}}
+      ]
+    },
+    {
+      "id": "reset-poll",
+      "title": "resetService polls xApp's auth status outside the lock",
+      "covers": "xapp_voiceservice.cxx: the snapshot, the poll, and the decision",
+      "body": [
+        "`resetService` now takes `m_mutex` twice. The first time it snapshots `isOOBEInFlight()`. It then calls `isXAppAuthorized()` with no lock held, and only for a local reset with setup in flight. The second time it calls `onReset()` with the result.",
+        "The poll stays outside the lock because it calls into the SDK. Step 4 shows the state machine re-checks the flag under the second lock, so the snapshot only gates the poll.",
+        {"heading": "Potential problems"},
+        "**The poll fails open.** `isXAppAuthorized()` returns true only for AUTHORIZED or PREVIEW_MODE_AUTHORIZED. An empty string (status not yet published), an unknown value and a real UNAUTHORIZED all map to `XAppAuthPoll::UNAUTHORIZED`. Here, \"do not know\" lands on the side that skips the logout. The SDK defines `UNAUTHORIZED_STATE` in `OOBE.h`. The reset poll could use a local check that returns `UNAUTHORIZED` only on an exact match, and log the raw string. `isXAppAuthorized()` itself should stay as it is, because its other callers need the current mapping.",
+        "**The accepted race.** An authorization handled after `onReset()` decides is missed. The window runs from the decision until xApp handles `notifyOOBECancelled()`. The late AUTHORIZED then reaches `onAuthorized()` → RECONCILE → `reconcileAmazonSetup(true)`. That finds no PENDING account and returns, so no logout goes out. Bucky rated this High and the author accepted it as wontfix. The code reviewer rates it Medium. The old code had an equivalent hole: an inline logout to an unauthorized instance is refused, and the same late AUTHORIZED found nothing to do.",
+        "**The comment at lines 290-292 understates the code.** \"An authorization landing after the poll may not be seen\" is too broad. An authorization handled before `onReset()` takes the lock *is* seen, and a test pins that. Only one handled after the decision is missed. The claim about the order inside Amazon's DAL refers to code that is not in this repo. Keep it only if Amazon confirmed it."
+      ],
+      "slices": [
+        {"path": "all/oc/zone/voice_services/xapp/xapp_voiceservice.cxx", "hunks": [0], "focus": {"side": "new", "from": 285, "to": 303}}
+      ]
+    },
+    {
+      "id": "early-return",
+      "title": "A suppressed logout returns early and leaves the setup to the teardown",
+      "covers": "xapp_voiceservice.cxx: the new branch and what happens after it",
+      "body": [
+        "The new branch logs a NOTE and returns. It sits after all the locked bookkeeping, so it skips nothing the old no-logout branch did. That branch only logged too. No restart timer starts, no owed payload is stored, and no send handle is published.",
+        "The PR body claims the instance is torn down at once, and the code supports it. `manageAmazonLifeSpan` in `zp.cxx` removes the instance from the map, calls `resetService`, and then checks `needsDeferredTeardown()`. That is false for RUNNING, so `finishAmazonTeardownExclusive` → `disableService()` runs inline. `disableService()` calls `notifyOOBECancelled()` unconditionally after it unsubscribes the DAL components.",
+        {"heading": "Potential problems"},
+        "The log line cannot diagnose a field report of \"registration left behind\". It omits the raw status string, the runtime state and the account id.",
+        "A cheap way to make the accepted race visible: have `onReset` record that it suppressed a logout. Then have `onAuthorizationObserved()` report that fact, and log WARN there, for example \"xApp authorized after its setup was removed without a logout; Amazon registration may remain\". This mirrors the existing WARN for a dropped owed logout in `disableService()`. The same hook could later turn the late AUTHORIZED into an owed logout through `sendOwedLogoutOnAuthorization`, which fixes the race rather than only logging it.",
+        "`notifyOOBECancelled()` returns void, so nothing can confirm the cancel took effect. That is an SDK limitation, not something this PR can fix."
+      ],
+      "slices": [
+        {"path": "all/oc/zone/voice_services/xapp/xapp_voiceservice.cxx", "hunks": [1], "focus": {"side": "new", "from": 342, "to": 348}}
+      ]
+    },
+    {
+      "id": "tests",
+      "title": "Six new tests pin the decision in the state machine",
+      "covers": "xapp_runtime_state_gtest.cxx: the new helper and tests",
+      "body": [
+        "`bringUpMidSetup()` brings the machine to RUNNING and calls `onOOBEKicked()`. The new tests cover:",
+        {"list": [
+          "`TheTeardownEndsTheSetupFlow`: the flag survives `onDisable()` and clears at `onDisabled()` and `onEnable()`.",
+          "`ResetMidSetupNeitherLogsOutNorOwesOne`: the main case. No send, nothing owed, no restart wait, still RUNNING, no deferred teardown.",
+          "`AnAuthorizedPollMidSetupStillLogsOut`: a stale flag with an AUTHORIZED poll still sends.",
+          "`AnAuthorizationObservedAfterThePollStillLogsOut`: a stale UNAUTHORIZED poll cannot outvote an observed authorization.",
+          "`AFlowTheCallerDidNotPollForStillLogsOut`: a kick between the snapshot and the decision sends.",
+          "`ResetBeforeInitIsOwedWhateverTheSetupFlow`: setup never cancels an owed logout."
+        ]},
+        "The PR body says each test survived a mutant search, and the set does map one-to-one onto the conditions in the decision.",
+        {"heading": "Potential problems"},
+        "**The service hooks have no test.** The tests call `onOOBEKicked()` directly. Nothing covers the hook in `reconcileAmazonSetup` or the poll gate in `resetService`. A service-level test is not feasible today: `xapp_voiceservice.cxx` only builds under `USES_XAPP` and calls the SDK statically. A better fix is to move the poll rule into the state machine, for example `bool needsAuthPollForReset(bool bExternalDeregister) const`. The service gate then shrinks to one line, and \"external never polls\" and \"no setup, no poll\" become testable on amd64.",
+        "**Two cases have no test.** A reset while RESTARTING with the flag set should assert no send, still RESTARTING, and `isAwaitingRestart()` still true (step 4). A reset while STOPPING mid-setup should assert the suppressed logout and still STOPPING. The second backs the comment that justifies keeping the flag through `onDisable()`.",
+        "**Comments.**",
+        {"list": [
+          "Line 334, \"The teardown that follows still waits on these\", is true for `hasReportedInit()`. Nothing waits on `isOOBEInFlight()`; the teardown only clears it.",
+          "Line 375, \"device-verified owed path\", describes how the path was tested, not what it does. It will rot.",
+          "Line 318 starts with `SWPBL-281445:`. The file already does this at lines 131 and 145, so it follows local precedent. Raise it only if you hold the no-ticket-in-comments line."
+        ]}
+      ],
+      "slices": [
+        {"path": "all/oc/zone/voice_services/xapp/gunit/xapp_runtime_state_gtest.cxx", "hunks": [0, 1, 2, 13], "focus": {"side": "new", "from": 318, "to": 338}}
+      ]
+    },
+    {
+      "id": "the-rest",
+      "title": "The rest: existing tests pass the new argument",
+      "body": [
+        "These hunks change `onReset(kLocalReset)` to `onReset(kLocalReset, kNotPolled)`, or the same for `kExternalDeregister`. One hunk also adds `EXPECT_FALSE(plan.m_bSetupEndsWithoutLogout)` to the basic logout test. No existing test changes its expectations, which supports the claim that only the new case changes behaviour."
+      ],
+      "slices": [
+        {"path": "all/oc/zone/voice_services/xapp/gunit/xapp_runtime_state_gtest.cxx", "hunks": [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20], "note": "mechanical: the new kNotPolled argument; the first hunk shown also adds one assertion"}
+      ]
+    }
+  ]
+}

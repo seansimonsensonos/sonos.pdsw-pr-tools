@@ -14,6 +14,20 @@
     "deletions": 15
   },
   {
+    "pr": 51541,
+    "repo": "Sonos-Inc/pdsw-sonos-controller-player-s2",
+    "title": "SWPBL-281445 - [xApp] don't send TRIGGER_LOGOUT when removing an unauthorized setup",
+    "author": "JoshSalitSonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/pdsw-sonos-controller-player-s2/pull/51541",
+    "generated": "2026-11-24T12:00:00Z",
+    "steps": 9,
+    "page": "pdsw-sonos-controller-player-s2/pr-51541.html",
+    "files": 4,
+    "additions": 206,
+    "deletions": 30
+  },
+  {
     "pr": 14912,
     "repo": "Sonos-Inc/control-apps",
     "title": "PMA-36090: Let a cancel stop pipelines that use catchError",
