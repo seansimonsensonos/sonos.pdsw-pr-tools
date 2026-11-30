@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/player-connect-swift",
+  "pr": 657,
+  "title": "PMA-36136: Rebind the topology path when a household moves between LAN and cloud",
+  "author": "PeterVacekSonos",
+  "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/657",
+  "baseRef": "main",
+  "headRef": "topic/PMA-32975-cloud-7c-rebind-a-merge-loop",
+  "baseSha": "01d74dfdea5a4863e4d8632b3b02a3a733103378",
+  "headSha": "66fa456b19e8198b26618ed96ab56b24cb026039",
+  "changedFiles": 7,
+  "fetchedFiles": 7,
+  "truncated": false,
+  "noPatch": [],
+  "files": [
+    {
+      "filename": "Sources/MuseTransport/Client+Connections.swift",
+      "status": "modified",
+      "additions": 16,
+      "deletions": 6,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/MuseTransport/ExtendedDeviceTopology.swift",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 7,
+      "hunks": 1,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/SonosCore/Client.swift",
+      "status": "modified",
+      "additions": 46,
+      "deletions": 2,
+      "hunks": 6,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/SonosCore/Models/System+ExtendedDeviceTopology.swift",
+      "status": "modified",
+      "additions": 11,
+      "deletions": 20,
+      "hunks": 2,
+      "hasPatch": true
+    },
+    {
+      "filename": "Sources/SonosCore/Models/System.swift",
+      "status": "modified",
+      "additions": 77,
+      "deletions": 25,
+      "hunks": 8,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/SonosCoreUnitTests/ClientCloudMergeTests.swift",
+      "status": "modified",
+      "additions": 194,
+      "deletions": 1,
+      "hunks": 3,
+      "hasPatch": true
+    },
+    {
+      "filename": "Tests/SonosCoreUnitTests/System/SystemStalenessTests.swift",
+      "status": "modified",
+      "additions": 126,
+      "deletions": 1,
+      "hunks": 2,
+      "hasPatch": true
+    }
+  ]
+}

@@ -1,0 +1,397 @@
+{
+  "schema": 1,
+  "repo": "Sonos-Inc/player-connect-swift",
+  "pr": 657,
+  "title": "PMA-36136: Rebind the topology path when a household moves between LAN and cloud",
+  "author": "PeterVacekSonos",
+  "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/657",
+  "baseRef": "main",
+  "headRef": "topic/PMA-32975-cloud-7c-rebind-a-merge-loop",
+  "baseSha": "01d74dfdea5a4863e4d8632b3b02a3a733103378",
+  "headSha": "66fa456b19e8198b26618ed96ab56b24cb026039",
+  "changedFiles": 7,
+  "generated": "2026-11-30T07:43:54Z",
+  "steps": [
+    {
+      "id": "overview",
+      "title": "A System now changes its topology path when its household moves between LAN and cloud",
+      "covers": "the problem, the shape of the change, and the terms the other steps use",
+      "body": [
+        "With the `.cloudControl` flag on, a `System` picks its topology path once, in its initializer. A cloud-only household gets `devicesExtended`. Every other household gets `devices` + `groups`. The app keeps the `System` object across a background and a foreground, so the path stays until a relaunch.",
+        "The PR description names the effect for each direction. After a move from cloud to LAN, `devicesExtended` continues over LAN. After a move from LAN to cloud, the `devices` namespace delivers no `localDevices` over cloud, so the device list stops and `isStale` stays true after a pause. The description marks the second case as read from code, not observed.",
+        "This change adds a signal and a reaction. `Client` sends one value for each merge of the LAN list and the cloud list. Each `System` filters that value down to its own id and calls `rebindTopology(isCloudOnly:)`, which cancels the running topology task and starts the other path.",
+        {
+          "svg": "<svg viewBox=\"0 0 780 300\" role=\"img\"><title>Signal flow from the merge to the topology path</title><defs><marker id=\"ah\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto\"><path class=\"d-head\" d=\"M0 0 L10 5 L0 10 z\"/></marker></defs><text class=\"d-cap\" x=\"10\" y=\"18\">CLIENT</text><text class=\"d-cap\" x=\"470\" y=\"18\">SYSTEM</text><line class=\"d-rule\" x1=\"455\" y1=\"8\" x2=\"455\" y2=\"292\"/><rect class=\"d-box\" x=\"10\" y=\"34\" width=\"170\" height=\"46\" rx=\"6\"/><text class=\"d-label\" x=\"22\" y=\"54\">LAN discovery</text><text class=\"d-sub\" x=\"22\" y=\"70\">systemsInfoPublisher</text><rect class=\"d-box\" x=\"10\" y=\"96\" width=\"170\" height=\"46\" rx=\"6\"/><text class=\"d-label\" x=\"22\" y=\"116\">Cloud device poll</text><text class=\"d-sub\" x=\"22\" y=\"132\">CloudSystemsMonitor</text><rect class=\"d-box\" x=\"215\" y=\"62\" width=\"225\" height=\"54\" rx=\"6\"/><text class=\"d-label\" x=\"227\" y=\"84\">Merge in the binding loop</text><text class=\"d-sub\" x=\"227\" y=\"102\">one value per merge</text><line class=\"d-arrow\" x1=\"180\" y1=\"57\" x2=\"213\" y2=\"80\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"180\" y1=\"119\" x2=\"213\" y2=\"98\" marker-end=\"url(#ah)\"/><rect class=\"d-add\" x=\"215\" y=\"148\" width=\"225\" height=\"54\" rx=\"6\"/><text class=\"d-label\" x=\"227\" y=\"170\">topologyRouteSubject</text><text class=\"d-sub\" x=\"227\" y=\"188\">not sent during pause()</text><line class=\"d-arrow\" x1=\"327\" y1=\"116\" x2=\"327\" y2=\"146\" marker-end=\"url(#ah)\"/><rect class=\"d-add\" x=\"215\" y=\"234\" width=\"225\" height=\"54\" rx=\"6\"/><text class=\"d-label\" x=\"227\" y=\"256\">cloudOnlyPublisher(for:)</text><text class=\"d-sub\" x=\"227\" y=\"274\">own id; 2 s wait to cloud</text><line class=\"d-arrow\" x1=\"327\" y1=\"202\" x2=\"327\" y2=\"232\" marker-end=\"url(#ah)\"/><rect class=\"d-add\" x=\"520\" y=\"234\" width=\"200\" height=\"54\" rx=\"6\"/><text class=\"d-label\" x=\"532\" y=\"256\">rebindTopology</text><text class=\"d-sub\" x=\"532\" y=\"274\">cancels topologyBinding</text><line class=\"d-arrow\" x1=\"440\" y1=\"261\" x2=\"518\" y2=\"261\" marker-end=\"url(#ah)\"/><rect class=\"d-box\" x=\"470\" y=\"134\" width=\"145\" height=\"54\" rx=\"6\"/><text class=\"d-label\" x=\"482\" y=\"156\">devices + groups</text><text class=\"d-sub\" x=\"482\" y=\"174\">isCloudOnly false</text><rect class=\"d-box\" x=\"630\" y=\"134\" width=\"145\" height=\"54\" rx=\"6\"/><text class=\"d-label\" x=\"642\" y=\"156\">devicesExtended</text><text class=\"d-sub\" x=\"642\" y=\"174\">isCloudOnly true</text><line class=\"d-arrow\" x1=\"575\" y1=\"234\" x2=\"548\" y2=\"190\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"665\" y1=\"234\" x2=\"696\" y2=\"190\" marker-end=\"url(#ah)\"/><rect class=\"d-add\" x=\"470\" y=\"34\" width=\"305\" height=\"54\" rx=\"6\"/><text class=\"d-label\" x=\"482\" y=\"56\">handleTopologyEvents</text><text class=\"d-sub\" x=\"482\" y=\"74\">called by both loops</text><line class=\"d-arrow\" x1=\"542\" y1=\"134\" x2=\"542\" y2=\"90\" marker-end=\"url(#ah)\"/><line class=\"d-arrow\" x1=\"702\" y1=\"134\" x2=\"702\" y2=\"90\" marker-end=\"url(#ah)\"/></svg>"
+        },
+        "Three parts of the diff do not change the signal path. Both topology loops now call one shared handler. The two MuseTransport preprocessors now share one groups helper. Both are refactors that the rebind needs or touches, and each has its own step.",
+        {
+          "glossary": [
+            {
+              "term": "topology path",
+              "def": "The set of event subscriptions that fills the rooms and groups of a `System`. There are two: `devices` + `groups` (with `zones`), and `devicesExtended` (with `zones`)."
+            },
+            {
+              "term": "aggregate",
+              "def": "The `devicesExtended` event. One event carries the device list and the groups. `usesExtendedDeviceTopology(from:)` selects it only with the flag on, for a cloud-only household, when the target supports it (Muse 1.37.0)."
+            },
+            {
+              "term": "cloud-only",
+              "def": "A household that the cloud device list contains and LAN discovery does not. `Client.cloudOnlySystemIds` holds the ids, and `System.isCloudOnly` holds the value for one `System`."
+            },
+            {
+              "term": "merge",
+              "def": "`CloudSystemsMonitor.merged(lan:cloud:)` in the binding loop of `Client.start()`. It runs on each LAN or cloud update and returns the systems list and the cloud-only ids together."
+            },
+            {
+              "term": "binding loop",
+              "def": "The task in `Client.bindings` that reads the merged stream and writes `systemsInfo` and `cloudOnlySystemIds`. `pause()` cancels it."
+            },
+            {
+              "term": "low-priority subscriptions",
+              "def": "The subscriptions that `monitorLowPriorityEvents(from:)` starts after the first topology event with groups, for example `zones` and `areas`."
+            },
+            {
+              "term": "[cloud-control seam]",
+              "def": "The comment tag this codebase puts on each line that runs only with the `.cloudControl` flag on."
+            },
+            {
+              "term": "LAN scanners",
+              "def": "The discovery scanners that need a local network. `discovery.lanScannersActive` is true while one or more of them run."
+            }
+          ]
+        },
+        {
+          "steplist": true
+        },
+        {
+          "filemap": true
+        }
+      ],
+      "slices": []
+    },
+    {
+      "id": "system-rebind",
+      "title": "System keeps its topology task and can replace it",
+      "covers": "the new state on System and rebindTopology(isCloudOnly:)",
+      "body": [
+        "Three pieces of state change on `System`. `isCloudOnly` changes from `let` to `private(set) var`. `topologyBinding` holds the running topology task. `hasSetupLowPrioSubs` moves from a local variable in each loop to a private property.",
+        "The `devices` + `groups` path now assigns its task to `topologyBinding` and also appends it to `monitorBindings`. The append keeps the old contract: `unbind()` cancels each task in `monitorBindings`, so it still cancels the topology task.",
+        "`rebindTopology(isCloudOnly:)` does four things in order:",
+        {
+          "list": [
+            "It returns when the value did not change, when the `System` is gone, or when there is no target.",
+            "It writes the new value to `isCloudOnly`.",
+            "It cancels `topologyBinding` and removes that task from `monitorBindings`.",
+            "It calls `monitorTopology(from:)`, which reads `isCloudOnly` through `usesExtendedDeviceTopology(from:)` and starts the matching path."
+          ]
+        },
+        "A cancelled task can still have a buffered event. Both loops now test `Task.isCancelled` beside the `self` test before they apply an event, so the old path cannot write to the model after a switch. Both loops and `rebindTopology` run on the main actor, so a cancel and an event apply cannot interleave.",
+        "The function does not reset rooms, groups or `isStale`. Its doc comment says they keep their values until the first event from the new path. Look at whether that is acceptable for the move from LAN to cloud, where the old values can be old.",
+        "`hasSetupLowPrioSubs` as a property is what stops a second start of the low-priority subscriptions after a switch. The new path does start `zones` again, because each path subscribes `zones` inside its own task. The PR description lists that as a known gap.",
+        {
+          "note": "`usesExtendedDeviceTopology(from:)` returns false for a cloud-only household below Muse 1.37.0. For such a household a switch cancels `devices` + `groups` and starts `devices` + `groups` again."
+        }
+      ],
+      "slices": [
+        {
+          "path": "Sources/SonosCore/Models/System.swift",
+          "hunks": [
+            0
+          ],
+          "note": "the three pieces of state"
+        },
+        {
+          "path": "Sources/SonosCore/Models/System.swift",
+          "hunks": [
+            5,
+            6
+          ],
+          "focus": {
+            "side": "new",
+            "from": 2394,
+            "to": 2403
+          },
+          "note": "the task is kept in topologyBinding; rebindTopology is below the loop"
+        }
+      ]
+    },
+    {
+      "id": "shared-handler",
+      "title": "Both topology loops call one event handler",
+      "covers": "handleTopologyEvents, and the same change on the aggregate path",
+      "body": [
+        "Before this change each loop had its own copy of three actions: update the model, update `isStale`, and start the low-priority subscriptions one time. `handleTopologyEvents(...)` now holds those actions, and both loops call it.",
+        "The start condition gained one term. The old `devices` + `groups` loop tested `groups != nil`. The old aggregate loop tested the same for its groups half. The shared handler also tests `!localDevices.isBoostOnly`.",
+        "The effect differs by path. On `devices` + `groups` the existing comment says a Boost-only household never gets groups, so the new term changes nothing there. On the aggregate the term is new behaviour: a Boost-only household that receives groups in the aggregate no longer starts the low-priority subscriptions.",
+        "Two smaller effects follow from the move:",
+        {
+          "list": [
+            "`monitorLowPriorityEvents(from:)` is private again. The handler is its only caller, and the handler sits in the same file.",
+            "The aggregate path loses its own log line, `devicesExtended emitted after …ms`. Both paths now log `groups and devices emitted after …ms`.",
+            "The aggregate loop keeps its `guard let latestDevices` test. It still does not call the handler until a device list arrives."
+          ]
+        },
+        "The aggregate file gets the same task handling as the previous step: the task goes to `topologyBinding` and to `monitorBindings`, and the loop tests `Task.isCancelled`."
+      ],
+      "slices": [
+        {
+          "path": "Sources/SonosCore/Models/System.swift",
+          "hunks": [
+            7
+          ],
+          "focus": {
+            "side": "new",
+            "from": 2609,
+            "to": 2614
+          },
+          "note": "the shared handler; the Boost-only term is in the focus lines"
+        },
+        {
+          "path": "Sources/SonosCore/Models/System.swift",
+          "hunks": [
+            6
+          ],
+          "note": "the devices + groups loop after the change"
+        },
+        {
+          "path": "Sources/SonosCore/Models/System+ExtendedDeviceTopology.swift",
+          "hunks": "all",
+          "note": "the aggregate loop after the change"
+        }
+      ]
+    },
+    {
+      "id": "system-subscribes",
+      "title": "System follows a cloud-only publisher, only with the flag on",
+      "covers": "the new init parameter and the sink that calls rebindTopology",
+      "body": [
+        "Both initializers of `System` take a new optional parameter, `cloudOnlyPublisher`, with a default of `nil`. The convenience initializer passes it through. Existing callers compile without a change.",
+        "The designated initializer subscribes only when `.cloudControl` is on and a publisher is present. With the flag off the publisher has no subscriber, so a value on it does nothing. A test in a later step pins that down.",
+        "The sink does not call `rebindTopology` directly. It starts a `Task { @MainActor in … }` for each value, because `rebindTopology` is main-actor isolated and the delayed value from `Client` arrives off the main actor.",
+        "Each value gets its own task, and nothing in this diff orders two such tasks. Two values close together are possible: a `true` at the end of the 2 s wait and a `false` from a LAN appearance. If the tasks ran out of order, `isCloudOnly` would end on the older value until the next change. The PR description lists the hop as a known gap. The diff does not show what gives the order.",
+        "The sink holds `self` weakly and the cancellable goes into `cancellables`, so the subscription ends with the `System`."
+      ],
+      "slices": [
+        {
+          "path": "Sources/SonosCore/Models/System.swift",
+          "hunks": [
+            2
+          ],
+          "focus": {
+            "side": "new",
+            "from": 607,
+            "to": 614
+          },
+          "note": "the flag test, the sink and the main-actor hop"
+        },
+        {
+          "path": "Sources/SonosCore/Models/System.swift",
+          "hunks": [
+            1,
+            3,
+            4
+          ],
+          "note": "the parameter on both initializers"
+        }
+      ]
+    },
+    {
+      "id": "client-signal",
+      "title": "Client sends one route value for each merge, and none while pause() runs",
+      "covers": "topologyRouteSubject, the send in the binding loop, and isPausing",
+      "body": [
+        "`topologyRouteSubject` is a private `PassthroughSubject`. Its value has three parts: the ids present in the merge, the ids that are cloud-only, and `hasLanPath`, which is `discovery.lanScannersActive` at the time of the send.",
+        "The binding loop sends it inside the same `MainActor.run` block that writes `cloudOnlySystemIds` and `systemsInfo`. The send uses the loop's local values, not the published properties. So one value is one consistent result of one merge, and it does not depend on the order of the two property writes.",
+        "The send has two conditions. `cloudEnabled` keeps it off with the flag off. `!self.isPausing` keeps it off during a pause.",
+        "The pause condition exists because `pause()` stops discovery before it cancels the binding loop. Discovery publishes an empty LAN list when it stops. Without the condition, that list reaches the merge next to the last cloud list, and a household on LAN looks cloud-only. The commit `skip topology route while pausing` added the condition.",
+        "`pause()` sets `isPausing` after its `bindings.isEmpty` guard and clears it after the last binding task finished. Both writes and the read in the loop run on the main actor. `clearCloudSystemsState()` runs after the flag is clear, but the binding loop is gone by then, so nothing can send.",
+        {
+          "note": "The subject sends on each merge, with no test for a change. The filter for duplicates is in `cloudOnlyPublisher(for:)`, in the next step."
+        }
+      ],
+      "slices": [
+        {
+          "path": "Sources/SonosCore/Client.swift",
+          "hunks": [
+            0
+          ],
+          "focus": {
+            "side": "new",
+            "from": 141,
+            "to": 149
+          },
+          "note": "the subject and the pause flag; the publisher below them is the next step"
+        },
+        {
+          "path": "Sources/SonosCore/Client.swift",
+          "hunks": [
+            2
+          ],
+          "focus": {
+            "side": "new",
+            "from": 466,
+            "to": 468
+          },
+          "note": "the send, between the two property writes"
+        },
+        {
+          "path": "Sources/SonosCore/Client.swift",
+          "hunks": [
+            3,
+            4
+          ],
+          "note": "isPausing set and cleared in pause()"
+        }
+      ]
+    },
+    {
+      "id": "client-publisher",
+      "title": "cloudOnlyPublisher(for:) follows one id and delays a move to cloud-only by 2 s",
+      "covers": "the operator chain that turns merge values into switches",
+      "body": [
+        "`cloudOnlyPublisher(for:)` builds one publisher for one system id. Both places in `Client` that create a `System` pass it. This is the step to read most closely, because each operator carries one rule.",
+        {
+          "list": [
+            "`compactMap` drops each merge that does not contain the id. A sign-out, or a household that leaves the cloud device list, produces no value. It does not produce `false`.",
+            "The first `removeDuplicates` compares `isCloudOnly` only. A change of `hasLanPath` alone does not pass.",
+            "`map` returns `Just` for a move to LAN, and for a move to cloud-only with no LAN scanner running. For a move to cloud-only while LAN scanners run, it returns a `Future` that sends `true` after `clock.sleep(for: .seconds(2))`.",
+            "`switchToLatest` cancels the pending `Future` when the next value arrives. `handleEvents(receiveCancel:)` cancels the sleeping task.",
+            "The last `removeDuplicates` drops a `false` that follows a cancelled wait when the last sent value was also `false`."
+          ]
+        },
+        "The wait is for a resume on the household's own network. The first cloud fetch can arrive before LAN discovery lists the household. Without the wait the `System` would switch to the aggregate and back. The PR description gives the measurement behind 2 s: on one device, 36 discovery starts listed the household within 0.85 s.",
+        "Two results of the first `removeDuplicates` are easy to miss. If the LAN scanners stop during the wait, the wait still runs to 2 s. If a move to cloud-only passed at once with no scanner running, a later start of the scanners does not undo it. Both follow from the comparison on `isCloudOnly` only.",
+        "A merge that omits the id during the wait does not cancel the wait, because `compactMap` drops it before `switchToLatest` sees it. The `true` still arrives after 2 s. No test covers that sequence.",
+        "The publisher has no initial value. A `System` gets its first `isCloudOnly` from `cloudOnlySystemIds.contains(info.id)` at creation, with no wait. The guard in `rebindTopology` then ignores a first publisher value that matches. A `System` created cloud-only, whose household LAN discovery lists later, switches one time. The PR description lists that as a known gap, and a test in the last step pins it down.",
+        "The wait uses the client's injected `clock`, so the tests drive it with a `TestClock`."
+      ],
+      "slices": [
+        {
+          "path": "Sources/SonosCore/Client.swift",
+          "hunks": [
+            0
+          ],
+          "focus": {
+            "side": "new",
+            "from": 159,
+            "to": 174
+          },
+          "note": "the operator chain"
+        },
+        {
+          "path": "Sources/SonosCore/Client.swift",
+          "hunks": [
+            1,
+            5
+          ],
+          "note": "the two places that create a System pass the publisher"
+        }
+      ]
+    },
+    {
+      "id": "transport-groups-helper",
+      "title": "The groups event and the aggregate share one groups preprocessor",
+      "covers": "a refactor in MuseTransport with no intended behaviour change",
+      "body": [
+        "MuseTransport had the same rule in two places: do not apply an empty groups list, and apply players before groups. The `groups` event had it in `Client+Connections.swift`. The aggregate had a copy in `ExtendedDeviceTopology.swift`.",
+        "`preprocess(groupsPayload:householdId:applyPlayers:)` now holds the rule. It returns `false` and applies nothing for an empty or absent list. Otherwise it applies players when `applyPlayers` is true, then groups, and returns `true`.",
+        "The callers keep their old results:",
+        {
+          "list": [
+            "The `groups` event passes `applyPlayers: true`. On `false` it logs the same warning as before. It returns `.forward` in both cases, as before.",
+            "The aggregate passes `applyPlayers: !isCloud`, which matches the old `if !isCloud` around the players call. The return value becomes `appliedGroups`.",
+            "The SWPBL-236744 comment about transient empty groups events moves into the helper with the rule."
+          ]
+        },
+        "The helper is a method of `Client.Monitor` with internal access, so the aggregate's `extension Client.Monitor` in the other file can call it. The aggregate does not log the warning for an empty list; it did not log one before. The PR description reports that the MuseTransport `ClientTests` and `TargetTests` pass."
+      ],
+      "slices": [
+        {
+          "path": "Sources/MuseTransport/Client+Connections.swift",
+          "hunks": "all",
+          "note": "the helper, cut out of the groups event preprocessor"
+        },
+        {
+          "path": "Sources/MuseTransport/ExtendedDeviceTopology.swift",
+          "hunks": "all",
+          "note": "the aggregate calls the helper"
+        }
+      ]
+    },
+    {
+      "id": "tests-system",
+      "title": "The System tests pin down the switch in both directions",
+      "covers": "four new cases in SystemStalenessTests",
+      "body": [
+        "These tests drive a `System` directly. A `PassthroughSubject<Bool, Never>` stands in for the client's publisher, so no merge and no wait are involved. `recordRequestCounts()` counts the subscriptions for each namespace.",
+        {
+          "list": [
+            "Cloud-only to LAN: after `false`, `devices` and `groups` have one subscription each. A later aggregate event with two groups leaves `groups.count` at 1. A `devices` and a `groups` event then set it to 2. `areas` has one subscription, so the low-priority subscriptions did not start again.",
+            "LAN to cloud-only: the mirror case. After `true`, `devicesExtended` has one subscription, a later `groups` event changes nothing, and an aggregate event sets two groups. `areas` again has one subscription.",
+            "Flag off: after `true`, there is no `devicesExtended` subscription and `devices` has one.",
+            "Paused LAN system that becomes cloud-only: after a pause and an unpause, `true` and one aggregate event clear `isStale`."
+          ]
+        },
+        "The second assertion in the first two cases is the one that covers the `Task.isCancelled` test in the loops. It sends an event on the old path after the switch and expects no change.",
+        "The first hunk only renames an existing test to say it is for a cloud-only system.",
+        "Not covered here: two values in quick succession through the main-actor hop, a switch on a `System` that is gone, and a Boost-only household on either path."
+      ],
+      "slices": [
+        {
+          "path": "Tests/SonosCoreUnitTests/System/SystemStalenessTests.swift",
+          "hunks": [
+            1
+          ],
+          "note": "the four cases, makeSystem and recordRequestCounts"
+        },
+        {
+          "path": "Tests/SonosCoreUnitTests/System/SystemStalenessTests.swift",
+          "hunks": [
+            0
+          ],
+          "note": "a test rename"
+        }
+      ]
+    },
+    {
+      "id": "tests-client",
+      "title": "The Client tests pin down when the publisher sends and when it stays silent",
+      "covers": "seven new cases in ClientCloudMergeTests",
+      "body": [
+        "These tests start a real `Client` with a mock discovery manager, a mock transport that reports one cloud household, and a `TestClock`. Six of them subscribe to `cloudOnlyPublisher(for:)` and record each value.",
+        {
+          "list": [
+            "LAN appearance: the last value is `true` after the cloud fetch, then `false` after discovery lists the household.",
+            "Pause, cloud-only household: the values after the first `true` are `[true]` before and after `pause()`.",
+            "Pause, household on LAN and in the cloud device list: the values are `[false]` before and after `pause()`. This is the case the `isPausing` condition exists for.",
+            "Sign-out: the token goes to `nil`, the clock advances 300 s, and `systemsInfo` no longer has the household. The values stay `[true]`.",
+            "Wait: with `runningLanScanners = [.mdns]`, the values are empty 2 s after start and `[true]` after 2 s more.",
+            "Wait cancelled: with a LAN scanner running, discovery lists the household during the wait. The values are `[false]`, with no `true`.",
+            "System created cloud-only: `createSystem(id:)` after the cloud fetch gives one `devicesExtended` subscription and no `devices` subscription. After discovery lists the household, `devices` and `groups` have one subscription each."
+          ]
+        },
+        "The first pause test is less strict than the others. It drops leading `false` values with `drop(while:)` before it compares, so it does not pin down the full sequence.",
+        "Only the two wait tests set `runningLanScanners`. The other cases run with the mock's default, where `lanScannersActive` is false, so they take the path with no wait.",
+        "The helper change in the first two hunks adds an optional subscription counter to `makeCloudTransport`. Only the last test passes it.",
+        "The PR description reports 73 passing tests for the filtered run and states that no app run was done on this branch."
+      ],
+      "slices": [
+        {
+          "path": "Tests/SonosCoreUnitTests/ClientCloudMergeTests.swift",
+          "hunks": [
+            2
+          ],
+          "note": "the seven cases"
+        },
+        {
+          "path": "Tests/SonosCoreUnitTests/ClientCloudMergeTests.swift",
+          "hunks": [
+            0,
+            1
+          ],
+          "note": "makeCloudTransport gains an optional subscription counter"
+        }
+      ]
+    }
+  ]
+}

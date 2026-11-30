@@ -1,5 +1,19 @@
 [
   {
+    "pr": 657,
+    "repo": "Sonos-Inc/player-connect-swift",
+    "title": "PMA-36136: Rebind the topology path when a household moves between LAN and cloud",
+    "author": "PeterVacekSonos",
+    "baseRef": "main",
+    "url": "https://github.com/Sonos-Inc/player-connect-swift/pull/657",
+    "generated": "2026-11-30T07:43:54Z",
+    "steps": 9,
+    "page": "player-connect-swift/pr-657.html",
+    "files": 7,
+    "additions": 472,
+    "deletions": 62
+  },
+  {
     "pr": 3,
     "repo": "Sonos-Inc/control-apps-cicd-slim",
     "title": "PMA-36686: Release from main by PR label and move the major tag",
