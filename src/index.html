@@ -521,6 +521,16 @@ const FILTERS = [
   { id: "approved", label: "Approved", test: (p) => p.reviewDecision === "APPROVED" },
 ];
 
+// Visibility toggles. They remove PRs before the chip filters count them, and
+// the choice stays in this browser across visits.
+const HIDE_KEY = "prdash_hide";
+const HIDES = [
+  { id: "draft", label: "Hide drafts", test: (p) => p.isDraft },
+  { id: "conflict", label: "Hide conflicts", test: (p, d) => d.conflict },
+];
+let hidden;
+try { hidden = new Set(JSON.parse(localStorage.getItem(HIDE_KEY) || "[]")); } catch { hidden = new Set(); }
+
 function render() {
   const hasToken = !!localStorage.getItem(TOKEN_KEY);
   // With no token there is nothing to collapse behind a button: open the panel
@@ -546,16 +556,29 @@ function render() {
   const label = mine ? (state.viewer ? `@${state.viewer}` : "me") : `@${state.who}`;
   $("h1").textContent = mine ? "My Pull Requests" : `${state.who}'s Pull Requests`;
 
+  const visible = rows.filter(({ p, d }) => !HIDES.some((h) => hidden.has(h.id) && h.test(p, d)));
+  const nHidden = rows.length - visible.length;
+
   $("chips").classList.remove("hidden");
   $("chips").innerHTML = FILTERS.map((f) => {
-    const n = rows.filter(({ p, d }) => f.test(p, d)).length;
+    const n = visible.filter(({ p, d }) => f.test(p, d)).length;
     return `<button class="chip" data-f="${f.id}" aria-pressed="${activeFilter === f.id}">${f.label} <span class="n">${n}</span></button>`;
+  }).join("") + `<span class="spacer"></span>` + HIDES.map((h) => {
+    const n = rows.filter(({ p, d }) => h.test(p, d)).length;
+    return `<button class="chip" data-h="${h.id}" aria-pressed="${hidden.has(h.id)}">${h.label} <span class="n">${n}</span></button>`;
   }).join("");
-  for (const el of document.querySelectorAll(".chip"))
+  for (const el of document.querySelectorAll(".chip[data-f]"))
     el.onclick = () => { activeFilter = el.dataset.f; render(); };
+  for (const el of document.querySelectorAll(".chip[data-h]"))
+    el.onclick = () => {
+      const id = el.dataset.h;
+      if (!hidden.delete(id)) hidden.add(id);
+      localStorage.setItem(HIDE_KEY, JSON.stringify([...hidden]));
+      render();
+    };
 
   const f = FILTERS.find((x) => x.id === activeFilter) || FILTERS[0];
-  const shown = rows.filter(({ p, d }) => f.test(p, d));
+  const shown = visible.filter(({ p, d }) => f.test(p, d));
   $("list").innerHTML = shown.length
     ? shown.map(({ p, d }) => cardHTML(p, d)).join("")
     : `<p class="empty">${rows.length ? `Nothing matches “${esc(f.label)}”.` : `No open pull requests for ${esc(label)} in ${ORG}.`}</p>`;
@@ -564,6 +587,7 @@ function render() {
   $("stamp").textContent = `${state.issueCount} open · ${label} · fetched ${ago(state.fetchedAt)}`;
   $("foot").innerHTML = `<code>org:${ORG} is:pr is:open author:${esc(state.who)}</code>`
     + (truncated ? ` · showing the 50 most recent of ${state.issueCount}` : "")
+    + (nHidden ? ` · ${nHidden} hidden by toggles` : "")
     + (mine ? "" : ` · <a href="?">back to mine</a>`);
 }
 
